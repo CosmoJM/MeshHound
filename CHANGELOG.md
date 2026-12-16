@@ -21,6 +21,14 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **TLS certificate expiry** monitor for any host and port: down when the certificate has expired, isn't trusted or
+  expires soon; shows the days left and the issuer. Can ignore trust errors (self-signed) and use STARTTLS on
+  SMTP, IMAP and POP3 ports.
+- **Mail server** monitor (SMTP, IMAP, POP3; plain, TLS or STARTTLS): checks the server's greeting, optionally for a
+  text, and says goodbye without logging in.
+- **Domain expiry** monitor using RDAP (through rdap.org): down within 30 days of expiry or when the domain isn't
+  found. Checks daily by default, at most hourly.
+- The Uptime Kuma import maps Kuma 2's SMTP monitors to mail server monitors.
 - **HTTP request options:** website monitors can use any method, send headers and a body (JSON or raw), log in with
   basic auth or a bearer token (stored encrypted), and go down when the answer is slower than a limit.
 - **HTTP(S) JSON query** monitor: reads a value from a JSON answer by a path like `data.items[0].status` and compares

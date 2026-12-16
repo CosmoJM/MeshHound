@@ -103,6 +103,23 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
   on import) and JSON query monitors. Monitors that use NTLM or mTLS authentication, or a JSON query MeshHound can't
   read, are listed as skipped.
 
+## Certificates, mail servers and domains
+- **TLS certificate expiry** connects to any host and port, reads the certificate and goes down when it has expired,
+  isn't trusted, or expires within the days you set (14 by default). It shows the days left and who issued it, like
+  `expires in 41 days (R11)`. For a NAS or router with its own self-signed certificate, tick **Ignore trust errors**:
+  it still reads the expiry date. **Server name** is for when you connect by IP address but the certificate is for a
+  name. **STARTTLS** reads the certificate of a mail port that starts in plain text (smtp 25/587, imap 143, pop3 110).
+- **Mail server** connects to an SMTP, IMAP or POP3 port, plain, with TLS from the start (465, 993, 995) or with
+  STARTTLS, and is up when the server greets the usual way (`220`, `* OK` or `+OK`). It can also look for text in the
+  greeting, such as the server's name. It says goodbye (`QUIT` or `LOGOUT`) and never logs in.
+- **Domain expiry** looks the domain up with RDAP through the public `rdap.org` service and goes down within 30 days
+  of the registration's end (you can change that), or when the domain isn't found. Some registries publish no expiry
+  date; the monitor is then up and says so. It checks once a day by default and never more than once an hour, so the
+  public service isn't asked too often. This monitor needs the internet.
+- The Uptime Kuma import brings over Kuma 2's SMTP monitors as mail server monitors. Kuma has no certificate or
+  domain monitor types; its HTTP **certificate expiry notification** still becomes the 14-day certificate limit of
+  the website monitor.
+
 ## Watching a repeater's health
 The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,
 noise floor, how much of the time it transmits (airtime), packets waiting to send, how long it has been running, and

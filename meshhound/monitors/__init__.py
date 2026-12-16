@@ -395,7 +395,15 @@ async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     return Result(True, None, f"{ago}; radio connected {int(quiet)} min ago, waiting for an advert")
 
 
-from .web import (  # noqa: E402  (they build on Result, Field and Ctx above)
+from .net import (  # noqa: E402  (these build on Result, Field and Ctx above)
+    MAIL_PROTOCOLS,
+    check_domain,
+    check_mail,
+    check_tls_cert,
+    validate_domain,
+    validate_port,
+)
+from .web import (  # noqa: E402
     OPERATORS,
     REQUEST_FIELDS,
     check_http,
@@ -454,6 +462,74 @@ TYPES: dict[str, dict] = {
             Field("status_codes", "Accepted status codes", default="200-399"),
             Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
             *REQUEST_FIELDS[1:],
+        ],
+    },
+    "tls_cert": {
+        "label": "TLS certificate expiry",
+        "check": check_tls_cert,
+        "validate": validate_port,
+        "fields": [
+            Field("host", "Host or IP", required=True),
+            Field("port", "Port", "int", 443, required=True),
+            Field(
+                "server_name",
+                "Server name (SNI, optional)",
+                help="Blank = the host. Set it when you connect by IP but the certificate is for a name, like nas.local.",
+            ),
+            Field("warn_days", "Down when it expires within (days)", "int", 14),
+            Field(
+                "ignore_trust",
+                "Ignore trust errors (self-signed)",
+                "bool",
+                False,
+                help="Still read the expiry date when the certificate isn't trusted or is for another name.",
+            ),
+            Field(
+                "starttls",
+                "STARTTLS",
+                "select",
+                "none",
+                options=("none", *MAIL_PROTOCOLS),
+                help="For mail ports that start in plain text: smtp on 25 or 587, imap on 143, pop3 on 110.",
+            ),
+        ],
+    },
+    "mail": {
+        "label": "Mail server (SMTP/IMAP/POP3)",
+        "check": check_mail,
+        "validate": validate_port,
+        "fields": [
+            Field("host", "Host or IP", required=True),
+            Field("protocol", "Protocol", "select", "smtp", options=MAIL_PROTOCOLS),
+            Field(
+                "port",
+                "Port (blank = the usual one)",
+                "int",
+                "",
+                help="smtp 25, imap 143, pop3 110; with implicit TLS 465, 993, 995. Mail submission is usually 587.",
+            ),
+            Field(
+                "tls",
+                "TLS",
+                "select",
+                "none",
+                options=("none", "implicit", "starttls"),
+                help="implicit: TLS from the start (465, 993, 995). starttls: a plain greeting, then TLS.",
+            ),
+            Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
+            Field("expect", "Greeting must contain (optional)", help="For example the server's name or ESMTP."),
+        ],
+    },
+    "domain": {
+        "label": "Domain expiry (RDAP)",
+        "check": check_domain,
+        "validate": validate_domain,
+        "default_interval": 86400,  # registration dates change rarely, and the public RDAP service limits lookups
+        "min_interval": 3600,
+        "default_timeout": 20,
+        "fields": [
+            Field("domain", "Domain", required=True, help="The registered name, for example example.com."),
+            Field("warn_days", "Down when it expires within (days)", "int", 30),
         ],
     },
     "dns": {

@@ -14,6 +14,9 @@ from .db import DB
 from .monitors import clean_config, secret_fields
 from .monitors.web import METHODS, OPERATORS
 
+# Kuma's smtpSecurity -> MeshHound's TLS mode. Kuma has no TLS-certificate or domain-expiry monitor types to import.
+SMTP_SECURITY = {"secure": "implicit", "starttls": "starttls", "nostarttls": "none"}
+
 
 def _monitors(data) -> list[dict]:
     if isinstance(data, dict):
@@ -85,6 +88,14 @@ def convert(km: dict) -> tuple[dict | None, str]:
                 "expect": "",
             },
             "dns",
+        )
+    elif t == "smtp":  # Kuma 2.x: connects and greets (nodemailer's verify); MeshHound reads the greeting
+        mode = SMTP_SECURITY.get(_text(km.get("smtpSecurity")))
+        if mode is None:
+            return None, "its SMTP security setting isn't one MeshHound knows"
+        cfg, mtype = (
+            {"host": km.get("hostname") or "", "port": int(km.get("port") or 25), "protocol": "smtp", "tls": mode},
+            "mail",
         )
     elif t == "push":
         cfg, mtype = {"grace": ""}, "push"
