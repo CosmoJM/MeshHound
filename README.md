@@ -582,6 +582,24 @@ ruff check . && ruff format --check .
 coverage run -m pytest -q && coverage report
 ```
 
+## Translating MeshHound
+The web pages can be shown in another language. English is the original; MeshHound ships no other language yet.
+Once a language is there, an admin picks it under **Settings → Language of the pages**. The choice is for the whole
+install, not per person. Mesh and Apprise alerts, the event log, the command line and the API stay in English, and
+any page text a translation doesn't cover yet shows in English.
+
+To add a language (German as the example), with the development install below:
+
+```bash
+scripts/update-translations.sh new de   # makes meshhound/locale/de/LC_MESSAGES/meshhound.po
+# translate the msgstr lines in that file (Poedit or any text editor), then:
+scripts/update-translations.sh          # updates every language and compiles the .mo files
+```
+
+Run the script again whenever the code's strings change: new strings arrive empty, changed ones are marked fuzzy.
+Commit the `.pot`, `.po` and `.mo` files together. Keep each `%(name)s` placeholder and any HTML tags in a string
+as they are, and use `’` or `'` rather than `"` in button and confirm texts. Restart MeshHound to see a new language.
+
 ## Credits
 - [meshcore_py](https://github.com/meshcore-dev/meshcore_py) by the MeshCore developers: the radio protocol.
 - [Apprise](https://github.com/caronc/apprise): regular notifications.

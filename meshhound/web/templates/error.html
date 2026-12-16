@@ -1,9 +1,9 @@
 {% extends "base.html" %}{% block title %}{{ title }} · MeshHound{% endblock %}
 {% block content %}
 <div class="card">
-  <p class="muted mono">Error {{ status }}</p>
+  <p class="muted mono">{{ _("Error %(status)s", status=status) }}</p>
   <h1>{{ title }}</h1>
   <p>{{ message }}</p>
-  <div class="actions"><a class="btn primary" href="{{ root }}{{ '/' if user else '/login' }}">{{ 'Go to Status' if user else 'Log in' }}</a></div>
+  <div class="actions"><a class="btn primary" href="{{ root }}{{ '/' if user else '/login' }}">{{ _('Go to Status') if user else _('Log in') }}</a></div>
 </div>
 {% endblock %}

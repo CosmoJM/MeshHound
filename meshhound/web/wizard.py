@@ -6,15 +6,16 @@ import asyncio
 import socket
 import struct
 
+from ..i18n import N_, _
 from ..radio import links
 
 STEPS = ("radio", "channel", "target", "monitors", "done")
-TITLES = {
-    "radio": "Connect your radio",
-    "channel": "Private alert channel",
-    "target": "Where should alerts go?",
-    "monitors": "Suggested monitors",
-    "done": "All set",
+TITLES = {  # translated where they're shown
+    "radio": N_("Connect your radio"),
+    "channel": N_("Private alert channel"),
+    "target": N_("Where should alerts go?"),
+    "monitors": N_("Suggested monitors"),
+    "done": N_("All set"),
 }
 FINISHED = ("done", "skipped")  # setup_step values that hide the "Finish setup" banner
 PATHS = {f"/setup/{s}" for s in STEPS}
@@ -75,27 +76,28 @@ async def serial_ports() -> list[dict]:
 
 def suggestions(gateway: str | None, web_port: int) -> list[dict]:
     """The monitors offered on the monitors step. "This MeshHound" is a TCP check on its own web port: a push
-    monitor would be down until something else checks in, and there is no separate self-check type."""
+    monitor would be down until something else checks in, and there is no separate self-check type. The names are in
+    the page's language, and a ticked one is added under that name."""
     return [
         {
             "key": "internet",
-            "name": "Internet reachable",
+            "name": _("Internet reachable"),
             "type": "internet",
             "cfg": {},
-            "about": "a few big DNS servers",
+            "about": _("a few big DNS servers"),
         },
         {
             "key": "gateway",
-            "name": "Router/gateway",
+            "name": _("Router/gateway"),
             "type": "ping",
             "cfg": {"host": gateway or ""},
-            "about": f"ping {gateway}" if gateway else "",
+            "about": _("ping %(host)s", host=gateway) if gateway else "",
         },
         {
             "key": "self",
-            "name": "This MeshHound",
+            "name": _("This MeshHound"),
             "type": "tcp",
             "cfg": {"host": "127.0.0.1", "port": web_port},
-            "about": f"its web port, 127.0.0.1:{web_port}",
+            "about": _("its web port, 127.0.0.1:%(port)s", port=web_port),
         },
     ]

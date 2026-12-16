@@ -1,59 +1,59 @@
-{% extends "base.html" %}{% block title %}Account · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Account") }} · MeshHound{% endblock %}
 {% block content %}
 <h1>{{ user.username }}</h1>
 <form method="post" action="{{ root }}/account" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <h2 style="margin-top:0">Change password</h2>
-  <label for="f-current">Current password</label><input id="f-current" name="current" type="password" required autocomplete="current-password">
-  <label for="f-password">New password</label><input id="f-password" name="password" type="password" minlength="10" required autocomplete="new-password">
-  <label for="f-password2">New password again</label><input id="f-password2" name="password2" type="password" minlength="10" required autocomplete="new-password">
-  <div class="actions"><button class="primary">Change password</button></div>
+  <h2 style="margin-top:0">{{ _("Change password") }}</h2>
+  <label for="f-current">{{ _("Current password") }}</label><input id="f-current" name="current" type="password" required autocomplete="current-password">
+  <label for="f-password">{{ _("New password") }}</label><input id="f-password" name="password" type="password" minlength="10" required autocomplete="new-password">
+  <label for="f-password2">{{ _("New password again") }}</label><input id="f-password2" name="password2" type="password" minlength="10" required autocomplete="new-password">
+  <div class="actions"><button class="primary">{{ _("Change password") }}</button></div>
 </form>
-<h2 id="two-step">Two-step sign-in</h2>
+<h2 id="two-step">{{ _("Two-step sign-in") }}</h2>
 <div class="card">
-{% if codes %}<p><b>Your recovery codes.</b> Each one logs you in once if you lose your phone. Save them now somewhere safe: they won't be shown again.</p>
+{% if codes %}<p>{% trans %}<b>Your recovery codes.</b> Each one logs you in once if you lose your phone. Save them now somewhere safe: they won't be shown again.{% endtrans %}</p>
   <ul class="mono">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ul>
-{% elif setup %}<p>Add MeshHound to your authenticator app (any TOTP app works). This page can't show a QR code, so type the key in, or paste the link on the phone.</p>
-  <label for="f-key">Key</label><input id="f-key" class="mono" value="{{ setup.secret }}" readonly>
-  <label for="f-uri">Link</label><input id="f-uri" class="mono" value="{{ setup.uri }}" readonly>
+{% elif setup %}<p>{{ _("Add MeshHound to your authenticator app (any TOTP app works). This page can't show a QR code, so type the key in, or paste the link on the phone.") }}</p>
+  <label for="f-key">{{ _("Key") }}</label><input id="f-key" class="mono" value="{{ setup.secret }}" readonly>
+  <label for="f-uri">{{ _("Link") }}</label><input id="f-uri" class="mono" value="{{ setup.uri }}" readonly>
   <form method="post" action="{{ root }}/account/2fa"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="confirm">
-  <label for="f-code">Code the app shows</label><input id="f-code" name="code" required inputmode="numeric" autocomplete="one-time-code">
-  <div class="actions"><button class="primary">Turn on</button></div></form>
-{% elif two_step %}<p><span class="pill up">on</span> You enter a code from your app after your password. {{ codes_left }} recovery code{{ '' if codes_left == 1 else 's' }} left.</p>
+  <label for="f-code">{{ _("Code the app shows") }}</label><input id="f-code" name="code" required inputmode="numeric" autocomplete="one-time-code">
+  <div class="actions"><button class="primary">{{ _("Turn on") }}</button></div></form>
+{% elif two_step %}<p><span class="pill up">{{ _("on") }}</span> {{ _("You enter a code from your app after your password.") }} {% trans count=codes_left %}{{ count }} recovery code left.{% pluralize %}{{ count }} recovery codes left.{% endtrans %}</p>
   <form method="post" action="{{ root }}/account/2fa"><input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label for="f-2fa-current">Current password</label><input id="f-2fa-current" name="current" type="password" required autocomplete="current-password">
-  <div class="actions"><button class="ghost" name="do" value="codes">New recovery codes</button>{% if not required %}<button class="danger" name="do" value="off">Turn off</button>{% endif %}</div></form>
-{% else %}{% if required %}<p class="help warn">Admins here must turn this on before they can do anything else.</p>{% endif %}
-  <p>After your password, MeshHound also asks for a 6-digit code from an app on your phone.</p>
+  <label for="f-2fa-current">{{ _("Current password") }}</label><input id="f-2fa-current" name="current" type="password" required autocomplete="current-password">
+  <div class="actions"><button class="ghost" name="do" value="codes">{{ _("New recovery codes") }}</button>{% if not required %}<button class="danger" name="do" value="off">{{ _("Turn off") }}</button>{% endif %}</div></form>
+{% else %}{% if required %}<p class="help warn">{{ _("Admins here must turn this on before they can do anything else.") }}</p>{% endif %}
+  <p>{{ _("After your password, MeshHound also asks for a 6-digit code from an app on your phone.") }}</p>
   <form method="post" action="{{ root }}/account/2fa"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="start">
-  <label for="f-2fa-current">Current password</label><input id="f-2fa-current" name="current" type="password" required autocomplete="current-password">
-  <div class="actions"><button class="primary">Turn on two-step sign-in</button></div></form>
+  <label for="f-2fa-current">{{ _("Current password") }}</label><input id="f-2fa-current" name="current" type="password" required autocomplete="current-password">
+  <div class="actions"><button class="primary">{{ _("Turn on two-step sign-in") }}</button></div></form>
 {% endif %}</div>
-<h2 id="notify">My alerts</h2>
+<h2 id="notify">{{ _("My alerts") }}</h2>
 <form method="post" action="{{ root }}/account/notify" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}">
-  {% if mine %}<p>Saved: {{ 'mesh DM to ' if mine.kind == 'mesh_dm' else 'Apprise ' }}<span class="mono">{{ mine.shown }}</span></p>{% endif %}
-  <label for="f-kind">Send to</label><select id="f-kind" name="kind"><option value="mesh_dm" {{ 'selected' if mine and mine.kind == 'mesh_dm' }}>My mesh node (direct message)</option><option value="apprise" {{ 'selected' if mine and mine.kind == 'apprise' }}>An Apprise URL</option></select>
-  <label for="f-contact">My node</label><select id="f-contact" name="contact"><option value="">pick a contact</option>{% for c in contacts %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
-  <label for="f-url">Apprise URL</label><input id="f-url" name="url" autocomplete="off" placeholder="ntfy://ntfy.example.com/my-topic">
-  <div class="help">Your own target. It gets alerts only when an admin puts you on call (Alerts → reminders for critical outages).</div>
-  <div class="actions"><button class="primary" name="do" value="save">Save</button>{% if mine %}<button class="ghost" name="do" value="test">Send test</button><button class="danger" name="do" value="delete">Remove</button>{% endif %}</div>
+  {% if mine %}<p>{% if mine.kind == 'mesh_dm' %}{% trans shown=mine.shown %}Saved: mesh DM to <span class="mono">{{ shown }}</span>{% endtrans %}{% else %}{% trans shown=mine.shown %}Saved: Apprise <span class="mono">{{ shown }}</span>{% endtrans %}{% endif %}</p>{% endif %}
+  <label for="f-kind">{{ _("Send to") }}</label><select id="f-kind" name="kind"><option value="mesh_dm" {{ 'selected' if mine and mine.kind == 'mesh_dm' }}>{{ _("My mesh node (direct message)") }}</option><option value="apprise" {{ 'selected' if mine and mine.kind == 'apprise' }}>{{ _("An Apprise URL") }}</option></select>
+  <label for="f-contact">{{ _("My node") }}</label><select id="f-contact" name="contact"><option value="">{{ _("pick a contact") }}</option>{% for c in contacts %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
+  <label for="f-url">{{ _("Apprise URL") }}</label><input id="f-url" name="url" autocomplete="off" translate="no" placeholder="ntfy://ntfy.example.com/my-topic">
+  <div class="help">{{ _("Your own target. It gets alerts only when an admin puts you on call (Alerts → reminders for critical outages).") }}</div>
+  <div class="actions"><button class="primary" name="do" value="save">{{ _("Save") }}</button>{% if mine %}<button class="ghost" name="do" value="test">{{ _("Send test") }}</button><button class="danger" name="do" value="delete">{{ _("Remove") }}</button>{% endif %}</div>
 </form>
-<h2 id="push">Browser notifications</h2>
+<h2 id="push">{{ _("Browser notifications") }}</h2>
 <div class="card" data-push data-key="{{ push_key }}" data-csrf="{{ user.csrf }}">
-  <p data-push-state>Browser notifications need JavaScript.</p>
-  <div class="actions"><button class="primary" data-push-on hidden>Turn on in this browser</button><button class="ghost" data-push-off hidden>Turn off in this browser</button></div>
-  <p class="help" data-ios-hint hidden>On iPhone or iPad (iOS 16.4 or later): tap Share, then Add to Home Screen, and open MeshHound from the Home Screen to turn notifications on.</p>
-  <div class="help">Alerts come here when an admin adds a "Browser push" target under Alerts. Notifications and installing MeshHound as an app need HTTPS (or localhost). On for {{ push_count }} browser{{ '' if push_count == 1 else 's' }} of yours.</div>
-  {% if push_count %}<form method="post" action="{{ root }}/account/push"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="clear"><div class="actions"><button class="ghost">Turn off on all my browsers</button></div></form>{% endif %}
+  <p data-push-state>{{ _("Browser notifications need JavaScript.") }}</p>
+  <div class="actions"><button class="primary" data-push-on hidden>{{ _("Turn on in this browser") }}</button><button class="ghost" data-push-off hidden>{{ _("Turn off in this browser") }}</button></div>
+  <p class="help" data-ios-hint hidden>{{ _("On iPhone or iPad (iOS 16.4 or later): tap Share, then Add to Home Screen, and open MeshHound from the Home Screen to turn notifications on.") }}</p>
+  <div class="help">{{ _('Alerts come here when an admin adds a "Browser push" target under Alerts. Notifications and installing MeshHound as an app need HTTPS (or localhost).') }} {% trans count=push_count %}On for {{ count }} browser of yours.{% pluralize %}On for {{ count }} browsers of yours.{% endtrans %}</div>
+  {% if push_count %}<form method="post" action="{{ root }}/account/push"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="clear"><div class="actions"><button class="ghost">{{ _("Turn off on all my browsers") }}</button></div></form>{% endif %}
 </div>
-<h2>Where you're logged in</h2>
+<h2>{{ _("Where you're logged in") }}</h2>
 <div class="card">
-  <div class="table-wrap"><table><tr><th>Browser</th><th>From</th><th>Last used</th><th>Since</th><th></th></tr>
-  {% for x in sessions %}<tr><td>{{ x.browser }}{% if x.sid == user.sid %} <span class="pill up">this one</span>{% endif %}</td>
+  <div class="table-wrap"><table><tr><th>{{ _("Browser") }}</th><th>{{ _("From") }}</th><th>{{ _("Last used") }}</th><th>{{ _("Since") }}</th><th></th></tr>
+  {% for x in sessions %}<tr><td>{{ x.browser }}{% if x.sid == user.sid %} <span class="pill up">{{ _("this one") }}</span>{% endif %}</td>
   <td class="mono">{{ x.ip or '–' }}</td><td>{{ (x.last_seen or x.created)|ago }}</td><td>{{ x.created|clock }}</td>
-  <td><form method="post" action="{{ root }}/account/sessions"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="{{ x.sid }}"><button class="ghost" aria-label="Log out {{ x.browser }} from {{ x.ip or 'unknown address' }}">Log out</button></form></td></tr>{% endfor %}</table></div>
-  {% if sessions|length > 1 %}<form method="post" action="{{ root }}/account/sessions" data-confirm="Log out every other browser and phone?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="others"><div class="actions"><button class="primary">Log out all others</button></div></form>{% endif %}
-  <div class="help">Changing your password also logs out everywhere. "Last used" updates every few minutes.</div>
+  <td><form method="post" action="{{ root }}/account/sessions"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="{{ x.sid }}"><button class="ghost" aria-label="{{ _('Log out %(browser)s from %(ip)s', browser=x.browser, ip=x.ip or _('unknown address')) }}">{{ _("Log out") }}</button></form></td></tr>{% endfor %}</table></div>
+  {% if sessions|length > 1 %}<form method="post" action="{{ root }}/account/sessions" data-confirm="{{ _('Log out every other browser and phone?') }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="others"><div class="actions"><button class="primary">{{ _("Log out all others") }}</button></div></form>{% endif %}
+  <div class="help">{{ _('Changing your password also logs out everywhere. "Last used" updates every few minutes.') }}</div>
 </div>
-<form method="post" action="{{ root }}/logout" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Log out</button></form>
+<form method="post" action="{{ root }}/logout" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("Log out") }}</button></form>
 {% endblock %}

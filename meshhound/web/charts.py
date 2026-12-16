@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 
 from ..core import human_duration
+from ..i18n import N_, _
 
 
 @dataclass
@@ -47,10 +48,10 @@ W, H, PAD = 600, 160, 8
 MAX_POINTS = 200
 # range key -> (label, seconds, uptime bar size in seconds)
 RANGES = {
-    "24h": ("24 hours", 86400, 3600),
-    "7d": ("7 days", 7 * 86400, 6 * 3600),
-    "30d": ("30 days", 30 * 86400, 86400),
-    "90d": ("90 days", 90 * 86400, 86400),
+    "24h": (N_("24 hours"), 86400, 3600),
+    "7d": (N_("7 days"), 7 * 86400, 6 * 3600),
+    "30d": (N_("30 days"), 30 * 86400, 86400),
+    "90d": (N_("90 days"), 90 * 86400, 86400),
 }
 
 
@@ -191,7 +192,7 @@ def _when(t: float, span: float) -> str:
     def f(x: float) -> str:
         return time.strftime("%Y-%m-%d %H:%M", time.gmtime(x))
 
-    return f"{f(t)} to {f(t + span)} UTC"
+    return _("%(start)s to %(end)s UTC", start=f(t), end=f(t + span))
 
 
 def uptime_bars(slots: list[Slot], t0: int, size: int, count: int) -> list[dict]:
@@ -202,7 +203,8 @@ def uptime_bars(slots: list[Slot], t0: int, size: int, count: int) -> list[dict]
         t = t0 + i * size
         s = by_t.get(t)
         checks, ok = (s.checks, s.ok) if s else (0, 0)
-        note = f": {round(ok * 100 / checks, 2):g}% up ({checks} checks)" if checks else ": no checks"
+        pct = f"{round(ok * 100 / checks, 2):g}" if checks else ""
+        note = ": " + (_("%(pct)s%% up (%(n)s checks)", pct=pct, n=checks) if checks else _("no checks"))
         bars.append(
             {
                 "x": i * 10 + 1,
@@ -225,7 +227,8 @@ def swimlanes(incidents: list[dict], t0: float, t1: float) -> list[dict]:
         if b < a:
             continue
         lane = lanes.setdefault(i["monitor_id"], {"id": i["monitor_id"], "name": i["name"], "segs": [], "down": 0.0})
-        note = f": down {human_duration((i['ended'] or t1) - i['started'])}" + (f", {i['cause']}" if i["cause"] else "")
+        note = ": " + _("down %(duration)s", duration=human_duration((i["ended"] or t1) - i["started"]))
+        note += f", {i['cause']}" if i["cause"] else ""
         lane["segs"].append(
             {
                 "x": round((a - t0) / span_t * W, 1),

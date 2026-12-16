@@ -1,81 +1,82 @@
-{% extends "base.html" %}{% block title %}Alerts · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Alerts") }} · MeshHound{% endblock %}
 {% block content %}
-<h1>Alerts</h1>
-<p class="muted">Where alerts go. MeshHound only sends when something changes (down or back up), groups changes that happen together into one message, and keeps mesh traffic small.</p>
-<h2>Targets</h2>
+<h1>{{ _("Alerts") }}</h1>
+<p class="muted">{{ _("Where alerts go. MeshHound only sends when something changes (down or back up), groups changes that happen together into one message, and keeps mesh traffic small.") }}</p>
+<h2>{{ _("Targets") }}</h2>
 {% for t in targets %}
-<details class="card" {{ 'open' if t.url }}><summary><b>{{ t.name }}</b> · {{ TARGET_KINDS[t.kind] }}{% if not t.enabled %} <span class="pill off">off</span>{% endif %}
-  <span class="muted">· {{ t.min_criticality }}+ · {{ TARGET_MODES[t.mode] }}</span></summary>
-  {% if t.managed %}<p class="ack">Set in meshhound.yaml: change it there. Send test still works.</p>{% endif %}
+<details class="card" {{ 'open' if t.url }}><summary><b>{{ t.name }}</b> · {{ _(TARGET_KINDS[t.kind]) }}{% if not t.enabled %} <span class="pill off">{{ 'off'|word }}</span>{% endif %}
+  <span class="muted">· {{ t.min_criticality|word }}+ · {{ _(TARGET_MODES[t.mode]) }}</span></summary>
+  {% if t.managed %}<p class="ack">{{ _("Set in meshhound.yaml: change it there. Send test still works.") }}</p>{% endif %}
   <form method="post" action="{{ root }}/targets/{{ t.id }}/edit"><fieldset class="plain" {{ 'disabled' if t.managed }}>
     <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="kind" value="{{ t.kind }}">
-    <label for="t{{ t.id }}-name">Name</label><input id="t{{ t.id }}-name" name="name" value="{{ t.name }}">
-    {% if t.kind == 'mesh_channel' %}<label for="t{{ t.id }}-channel_idx">Channel</label><select id="t{{ t.id }}-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}" {{ 'selected' if c.idx == t.cfg.channel_idx }}>{{ c.idx }}: {{ c.name }}</option>{% else %}<option value="{{ t.cfg.channel_idx }}">slot {{ t.cfg.channel_idx }} (radio offline)</option>{% endfor %}</select>
-    {% elif t.kind == 'mesh_dm' %}<label for="t{{ t.id }}-contact">Contact public key</label><input id="t{{ t.id }}-contact" name="contact" value="{{ t.cfg.contact }}">
-    {% elif t.kind == 'apprise' %}<label for="t{{ t.id }}-url">Apprise URL</label><input id="t{{ t.id }}-url" name="url" value="{{ t.url }}" autocomplete="off" placeholder="saved ({{ t.masked }}): leave blank to keep">
-    <div class="help">Saved encrypted. Use Show URL to see it.</div>{% endif %}
+    <label for="t{{ t.id }}-name">{{ _("Name") }}</label><input id="t{{ t.id }}-name" name="name" value="{{ t.name }}">
+    {% if t.kind == 'mesh_channel' %}<label for="t{{ t.id }}-channel_idx">{{ _("Channel") }}</label><select id="t{{ t.id }}-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}" {{ 'selected' if c.idx == t.cfg.channel_idx }}>{{ c.idx }}: {{ c.name }}</option>{% else %}<option value="{{ t.cfg.channel_idx }}">{{ _("slot %(idx)s (radio offline)", idx=t.cfg.channel_idx) }}</option>{% endfor %}</select>
+    {% elif t.kind == 'mesh_dm' %}<label for="t{{ t.id }}-contact">{{ _("Contact public key") }}</label><input id="t{{ t.id }}-contact" name="contact" value="{{ t.cfg.contact }}">
+    {% elif t.kind == 'apprise' %}<label for="t{{ t.id }}-url">{{ _("Apprise URL") }}</label><input id="t{{ t.id }}-url" name="url" value="{{ t.url }}" autocomplete="off" placeholder="{{ _('saved (%(masked)s): leave blank to keep', masked=t.masked) }}">
+    <div class="help">{{ _("Saved encrypted. Use Show URL to see it.") }}</div>{% endif %}
     {% include "_target_common.html" %}
-    <label><input type="checkbox" name="enabled" {{ 'checked' if t.enabled }}>Enabled</label>
-    <div class="actions"><button class="primary">Save</button></div>
+    <label><input type="checkbox" name="enabled" {{ 'checked' if t.enabled }}>{{ _("Enabled") }}</label>
+    <div class="actions"><button class="primary">{{ _("Save") }}</button></div>
   </fieldset></form>
   <div class="actions">
-    <form method="post" action="{{ root }}/targets/{{ t.id }}/test"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Send test</button></form>
-    {% if t.kind == 'apprise' and not t.url %}<form method="post" action="{{ root }}/targets/{{ t.id }}/reveal"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Show URL</button></form>{% endif %}
-    <form method="post" action="{{ root }}/targets/{{ t.id }}/delete" data-confirm="Delete {{ t.name }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" {{ 'disabled' if t.managed }}>Delete</button></form>
+    <form method="post" action="{{ root }}/targets/{{ t.id }}/test"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("Send test") }}</button></form>
+    {% if t.kind == 'apprise' and not t.url %}<form method="post" action="{{ root }}/targets/{{ t.id }}/reveal"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("Show URL") }}</button></form>{% endif %}
+    <form method="post" action="{{ root }}/targets/{{ t.id }}/delete" data-confirm="{{ _('Delete %(name)s?', name=t.name) }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" {{ 'disabled' if t.managed }}>{{ _("Delete") }}</button></form>
   </div>
 </details>
-{% else %}<div class="card muted">No targets yet: add one below.</div>{% endfor %}
+{% else %}<div class="card muted">{{ _("No targets yet: add one below.") }}</div>{% endfor %}
 
-<details class="card" {{ 'open' if not targets }}><summary><b>+ Add a target</b></summary>
+<details class="card" {{ 'open' if not targets }}><summary><b>{{ _("+ Add a target") }}</b></summary>
 {% include "_target_new.html" %}</details>
 
-<h2>Rules</h2>
+<h2>{{ _("Rules") }}</h2>
 <form method="post" action="{{ root }}/alerts/settings" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <div class="row">
-    <div><label for="new-batch_seconds">Group changes for (s)</label><input id="new-batch_seconds" name="batch_seconds" value="{{ s.batch_seconds }}"><div class="help">Changes within this window go out as one message.</div></div>
-    <div><label for="new-mesh_budget_per_hour">Mesh messages per hour (max)</label><input id="new-mesh_budget_per_hour" name="mesh_budget_per_hour" value="{{ s.mesh_budget_per_hour }}"><div class="help">Airtime etiquette. Extra messages wait.</div></div>
-    <div><label for="new-mesh_max_bytes">Mesh message size (bytes)</label><input id="new-mesh_max_bytes" name="mesh_max_bytes" value="{{ s.mesh_max_bytes }}"></div>
-    <div><label for="new-mesh_prefix">Mesh message prefix</label><input id="new-mesh_prefix" name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
+    <div><label for="new-batch_seconds">{{ _("Group changes for (s)") }}</label><input id="new-batch_seconds" name="batch_seconds" value="{{ s.batch_seconds }}"><div class="help">{{ _("Changes within this window go out as one message.") }}</div></div>
+    <div><label for="new-mesh_budget_per_hour">{{ _("Mesh messages per hour (max)") }}</label><input id="new-mesh_budget_per_hour" name="mesh_budget_per_hour" value="{{ s.mesh_budget_per_hour }}"><div class="help">{{ _("Airtime etiquette. Extra messages wait.") }}</div></div>
+    <div><label for="new-mesh_max_bytes">{{ _("Mesh message size (bytes)") }}</label><input id="new-mesh_max_bytes" name="mesh_max_bytes" value="{{ s.mesh_max_bytes }}"></div>
+    <div><label for="new-mesh_prefix">{{ _("Mesh message prefix") }}</label><input id="new-mesh_prefix" name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
   </div>
   <div class="row">
-    <div><label for="new-outbox_max_tries">Tries per alert</label><input id="new-outbox_max_tries" name="outbox_max_tries" inputmode="numeric" value="{{ s.get('outbox_max_tries', 5) }}"><div class="help">1 to 20. Waits double between tries (1, 2, 4, 8 minutes, at most an hour), then the alert is marked failed.</div></div>
-    <div><label for="new-mesh_expire_hours">Drop unsent mesh alerts after (h)</label><input id="new-mesh_expire_hours" name="mesh_expire_hours" inputmode="numeric" value="{{ s.get('mesh_expire_hours', 12) }}"><div class="help">1 to 72. Stops old news going out after a long radio outage.</div></div>
-    <div><label for="new-dm_attempts">Sends per mesh DM</label><input id="new-dm_attempts" name="dm_attempts" inputmode="numeric" value="{{ s.get('dm_attempts', 3) }}"><div class="help">1 to 5, while waiting for the ack. The third and later sends flood.</div></div>
+    <div><label for="new-outbox_max_tries">{{ _("Tries per alert") }}</label><input id="new-outbox_max_tries" name="outbox_max_tries" inputmode="numeric" value="{{ s.get('outbox_max_tries', 5) }}"><div class="help">{{ _("1 to 20. Waits double between tries (1, 2, 4, 8 minutes, at most an hour), then the alert is marked failed.") }}</div></div>
+    <div><label for="new-mesh_expire_hours">{{ _("Drop unsent mesh alerts after (h)") }}</label><input id="new-mesh_expire_hours" name="mesh_expire_hours" inputmode="numeric" value="{{ s.get('mesh_expire_hours', 12) }}"><div class="help">{{ _("1 to 72. Stops old news going out after a long radio outage.") }}</div></div>
+    <div><label for="new-dm_attempts">{{ _("Sends per mesh DM") }}</label><input id="new-dm_attempts" name="dm_attempts" inputmode="numeric" value="{{ s.get('dm_attempts', 3) }}"><div class="help">{{ _("1 to 5, while waiting for the ack. The third and later sends flood.") }}</div></div>
   </div>
   <div class="row">
-    <div><label for="new-quiet_hours">Quiet hours (only critical alerts)</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00"></div>
-    <div><label for="new-time_zone">Time zone</label><input id="new-time_zone" name="time_zone" value="{{ s.get('time_zone', '') }}" placeholder="{{ server_zone or 'server time' }}" list="zone-names" autocomplete="off" spellcheck="false">
+    <div><label for="new-quiet_hours">{{ _("Quiet hours (only critical alerts)") }}</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00"></div>
+    <div><label for="new-time_zone">{{ _("Time zone") }}</label><input id="new-time_zone" name="time_zone" value="{{ s.get('time_zone', '') }}" placeholder="{{ server_zone or _('server time') }}" list="zone-names" autocomplete="off" spellcheck="false">
     <datalist id="zone-names">{% for z in zone_names %}<option value="{{ z }}">{% endfor %}</datalist>
-    <div class="help">For quiet hours and the times in alert messages. Empty uses the server's zone{% if server_zone %} ({{ server_zone }}){% endif %}. Pages always show times in your browser's zone.</div></div>
+    <div class="help">{{ _("For quiet hours and the times in alert messages.") }} {% if server_zone %}{{ _("Empty uses the server's zone (%(zone)s).", zone=server_zone) }}{% else %}{{ _("Empty uses the server's zone.") }}{% endif %} {{ _("Pages always show times in your browser's zone.") }}</div></div>
   </div>
-  <label><input type="checkbox" name="outage_summary" {{ 'checked' if s.outage_summary }}>After an internet outage, send one summary to each Apprise target instead of every held alert</label>
-  <div class="help">For example: “Internet was down 2h13m. During it: NAS down 40m, back up.”</div>
-  <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>Answer <code>!status</code>, <code>!ack</code>, <code>!mute</code> and <code>!help</code> direct messages from these contacts</label>
-  <input name="mesh_command_contacts" aria-label="Contacts allowed to send commands" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
-  <label><input type="checkbox" name="mesh_channel_commands" {{ 'checked' if s.get('mesh_channel_commands') }}>Answer <code>!status</code> on private alert channels</label>
-  <div class="help">Only on a channel above that gets alerts, never Public or a #hashtag channel, and at most once every 5 minutes per channel. Anyone who has the channel's key can ask.</div>
-  <fieldset class="escalation"><legend>Reminders for critical outages</legend>
+  <label><input type="checkbox" name="outage_summary" {{ 'checked' if s.outage_summary }}>{{ _("After an internet outage, send one summary to each Apprise target instead of every held alert") }}</label>
+  <div class="help">{{ _("For example: “Internet was down 2h13m. During it: NAS down 40m, back up.”") }}</div>
+  <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>{% trans %}Answer <code>!status</code>, <code>!ack</code>, <code>!mute</code> and <code>!help</code> direct messages from these contacts{% endtrans %}</label>
+  <input name="mesh_command_contacts" aria-label="{{ _('Contacts allowed to send commands') }}" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="{{ _('public-key prefixes, comma separated') }}">
+  <label><input type="checkbox" name="mesh_channel_commands" {{ 'checked' if s.get('mesh_channel_commands') }}>{% trans %}Answer <code>!status</code> on private alert channels{% endtrans %}</label>
+  <div class="help">{{ _("Only on a channel above that gets alerts, never Public or a #hashtag channel, and at most once every 5 minutes per channel. Anyone who has the channel's key can ask.") }}</div>
+  <fieldset class="escalation"><legend>{{ _("Reminders for critical outages") }}</legend>
   <div class="row">
-    <div><label for="new-escalation_minutes">Remind every (min)</label><input id="new-escalation_minutes" name="escalation_minutes" inputmode="numeric" value="{{ s.get('escalation_minutes', 0) }}"><div class="help">0 turns reminders off. 5 to 1440. Only for critical monitors nobody has acknowledged.</div></div>
-    <div><label for="new-escalation_repeats">At most</label><input id="new-escalation_repeats" name="escalation_repeats" inputmode="numeric" value="{{ s.get('escalation_repeats', 2) }}"><div class="help">1 to 5 reminders per outage.</div></div>
+    <div><label for="new-escalation_minutes">{{ _("Remind every (min)") }}</label><input id="new-escalation_minutes" name="escalation_minutes" inputmode="numeric" value="{{ s.get('escalation_minutes', 0) }}"><div class="help">{{ _("0 turns reminders off. 5 to 1440. Only for critical monitors nobody has acknowledged.") }}</div></div>
+    <div><label for="new-escalation_repeats">{{ _("At most") }}</label><input id="new-escalation_repeats" name="escalation_repeats" inputmode="numeric" value="{{ s.get('escalation_repeats', 2) }}"><div class="help">{{ _("1 to 5 reminders per outage.") }}</div></div>
   </div>
-  <label><input type="checkbox" name="escalation_repeat" {{ 'checked' if s.get('escalation_repeat', True) }}>Send each reminder to the alert targets again</label>
+  <label><input type="checkbox" name="escalation_repeat" {{ 'checked' if s.get('escalation_repeat', True) }}>{{ _("Send each reminder to the alert targets again") }}</label>
   <div class="row">
     {% set oncall = s.get('escalation_targets') or [] %}
-    {% for n in range(3) %}<div><label for="new-oncall{{ n }}">{{ ['1st', '2nd', '3rd'][n] }} reminder also goes to</label>
-    <select id="new-oncall{{ n }}" name="escalation_target{{ n }}"><option value="">nobody else</option>
+    {% set ordinals = [_('1st reminder also goes to'), _('2nd reminder also goes to'), _('3rd reminder also goes to')] %}
+    {% for n in range(3) %}<div><label for="new-oncall{{ n }}">{{ ordinals[n] }}</label>
+    <select id="new-oncall{{ n }}" name="escalation_target{{ n }}"><option value="">{{ _("nobody else") }}</option>
     {% for t in targets %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ t.name }}</option>{% endfor %}
-    {% for t in personal %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ t.username }} (their own alerts)</option>{% endfor %}</select></div>{% endfor %}
+    {% for t in personal %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ _("%(name)s (their own alerts)", name=t.username) }}</option>{% endfor %}</select></div>{% endfor %}
   </div>
-  <div class="help">An on-call list: the next person hears about it if the first doesn't act. People set up their own alerts on their Account page. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit.</div>
+  <div class="help">{% trans %}An on-call list: the next person hears about it if the first doesn't act. People set up their own alerts on their Account page. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit.{% endtrans %}</div>
   </fieldset>
-  <div class="actions"><button class="primary">Save rules</button></div>
+  <div class="actions"><button class="primary">{{ _("Save rules") }}</button></div>
 </form>
 
-<h2>Recent deliveries</h2>
-<div class="card">{% if outbox %}<div class="table-wrap"><table><tr><th>When</th><th>To</th><th>Status</th><th>Message</th></tr>
+<h2>{{ _("Recent deliveries") }}</h2>
+<div class="card">{% if outbox %}<div class="table-wrap"><table><tr><th>{{ _("When") }}</th><th>{{ _("To") }}</th><th>{{ _("Status") }}</th><th>{{ _("Message") }}</th></tr>
 {% for o in outbox %}<tr><td>{{ o.created|clock }}</td><td>{{ o.tname or '–' }}</td>
-<td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','queued':'pending','held':'paused','summarized':'paused','sending':'pending','interrupted':'down'}.get(o.status, 'unknown') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td>
-<td>{{ o.body }}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted">Nothing sent yet.</p>{% endif %}</div>
+<td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','queued':'pending','held':'paused','summarized':'paused','sending':'pending','interrupted':'down'}.get(o.status, 'unknown') }}">{{ o.status|word }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td>
+<td>{{ o.body }}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted">{{ _("Nothing sent yet.") }}</p>{% endif %}</div>
 {% endblock %}

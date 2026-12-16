@@ -1,16 +1,16 @@
-{% extends "base.html" %}{% block title %}Welcome · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Welcome") }} · MeshHound{% endblock %}
 {% block content %}
 <div class="auth">
   <div class="logo"><img src="{{ root }}/static/icon-192.png" alt="MeshHound"></div>
-  <h1 style="text-align:center">Welcome to MeshHound</h1>
+  <h1 style="text-align:center">{{ _("Welcome to MeshHound") }}</h1>
   <div class="card">
-    <p>First, create the <b>admin</b> account. You can add family members as regular users later.</p>
+    <p>{% trans %}First, create the <b>admin</b> account. You can add family members as regular users later.{% endtrans %}</p>
     <form method="post">
-      <label for="f-username">Username</label><input id="f-username" name="username" value="{{ username or '' }}" required autofocus autocomplete="username">
-      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="10" autocomplete="new-password">
-      <div class="help">At least 10 characters.</div>
-      <label for="f-password2">Password again</label><input id="f-password2" name="password2" type="password" required minlength="10" autocomplete="new-password">
-      <div class="actions"><button class="primary">Create admin</button></div>
+      <label for="f-username">{{ _("Username") }}</label><input id="f-username" name="username" value="{{ username or '' }}" required autofocus autocomplete="username">
+      <label for="f-password">{{ _("Password") }}</label><input id="f-password" name="password" type="password" required minlength="10" autocomplete="new-password">
+      <div class="help">{{ _("At least 10 characters.") }}</div>
+      <label for="f-password2">{{ _("Password again") }}</label><input id="f-password2" name="password2" type="password" required minlength="10" autocomplete="new-password">
+      <div class="actions"><button class="primary">{{ _("Create admin") }}</button></div>
     </form>
   </div>
 </div>

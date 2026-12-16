@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-OTHER = "Other"
+from ..i18n import N_, _, word
+
+OTHER = N_("Other")  # the group of monitors without a tag; shown translated
 STATUS_ORDER = ("up", "down", "pending", "paused")
 
 
@@ -13,7 +15,7 @@ def first_tag(tags: str | None) -> str:
 def summary(counts: dict[str, int]) -> str:
     """'5 up, 1 down': known states first, in a fixed order, then any others."""
     keys = [k for k in STATUS_ORDER if counts.get(k)] + sorted(k for k in counts if k not in STATUS_ORDER)
-    return ", ".join(f"{counts[k]} {k}" for k in keys)
+    return ", ".join(_("%(n)s %(state)s", n=counts[k], state=word(k)) for k in keys)
 
 
 def group_monitors(monitors: list[dict], grouped: bool = True) -> list[dict]:
@@ -36,5 +38,8 @@ def group_monitors(monitors: list[dict], grouped: bool = True) -> list[dict]:
         counts: dict[str, int] = {}
         for m in groups[name]:
             counts[m["status"]] = counts.get(m["status"], 0) + 1
-        out.append({"name": name, "monitors": groups[name], "counts": counts, "summary": summary(counts)})
+        label = _(OTHER) if name == OTHER else name
+        out.append(
+            {"name": name, "label": label, "monitors": groups[name], "counts": counts, "summary": summary(counts)}
+        )
     return out

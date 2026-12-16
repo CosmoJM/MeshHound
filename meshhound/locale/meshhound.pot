@@ -1,0 +1,3625 @@
+#: meshhound/web/templates/settings.html
+msgid "\"Without a login\" lets anyone who can reach this port read monitor names and states."
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+#, python-format
+msgid "%(count)s event"
+msgid_plural "%(count)s events"
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "%(count)s hop"
+msgid_plural "%(count)s hops"
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/account.html
+#, python-format
+msgid "%(count)s recovery code left."
+msgid_plural "%(count)s recovery codes left."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/users.html
+#, python-format
+msgid "%(count)s session"
+msgid_plural "%(count)s sessions"
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/maintenance.py
+#, python-format
+msgid "%(days)s, %(start)s to %(end)s"
+msgstr ""
+
+#: meshhound/maintenance.py
+#, python-format
+msgid "%(days)s, %(start)s to %(end)s next day"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "%(duration)s ago"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "%(error)s Nothing was changed."
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "%(failed)s of %(checks)s checks failed."
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "%(failed)s of %(checks)s checks failed; failures are shaded."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "%(label)s over the last 7 days, from %(lo)s to %(hi)s %(unit)s, now %(last)s"
+msgstr ""
+
+#: meshhound/web/dashboard.py meshhound/web/templates/base.html
+#, python-format
+msgid "%(n)s %(state)s"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "%(n)s channel slots"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "%(n)s hours ago"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "%(n)s minutes ago"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "%(n)s of %(limit)s bytes"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "%(n)s-byte path hashes"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "%(name)s (scrolls sideways)"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+#, python-format
+msgid "%(name)s (their own alerts)"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "%(name)s isn't down."
+msgstr ""
+
+#: meshhound/web/templates/incidents.html
+#, python-format
+msgid "%(name)s: down %(duration)s in the last %(span)s"
+msgstr ""
+
+#: meshhound/web/charts.py
+#, python-format
+msgid "%(pct)s%% up (%(n)s checks)"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "%(s)s s · %(count)s retry"
+msgid_plural "%(s)s s · %(count)s retries"
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/maintenance.html
+#, python-format
+msgid "%(start)s to %(end)s"
+msgstr ""
+
+#: meshhound/web/charts.py
+#, python-format
+msgid "%(start)s to %(end)s UTC"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+#, python-format
+msgid "%(type)s settings"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "%(when)s by %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "(7 days: %(lo)s to %(hi)s)"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "(cut to fit)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "(none yet)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "(trying again %(when)s)"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/wizard.html
+msgid "+ Add a target"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "+ Add a window"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "+ Add monitor"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+#, python-format
+msgid ", page %(page)s of %(pages)s"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "0 turns reminders off. 5 to 1440. Only for critical monitors nobody has acknowledged."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "1 day"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "1 hour"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "1 minute ago"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "1 to 20. Waits double between tries (1, 2, 4, 8 minutes, at most an hour), then the alert is marked failed."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "1 to 5 reminders per outage."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "1 to 5, while waiting for the ack. The third and later sends flood."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "1 to 72. Stops old news going out after a long radio outage."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "1 week"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "1883, or 8883 with TLS."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "1st reminder also goes to"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "24 h uptime"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/charts.py
+msgid "24 hours"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "2nd reminder also goes to"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/charts.py
+msgid "30 days"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "3rd reminder also goes to"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "4 hours"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "6 digits, shown on the radio or set in its app"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "6 hours"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/charts.py
+msgid "7 days"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/charts.py
+msgid "90 days"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "95%% under"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "<b>+ Create a private channel</b> (recommended for alerts)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "<b>Full backup:</b> the database, the key that opens saved passwords and URLs, and a manifest, in one file. Restore it here or on a new machine."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "<b>Restore from a full backup.</b> This replaces all monitors, targets, users, history and settings. The current data is saved in <span class=\"mono\">backups/</span> first, and everyone is logged out."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "<b>Your recovery codes.</b> Each one logs you in once if you lose your phone. Save them now somewhere safe: they won't be shown again."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "<b>connected</b> since %(since)s"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "<b>not connected</b>: %(error)s"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "A monitor can't depend on itself"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "A saved password is used when the radio reconnects."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "A snapshot holds the database only; restoring one keeps this install's key. A <span class=\"mono\">pre-restore</span> file is the full backup MeshHound saved just before a restore."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "A token can read the API and /metrics, nothing else: no pages, no changes. Send it as <span class=\"mono\">Authorization: Bearer mh_…</span>."
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "API"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "API and metrics"
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "API reference"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "API tokens"
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/base.html
+msgid "Account"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Acknowledge"
+msgstr ""
+
+#: meshhound/web/templates/incidents.html
+msgid "Acknowledged by"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "Acknowledged by %(name)s %(when)s."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Acknowledged."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Actions"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Add MeshHound to the Home Screen first (below), then turn notifications on there."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Add MeshHound to your authenticator app (any TOTP app works). This page can't show a QR code, so type the key in, or paste the link on the phone."
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Add a monitor"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Add a user"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Add monitor"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "Add target"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Add ticked monitors"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Add user"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Add window"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Added %(name)s."
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#, python-format
+msgid "Added (%(n)s)"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Added: %(names)s."
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Admin (everything)"
+msgstr ""
+
+#: meshhound/web/templates/events.html
+#, python-format
+msgid "Admin changes and sign-ins, with filters and a CSV download, are in the <a href=\"%(root)s/audit\">audit log</a>."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Admins here must turn this on before they can do anything else."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Admins here need two-step sign-in: turn it on to carry on."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Admins must keep two-step sign-in on (see Users)."
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Admins must use two-step sign-in"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Admins only"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Advert sent."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "After an internet outage, send one summary to each Apprise target instead of every held alert"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "After your password, MeshHound also asks for a 6-digit code from an app on your phone."
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/templates/monitor.html
+msgid "Airtime"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Airtime etiquette. Extra messages wait."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Alert settings saved."
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#, python-format
+msgid "Alert targets added (%(n)s)"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Alert targets:"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/base.html
+#: meshhound/web/templates/wizard.html
+msgid "Alerts"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Alerts come here when an admin adds a \"Browser push\" target under Alerts. Notifications and installing MeshHound as an app need HTTPS (or localhost)."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "All %(n)s channel slots on this radio are in use. Remove a channel in the MeshCore app to make room."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "All %(n)s channel slots on this radio are in use. Remove one in the MeshCore app, or pick an existing private channel on the Alerts page."
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "All (info and up)"
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "All set"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Allow a self-signed certificate"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Already added."
+msgstr ""
+
+#: meshhound/configio.py
+msgid "Always"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "An Apprise URL"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "An admin without it is sent to Account to turn it on and can't do anything else until then. Turn it on for yourself first. A locked-out admin can run <code>meshhound reset-password --reset-2fa NAME</code> on the server."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "An end before the start runs past midnight."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "An on-call list: the next person hears about it if the first doesn't act. People set up their own alerts on their Account page. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Answer <code>!status</code> on private alert channels"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Answer <code>!status</code>, <code>!ack</code>, <code>!mute</code> and <code>!help</code> direct messages from these contacts"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. While the internet is down these wait; when it's back you get one summary of the outage."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Anyone who can reach this port can read your monitor names and states."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Anyone with the token can send to your mesh. It's hidden here so it doesn't end up in a screenshot."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Anyone with this file can read your saved passwords and Apprise URLs. Store it somewhere safe, or set a passphrase."
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+#: meshhound/web/templates/account.html meshhound/web/templates/alerts.html
+msgid "Apprise URL"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Apprise doesn't recognise that URL. See the Apprise wiki for the format."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Arrange"
+msgstr ""
+
+#: meshhound/web/templates/setup.html
+msgid "At least 10 characters."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "At most"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Audit log"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "Average"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "Average %(avg)s ms, from %(lo)s to %(hi)s ms."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Back"
+msgstr ""
+
+#: meshhound/web/templates/channel_created.html
+msgid "Back to radio"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Backup file"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Backup restored. Everyone has been logged out: log in with an account from the backup."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Backups"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Base topic"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/templates/monitor.html
+#: meshhound/web/templates/radio.html
+msgid "Battery"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Baud"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+#, python-format
+msgid "Blank keeps the built-in text. Jinja syntax, for example %(example)s. Names: event, monitor (name, type, tags, criticality, url, host), reason, duration, since, instance, prefix, count, downs, ups, alerts. Mesh text is cut to the mesh message size."
+msgstr ""
+
+#: meshhound/radio/manager.py
+msgid "Bluetooth (BlueZ, most Linux boxes)"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Bluetooth PIN"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Bluetooth address (optional)"
+msgstr ""
+
+#: meshhound/radio/manager.py
+msgid "Bluetooth direct over USB (old kernels, e.g. Cloud Key Gen1)"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Body"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Broker"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Browser"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Browser notifications"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Browser notifications are off on all your browsers."
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Browser notifications aren't available: see the server log."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Browser notifications need JavaScript."
+msgstr ""
+
+#: meshhound/configio.py
+msgid "Browser push (subscribed browsers)"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Can use mesh chat"
+msgstr ""
+
+#: meshhound/web/templates/offline.html
+msgid "Can't reach MeshHound"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Can't use the radio:"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Cancel"
+msgstr ""
+
+#: meshhound/web/templates/incidents.html meshhound/web/templates/monitor.html
+msgid "Cause"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Certificate SHA-256 fingerprint. If your browser warns about the certificate, check that it shows the same:"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Change password"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Changes within this window go out as one message."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Changing your password also logs out everywhere. \"Last used\" updates every few minutes."
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html meshhound/web/templates/alerts.html
+msgid "Channel"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Channel 0 is usually <b>Public</b>: everyone in range can read it."
+msgstr ""
+
+#: meshhound/web/templates/channel_created.html
+msgid "Channel created"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Channel name"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Channels"
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/chat.html
+#: meshhound/web/templates/users.html
+msgid "Chat"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Chat isn't enabled for your account"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Check every (s)"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Check now"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Check the times."
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#, python-format
+msgid "Check these (%(n)s)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Checking now…"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Checking…"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "Checks"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Choose a MeshHound backup file first."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Choose a MeshHound config file first."
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "Choose how /metrics answers."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Choose pause or resume."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Choose your Uptime Kuma backup file first."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Client ID"
+msgstr ""
+
+#: meshhound/web/templates/login.html
+msgid "Code from your authenticator app"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Code the app shows"
+msgstr ""
+
+#: meshhound/configio.py
+msgid "Collect into a daily or weekly digest (Apprise only)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Command copied"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Compact"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Config file"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/templates/_target_new.html
+msgid "Connect the radio first."
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "Connect your radio"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Connected"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Connected to %(where)s."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "Connecting can take a few seconds: <a href=\"%(url)s\">reload</a> to check, or carry on and it keeps trying."
+msgstr ""
+
+#: meshhound/web/templates/radio.html meshhound/web/templates/settings.html
+msgid "Connection"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "Contact"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Contact public key"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "Contacts (%(n)s)"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Contacts allowed to send commands"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Copied"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Copy command"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Copy key"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Copy this:"
+msgstr ""
+
+#: meshhound/web/templates/api_token_new.html
+#: meshhound/web/templates/settings.html
+msgid "Copy token"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Couldn't check that URL (%(why)s)."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Couldn't check that URL (%(why)s). Try again."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Couldn't connect to %(where)s: %(why)s."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Couldn't create the channel: %(why)s"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Couldn't log in: %(why)s."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Couldn't read that config file (%(error)s). Nothing after the error was imported."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Couldn't restore: a file couldn't be written (is the disk full?). Nothing was changed."
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Couldn't save the order: reload the page and try again."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Couldn't send: is the radio connected?"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "Couldn't turn notifications on: %(why)s"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Couldn't write the backup (is the disk full?)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Couldn't write the snapshot."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Covers"
+msgstr ""
+
+#: meshhound/web/templates/setup.html
+msgid "Create admin"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Create channel"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Create private channel"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Critical only"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Critical: always alert, even in quiet hours"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Current password"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Custom order"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Daily"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Dates look like 2026-12-31."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Days"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Days are in the alert time zone (Alerts page)."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/maintenance.html
+#: meshhound/web/templates/monitor.html meshhound/web/templates/users.html
+msgid "Delete"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "Delete %(name)s and its history?"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/maintenance.html
+#: meshhound/web/templates/users.html
+#, python-format
+msgid "Delete %(name)s?"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Deleted %(name)s."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Deleted."
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Depends on (optional)"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "Depends on <a href=\"%(root)s/monitors/%(id)s\">%(name)s</a>: while that is down, this one won't alert on its own."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Detail"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Details"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Digest"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Digest at (HH:MM)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Digests go to Apprise targets only: a summary doesn't fit in a mesh message."
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "Direct messages are acknowledged; MeshHound retries if no ACK comes back."
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Disconnect the radio from your phone app first: it only takes one Bluetooth connection at a time. To list radios in range, run <code>meshhound check-ble</code> on this machine."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Discovery prefix"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Dismiss"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Don't offer to install"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Don't send them"
+msgstr ""
+
+#: meshhound/web/templates/api_token_new.html
+msgid "Done"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Download"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Download CSV"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Download config"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Download full backup"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out."
+msgstr ""
+
+#: meshhound/web/templates/incidents.html
+#, python-format
+msgid "Downtime per monitor, last %(span)s"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Drag the cards, or use the arrows. The order is saved for everyone."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Drop unsent mesh alerts after (h)"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "During a maintenance window MeshHound keeps checking but sends no alerts for the monitors it covers. If something is still down (or back up) when the window ends, that is alerted then."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Edit"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+#, python-format
+msgid "Edit %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Edit monitor"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+#, python-format
+msgid "Empty uses the server's zone (%(zone)s)."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Empty uses the server's zone."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Enabled"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Encrypts the file. Without the passphrase it can't be restored, so keep it with the file's location."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "End now"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Ended %(name)s."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Enter an Apprise URL that Apprise recognises."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Enter the Apprise URL."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Enter the radio's IP address."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Enter the serial port, e.g. /dev/ttyUSB0."
+msgstr ""
+
+#: meshhound/web/templates/error.html
+#, python-format
+msgid "Error %(status)s"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "Error: %(why)s"
+msgstr ""
+
+#: meshhound/web/templates/audit.html meshhound/web/templates/events.html
+msgid "Event"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Every"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Every channel slot on the radio is in use."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Every day"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Every monitor"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+#: meshhound/web/templates/settings.html
+msgid "Every week"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Everyone in range can read the Public channel. A private channel is encrypted with a random key, so only people you give the key to can read your alerts."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Everyone who should read the alerts adds a <b>private channel</b> in the MeshCore app with the same name and this secret key:"
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "Example response"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "Failed"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "File"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Filter"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#, python-format
+msgid "Finish setting up MeshHound: <a href=\"%(root)s/setup/%(setup)s\">continue setup</a>"
+msgstr ""
+
+#: meshhound/web/templates/setup.html
+msgid "First, create the <b>admin</b> account. You can add family members as regular users later."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "For everyone who uses this MeshHound. Mesh and Apprise alerts and the event log stay in English."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "For example: “Internet was down 2h13m. During it: NAS down 40m, back up.”"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "For quiet hours and the times in alert messages."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Forgets the pairing on this machine, then connects and pairs again."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Form expired: reload the page and try again"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Found:"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Fri"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Friday"
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/audit.html
+msgid "From"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "From (HH:MM)"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Get alerts on your phone as well: an Apprise URL (ntfy, Telegram, email and 100+ more) or a direct message over the mesh to one contact. Then send a test."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Give the window a name, for example Router firmware update."
+msgstr ""
+
+#: meshhound/web/templates/error.html
+msgid "Go to Status"
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+msgid "Go to status"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "Goes to every browser and phone where someone turned on browser notifications on their Account page (needs HTTPS). While the internet is down these wait, like Apprise."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Good first monitors. Untick any you don't want; you can change them later."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#, python-format
+msgid "Good first ones: <a href=\"%(root)s/monitors/new?type=internet\">Internet reachable</a>, your router (<a href=\"%(root)s/monitors/new?type=ping\">ping</a>), and this box's apps (<a href=\"%(root)s/monitors/new?type=http\">website</a>). Using Uptime Kuma? <a href=\"%(root)s/settings\">Import its backup</a>."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Group by tag"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Group changes for (s)"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Have your job call this URL (GET or POST) every run. Add <code>?status=down&amp;msg=…</code> to report a failure."
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "History"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Home Assistant and MQTT"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Home Assistant discovery"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "How is the radio connected?"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "How often"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "If the thing it depends on (e.g. the router) is down, this one is folded into that alert instead of sending its own."
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#: meshhound/web/templates/settings.html
+msgid "Import"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Import from Uptime Kuma"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#: meshhound/web/templates/monitor_edit.html
+msgid "Importance"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Imported %(n)s monitor(s)."
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "In"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. Monitors of the types MeshHound has come across, and common notifications (ntfy, Telegram, Discord, Pushover, Gotify, Slack, email, webhooks) become Apprise alert targets."
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/incidents.html
+#: meshhound/web/templates/monitor.html
+msgid "Incidents"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Include secrets (Apprise URLs, the Bluetooth PIN and the MQTT password)"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Info: only to targets that want everything"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Install MeshHound"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Internet is DOWN: alerts are going over the mesh; regular notifications are held until it's back."
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "Internet reachable"
+msgstr ""
+
+#: meshhound/web/templates/api_token_new.html
+msgid "It can read the API and /metrics only. Revoke it under Settings → API and metrics."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "It goes in slot %(free)s on your radio (slot 0 is Public and is never used), and MeshHound sends alerts to it."
+msgstr ""
+
+#: meshhound/web/templates/channel_created.html
+#, python-format
+msgid "It's in slot %(idx)s on your radio. To join from a phone, add a <b>private channel</b> in the MeshCore app with the same name and this secret key:"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Keep every single check for (days)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Keep history for (days)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Keep history for: enter a number of days."
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/radio.html
+msgid "Key"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Key copied"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html meshhound/web/templates/wizard.html
+msgid "Kind"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Language of the pages"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Last SNR"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Last change"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Last heard"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Last heard is when this MeshHound's radio last received an advert or message from the node."
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "Last known status, updated %(ago)s:"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "Last updated %(ago)s, can't reach MeshHound."
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/settings.html
+msgid "Last used"
+msgstr ""
+
+#: meshhound/web/templates/incidents.html meshhound/web/templates/monitor.html
+msgid "Lasted"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Lasts (minutes)"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "Latest deliveries (<a href=\"%(url)s\">refresh</a>):"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Link"
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/events.html
+msgid "Log"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+#, python-format
+msgid "Log %(name)s out of every browser and phone?"
+msgstr ""
+
+#: meshhound/web/templates/chat.html meshhound/web/templates/error.html
+#: meshhound/web/templates/login.html
+msgid "Log in"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Log in again"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Log in again: the code wasn't entered within 5 minutes."
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Log in to this room server to see its posts and to post."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Log in, or send an API token"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Log out"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+#, python-format
+msgid "Log out %(browser)s from %(ip)s"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Log out all others"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Log out every other browser and phone?"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Log out everywhere"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Logged %(name)s out of %(n)s session(s)."
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Logged in"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Logged in to %(name)s."
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+#, python-format
+msgid "Logged in to this room %(when)s. It passes on new posts, and up to 32 you missed when you log in."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Logged out %(n)s other session(s)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Logged out."
+msgstr ""
+
+#: meshhound/web/templates/login.html
+msgid "Lost your phone? Enter one of your recovery codes instead."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Made"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#: meshhound/web/templates/maintenance.html
+msgid "Maintenance"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#, python-format
+msgid "Maintenance: no alerts for %(count)s monitor (%(names)s)."
+msgid_plural "Maintenance: no alerts for %(count)s monitors (%(names)s)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/settings.html
+msgid "Make a new token? The old one stops working."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Make token"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Manage"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Mesh chat"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Mesh message prefix"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Mesh message size (bytes)"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Mesh messages per hour (max)"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Mesh text"
+msgstr ""
+
+#: meshhound/configio.py
+msgid "MeshCore channel"
+msgstr ""
+
+#: meshhound/configio.py
+msgid "MeshCore direct message"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "MeshHound couldn't do that."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "MeshHound couldn't find your router's address on this machine. Add a Ping monitor for it later."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "MeshHound hit an error. It's in the server log; try again in a moment."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "MeshHound is ready. What's set up:"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "MeshHound keeps retrying on its own."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "MeshHound makes a random secret key. Afterwards you'll see it once, to add the same channel on your family's phones."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "MeshHound saves a copy of its database (snapshot) in <span class=\"mono\">backups/</span> in its data folder. Snapshots are skipped while the disk has less than 200 MB free."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "MeshHound sends alerts over the mesh through a MeshCore companion radio: by Bluetooth, a USB cable (serial) or your network (TCP/IP). No radio yet? Skip this step: alerts to phone apps still work."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/chat.html
+msgid "Message"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Message template"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Messages"
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "Metrics are turned off in Settings."
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Mon"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Monday"
+msgstr ""
+
+#: meshhound/web/templates/incidents.html
+msgid "Monitor"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Monitor ids must be whole numbers."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+#, python-format
+msgid "Monitors tagged %(tag)s"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Monitors:"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#, python-format
+msgid "Move %(name)s down"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#, python-format
+msgid "Move %(name)s up"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Mute"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Mute for"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Mute for 1 to 168 hours."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Muted for %(hours)s h."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "Muted until %(time)s: changes are logged, not sent. If it's still changed when the mute ends, you'll hear then."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "My alerts"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "My mesh node (direct message)"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "My node"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html meshhound/web/templates/alerts.html
+#: meshhound/web/templates/dashboard.html
+#: meshhound/web/templates/maintenance.html
+#: meshhound/web/templates/monitor_edit.html meshhound/web/templates/radio.html
+#: meshhound/web/templates/settings.html
+msgid "Name"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Name is required"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Name of this MeshHound"
+msgstr ""
+
+#: meshhound/web/templates/api_token_new.html
+msgid "New API token"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "New password"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "New password again"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+#, python-format
+msgid "New password for %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "New recovery codes"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "New token"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "New token name"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "New webhook token made. Update anything that sends to MeshHound."
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Newer"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Next"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "No USB serial device found. Plug the radio in, then reload."
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "No checks in the last %(span)s yet. The chart fills in as checks run."
+msgstr ""
+
+#: meshhound/web/templates/incidents.html
+#, python-format
+msgid "No incidents in the last %(span)s. Everything stayed up."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "No maintenance windows."
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "No messages here yet."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "No monitors added."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "No monitors match."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "No monitors yet."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "No other sessions were open."
+msgstr ""
+
+#: meshhound/radio/manager.py
+msgid "No radio (mesh alerts disabled)"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "No radio set up yet. Pick how MeshHound talks to your MeshCore companion radio below."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "No reading yet. The first one comes with the next check."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "No snapshots yet."
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "No such monitor"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "No targets yet: add one below."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "No tokens yet."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Node"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/templates/monitor.html
+msgid "Noise floor"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "None recorded."
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Normal"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Normal and critical"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Not available here: browser notifications need MeshHound on HTTPS (or opened as localhost)."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Not connected"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Not for this account"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Not saved. %(error)s"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Not sent: %(why)s"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Not turned on: %(why)s."
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Nothing"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Nothing matches."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Nothing sent yet."
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Notifications are blocked for this site: allow them in the browser's site settings."
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#, python-format
+msgid "Notifications not imported (%(n)s)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Numbers only, please."
+msgstr ""
+
+#: meshhound/web/api.py meshhound/web/templates/settings.html
+msgid "Off"
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/templates/base.html
+msgid "Off in this browser."
+msgstr ""
+
+#: meshhound/web/templates/offline.html
+msgid "Offline"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Older"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+#, python-format
+msgid "On for %(count)s browser of yours."
+msgid_plural "On for %(count)s browsers of yours."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/account.html
+msgid "On iPhone or iPad (iOS 16.4 or later): tap Share, then Add to Home Screen, and open MeshHound from the Home Screen to turn notifications on."
+msgstr ""
+
+#: meshhound/web/app.py meshhound/web/templates/base.html
+msgid "On in this browser."
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "On, with an API token or a login"
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "On, without a login"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Once"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "One admin runs MeshHound; users can see the status page and (if allowed) use mesh chat."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Only Apprise targets have a saved URL."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Only on a channel above that gets alerts, never Public or a #hashtag channel, and at most once every 5 minutes per channel. Anyone who has the channel's key can ask."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Only problems"
+msgstr ""
+
+#: meshhound/configio.py
+msgid "Only while the internet is down"
+msgstr ""
+
+#: meshhound/web/dashboard.py
+msgid "Other"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "POST a message and MeshHound relays it to your mesh targets, e.g. from Home Assistant, Uptime Kuma or a script:"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Page not found"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Pages"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Pages always show times in your browser's zone."
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "Parameter"
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "Parameters"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Part of that address or form isn't valid."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Passphrase (if it has one)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Passphrase (optional, at least 8 characters)"
+msgstr ""
+
+#: meshhound/web/templates/login.html meshhound/web/templates/settings.html
+#: meshhound/web/templates/setup.html meshhound/web/templates/users.html
+msgid "Password"
+msgstr ""
+
+#: meshhound/web/templates/setup.html
+msgid "Password again"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Password changed."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Password changed. Please log in again."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Pause"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Pause selected"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Paused %(num)s monitor."
+msgid_plural "Paused %(num)s monitors."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/app.py
+msgid "Paused."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Pick a channel."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Pick a contact (or paste at least 12 characters of its public key)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Pick a session to log out."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Pick a slot 1-%(top)s and a name (no leading #; # channels are public)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Pick at least one day."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Pick when the window starts."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Pick your node from the radio's contacts."
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+#: meshhound/web/templates/settings.html
+msgid "Port"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Preview"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Preview failed: reload the page and try again."
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "Private alert channel"
+msgstr ""
+
+#: meshhound/web/templates/channel_created.html
+#, python-format
+msgid "Private channel “%(name)s” created"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "Private channel “%(name)s” is in slot %(idx)s on your radio, and alerts now go to it."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Problems first"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Prometheus /metrics"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Prometheus on nas.local"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Publish each monitor's state and the radio's to an MQTT broker. With discovery on, Home Assistant adds them as sensors by itself."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Publish to MQTT"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Push URL"
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#, python-format
+msgid "Push monitors got new URLs: update your scripts (see each monitor's page). Set importance and dependencies on each monitor as needed. Imported alert targets get every alert: use Test on the <a href=\"%(root)s/alerts\">Alerts</a> page to try them."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Quiet hours (only critical alerts)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Quiet hours look like 22:00-07:00."
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/radio.html
+#: meshhound/web/templates/wizard.html
+msgid "Radio"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Radio IP"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Radio disabled."
+msgstr ""
+
+#: meshhound/configio.py
+msgid "Radio settings are not imported; set them on the Radio page."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html meshhound/web/templates/wizard.html
+msgid "Radio:"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "Read %(when)s."
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+#, python-format
+msgid "Read-only JSON for scripts and dashboards. Send your login cookie, or an API token as <span class=\"mono\">Authorization: Bearer mh_…</span> (admins make them under <a href=\"%(root)s/settings#api\">Settings → API and metrics</a>). Tokens work only on GET requests to <span class=\"mono\">%(root)s/api/</span> and <span class=\"mono\">%(root)s/metrics</span>."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Reading"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Recent checks"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Recent deliveries"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "Reconnecting in %(s)s s (attempt %(n)s)."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Refresh"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Refreshed."
+msgstr ""
+
+#: meshhound/configio.py
+msgid "Regular notification (Apprise URL)"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Remember"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Remember keeps the password encrypted on this MeshHound and logs in again by itself after the radio reconnects (one login, two seconds apart per room)."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Remind every (min)"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Reminders for critical outages"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Remove"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Remove pairing"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Remove the saved password"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Removed."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Repeater health"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Replace everything in MeshHound with this backup? Everyone will be logged out."
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+msgid "Required"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "Response time of %(name)s over the last %(span)s"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "Response time, last %(span)s"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Restore"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Restore from a config file (adds monitors that don't exist yet)"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Result"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Resume"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Resume selected"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Resumed %(num)s monitor."
+msgid_plural "Resumed %(num)s monitors."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/app.py
+msgid "Resumed."
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Retries before DOWN"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Revoke"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "Revoke %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "Revoke '%(name)s'? Anything using it stops working."
+msgstr ""
+
+#: meshhound/web/api.py
+#, python-format
+msgid "Revoked '%(name)s'. It stops working now."
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Role"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Room password"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Room passwords are at most 15 characters."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Room: %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Rooms often use the guest password <span class=\"mono\">hello</span>."
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "Router/gateway"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Rules"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Run setup again"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Running for"
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/chat.html
+#, python-format
+msgid "SNR %(snr)s"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Sat"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Saturday"
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/alerts.html
+#: meshhound/web/templates/monitor_edit.html
+#: meshhound/web/templates/settings.html meshhound/web/templates/users.html
+msgid "Save"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Save &amp; connect"
+msgstr ""
+
+#: meshhound/web/templates/channel_created.html
+msgid "Save it somewhere safe now: MeshHound won't show it again. Anyone with this key can read the channel."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Save it somewhere safe now: MeshHound won't show it again. Without the key, nobody else in range can read the channel."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Save rules"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Saved"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Saved as %(port)s, a name that stays the same after a reboot. Connecting…"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Saved encrypted. Use Show URL to see it."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Saved snapshots"
+msgstr ""
+
+#: meshhound/web/api.py meshhound/web/app.py meshhound/web/templates/base.html
+msgid "Saved."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Saved. Connecting…"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Saved. Leave blank to keep it."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Saved. MQTT is off."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Saved. MQTT is on."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Saved. Use Send test to try it."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+#, python-format
+msgid "Saved: Apprise <span class=\"mono\">%(shown)s</span>"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+#, python-format
+msgid "Saved: mesh DM to <span class=\"mono\">%(shown)s</span>"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "Scripts and dashboards can read monitor states as JSON under <span class=\"mono\">%(root)s/api/</span>, and Prometheus can scrape <span class=\"mono\">%(base)s/metrics</span>. See the <a href=\"%(root)s/api/docs\">API reference</a>."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Search monitors"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Search name, tag or type"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Select"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+#, python-format
+msgid "Select %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "Send"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Send advert (zero hop)"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Send alerts of"
+msgstr ""
+
+#: meshhound/web/templates/channel_created.html
+msgid "Send alerts to it →"
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "Send an API token: Authorization: Bearer mh_..."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Send each reminder to the alert targets again"
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/alerts.html
+#: meshhound/web/templates/wizard.html
+msgid "Send test"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Send them"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Send to"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Send to the mesh from other apps (webhook)"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Sends per mesh DM"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Serial port"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "Server time zone: <b>%(server_zone)s</b>. Quiet hours and alert messages use <b>%(alert_zone)s</b> (change it under Alerts → Rules)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Session logged out."
+msgstr ""
+
+#: meshhound/configfile.py meshhound/web/templates/monitor_edit.html
+msgid "Set in meshhound.yaml: change it there."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Set in meshhound.yaml: change it there. Send test still works."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Set in meshhound.yaml: edit it there. Pause, resume and Check now still work here."
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Set password"
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/settings.html
+msgid "Settings"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Setup"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Setup hidden. You can run it again from Settings."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Setup progress"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "Setup · Step %(n)s of %(total)s"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Show URL"
+msgstr ""
+
+#: meshhound/web/templates/incidents.html
+#, python-format
+msgid "Showing the newest %(n)s. Pick a shorter range to see the rest."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Signal"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Since"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Size"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Skip"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Skip to content"
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+#, python-format
+msgid "Skipped (%(n)s)"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Slot"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Slot %(slot)s already holds a channel. Pick a free slot."
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "Slowest"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "Slowest hour"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Snapshots"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Snapshots to keep"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Snapshots to keep: enter a number."
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "Some firmware uses the default PIN <code>123456</code>; others show a random 6-digit PIN on the radio's screen when pairing starts. If pairing keeps failing after the radio was re-flashed or reset, use <b>Remove pairing</b> on the Radio page."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Something went wrong"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Sort monitors"
+msgstr ""
+
+#: meshhound/web/templates/audit.html meshhound/web/templates/events.html
+msgid "Source"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Start again: turn on two-step sign-in."
+msgstr ""
+
+#: meshhound/web/templates/incidents.html meshhound/web/templates/monitor.html
+msgid "Started"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "Starts"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "State since"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "States go to <span class=\"mono\">%(base)s/monitor/&lt;id&gt;/state</span>; <span class=\"mono\">%(base)s/status</span> is online or offline."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/base.html
+#: meshhound/web/templates/dashboard.html meshhound/web/templates/wizard.html
+msgid "Status"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Status:"
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "Suggested monitors"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Sun"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Sunday"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Table"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Tags (comma separated)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Take a snapshot now"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Target"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Target saved. Use Test to try it."
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Targets"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Telemetry channel"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "Test"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Test connection"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Test queued."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Test queued: watch the delivery list below."
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "Text contains"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That code didn't match. Check the phone's clock and try a new code."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That code isn't right, or was already used."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That didn't work"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That file is too big for a MeshHound backup."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That file is too big."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That isn't a room server on this radio."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That monitor no longer exists."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "That session had already ended."
+msgstr ""
+
+#: meshhound/web/api.py
+msgid "That token was already revoked."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "The Bluetooth PIN is 6 digits."
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "The adapter: <code>usb:0</code> for the first one, <code>usb:0CF3:3004</code> by vendor and product ID (see <code>lsusb</code>), or <code>serial:/dev/ttyUSB0,1000000</code>. MeshHound takes it over from the system while this radio type is chosen."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "The detailed check list on each monitor's page. Uptime doesn't need them."
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "The digest settings count when \"When\" is the digest: alerts are collected and one summary goes out at that time (in the alert time zone)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "The digest time looks like 08:00."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "The new passwords don't match."
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "The password is saved, so MeshHound logs in again after the radio reconnects."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "The passwords don't match."
+msgstr ""
+
+#: meshhound/web/templates/chat.html
+msgid "The radio isn't connected: you can read history, but sending won't work."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "The request wasn't understood. Reload the page and try again."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "There's nothing here. It may have been deleted, or the link is wrong."
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "This MeshHound"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "This browser can't show push notifications."
+msgstr ""
+
+#: meshhound/web/templates/offline.html
+msgid "This device is offline, or the MeshHound server isn't answering. Alerts still go out over the mesh while it runs."
+msgstr ""
+
+#: meshhound/web/templates/api_token_new.html
+#, python-format
+msgid "This is the token <b>%(name)s</b>. Copy it now: MeshHound keeps only a fingerprint of it and can't show it again."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "This page can't be used that way."
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "This step needs a connected radio, because the channel lives on the radio. Skip it for now: you can make one later on the Radio page."
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Thu"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Thursday"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Tick at least one monitor first."
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Ticked monitors:"
+msgstr ""
+
+#: meshhound/web/templates/audit.html meshhound/web/templates/events.html
+#: meshhound/web/templates/monitor.html meshhound/web/templates/settings.html
+msgid "Time"
+msgstr ""
+
+#: meshhound/web/templates/_ranges.html
+msgid "Time range"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Time zone"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "Timeout (s)"
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html
+#, python-format
+msgid "Times are Unix seconds. The machine-readable schema is <a href=\"%(root)s/api/openapi.json\">openapi.json</a>; Prometheus metrics are at <a href=\"%(root)s/metrics\">/metrics</a>."
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+#, python-format
+msgid "Times are in %(zone)s (change it under Alerts → Rules)."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Times on these pages are shown in your browser's zone<span data-browser-zone></span>."
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Title"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html meshhound/web/templates/audit.html
+msgid "To"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "To (HH:MM)"
+msgstr ""
+
+#: meshhound/web/templates/api_token_new.html
+#: meshhound/web/templates/settings.html
+msgid "Token copied"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Token:"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Too long for the mesh (150 bytes max)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Too many monitors."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Too many wrong codes: wait %(num)s minute."
+msgid_plural "Too many wrong codes: wait %(num)s minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Too many wrong passwords: wait %(num)s minute."
+msgid_plural "Too many wrong passwords: wait %(num)s minutes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Tries per alert"
+msgstr ""
+
+#: meshhound/web/templates/offline.html
+msgid "Try again"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Tue"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Tuesday"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Turn off"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Turn off in this browser"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Turn off on all my browsers"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Turn off two-step"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+#, python-format
+msgid "Turn off two-step sign-in for %(name)s? Do this only if they lost their phone and their recovery codes."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Turn on"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Turn on in this browser"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Turn on two-step sign-in"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Turn on two-step sign-in for your own account first (on Account)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Turn on two-step sign-in on your Account page first"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "Two-step"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Two-step sign-in"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Two-step sign-in is off for %(name)s; they can turn it on again."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Two-step sign-in is off."
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html meshhound/web/templates/monitor.html
+#: meshhound/web/templates/radio.html
+msgid "Type"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Type RESTORE"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Type RESTORE in the box to confirm. Nothing was changed."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Type RESTORE to confirm"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+#, python-format
+msgid "Type RESTORE to restore %(name)s"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "UP messages (back up)"
+msgstr ""
+
+#: meshhound/radio/manager.py
+msgid "USB serial companion"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "USB transport"
+msgstr ""
+
+#: meshhound/web/templates/dashboard.html
+msgid "Ungroup"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Unknown board"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Unknown conversation"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Unknown monitor type"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Unknown target kind"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Unknown time zone '%(zone)s'. Use a name like America/New_York, or leave it empty."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Unmute"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Unmuted."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Uptime Kuma backup file"
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+msgid "Uptime Kuma import"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "Uptime per %(per)s"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+#, python-format
+msgid "Uptime per %(per)s over the last %(span)s: %(up)s all up, %(some)s some down, %(most)s mostly down, %(none)s with no checks"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Uptime summaries, the event log, mesh messages and sent alerts. 90 or more keeps 90-day uptime."
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+#, python-format
+msgid "Uptime, %(span)s"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Use TLS"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+#, python-format
+msgid "Use a <b>private</b> channel (make one on the <a href=\"%(root)s/radio\">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Use a name of up to 31 bytes with no leading # (# channels are public)."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Use a passphrase of at least 8 characters, or none."
+msgstr ""
+
+#: meshhound/web/templates/audit.html meshhound/web/templates/users.html
+msgid "User"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "User (view + chat)"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "User added."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "User deleted."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "User name"
+msgstr ""
+
+#: meshhound/web/templates/login.html meshhound/web/templates/setup.html
+#: meshhound/web/templates/users.html
+msgid "Username"
+msgstr ""
+
+#: meshhound/web/templates/settings.html meshhound/web/templates/users.html
+msgid "Users"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Value"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "Waiting to send"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "Wed"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Wednesday"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Weekly"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+msgid "Weekly on"
+msgstr ""
+
+#: meshhound/web/templates/setup.html
+msgid "Welcome"
+msgstr ""
+
+#: meshhound/web/templates/setup.html
+msgid "Welcome to MeshHound"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Welcome! A few quick steps to finish setting up. Skip any of them."
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+#, python-format
+msgid "What admins changed, sign-ins and account changes. The full <a href=\"%(root)s/events\">log</a> has everything else."
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "What to watch"
+msgstr ""
+
+#: meshhound/web/templates/_target_common.html
+#: meshhound/web/templates/alerts.html meshhound/web/templates/maintenance.html
+msgid "When"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "Where alerts go. MeshHound only sends when something changes (down or back up), groups changes that happen together into one message, and keeps mesh traffic small."
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "Where should alerts go?"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Where you're logged in"
+msgstr ""
+
+#: meshhound/radio/manager.py
+msgid "Wi-Fi companion (TCP)"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Wrong username or password."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "You can't delete the last admin."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "You enter a code from your app after your password."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "You reached MeshHound over <b>HTTPS</b> (through a proxy). Passwords and the session cookie are encrypted on the way."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "You reached MeshHound over <b>HTTPS</b>. Passwords and the session cookie are encrypted on the way."
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "You reached MeshHound over plain <b>HTTP</b>. That's fine on a home network you trust. To encrypt it, start MeshHound with <span class=\"mono\">--tls</span> (or <span class=\"mono\">MESHHOUND_TLS=1</span>), or put it behind a reverse proxy: see Install."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "You were logged out everywhere."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Your account can't open this page. Ask the person who runs MeshHound."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Your current password is wrong."
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "Your own target. It gets alerts only when an admin puts you on call (Alerts → reminders for critical outages)."
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "Your time"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+#, python-format
+msgid "Your time (%(zone)s)"
+msgstr ""
+
+#: meshhound/web/wizard.py
+msgid "a few big DNS servers"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "acked"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "admin"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "all up"
+msgstr ""
+
+#: meshhound/web/templates/audit.html
+msgid "anyone"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "bad token"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "blank = first radio named MeshCore-…"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "can't be read: enter it again"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "companion"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "connected"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+#, python-format
+msgid "connected to <b>%(name)s</b>"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "connecting"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "connecting…"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "critical"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "day"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "down"
+msgstr ""
+
+#: meshhound/web/charts.py
+#, python-format
+msgid "down %(duration)s"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "dropped"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "e.g. Family"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "e.g. Family channel, Mom's phone"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "e.g. Router firmware update, Nightly backup"
+msgstr ""
+
+#: meshhound/web/templates/monitor_edit.html
+msgid "e.g. Router, NAS, Home Assistant"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "earlier"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "error"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "every day"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "every monitor"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "fail"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "failed"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "firmware %(version)s"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "held"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "hour"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "info"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "interrupted"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "it's on for 20 of your browsers already: turn it off on one first"
+msgstr ""
+
+#: meshhound/web/wizard.py
+#, python-format
+msgid "its web port, 127.0.0.1:%(port)s"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "less than a minute ago"
+msgstr ""
+
+#: meshhound/web/templates/base.html meshhound/web/templates/dashboard.html
+msgid "maint."
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "mostly down"
+msgstr ""
+
+#: meshhound/i18n.py meshhound/web/templates/base.html
+#: meshhound/web/templates/dashboard.html
+msgid "muted"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "never"
+msgstr ""
+
+#: meshhound/web/templates/users.html
+msgid "new password"
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html meshhound/web/templates/users.html
+msgid "no"
+msgstr ""
+
+#: meshhound/web/charts.py meshhound/web/templates/_history.html
+msgid "no checks"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "no text"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "nobody else"
+msgstr ""
+
+#: meshhound/web/templates/import_result.html
+msgid "none"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "none yet"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "normal"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "now"
+msgstr ""
+
+#: meshhound/i18n.py meshhound/web/templates/users.html
+msgid "off"
+msgstr ""
+
+#: meshhound/web/templates/base.html
+msgid "off-grid monitoring &amp; alerts"
+msgstr ""
+
+#: meshhound/web/templates/monitor.html
+msgid "ok"
+msgstr ""
+
+#: meshhound/web/templates/account.html meshhound/web/templates/users.html
+msgid "on"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "once"
+msgstr ""
+
+#: meshhound/web/templates/incidents.html meshhound/web/templates/monitor.html
+msgid "ongoing"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+msgid "over"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "paused"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "pending"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "pick a contact"
+msgstr ""
+
+#: meshhound/web/wizard.py
+#, python-format
+msgid "ping %(host)s"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "protocol %(version)s"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "public-key prefixes, comma separated"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "queued"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "repeater"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "room"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+#, python-format
+msgid "saved (%(masked)s): leave blank to keep"
+msgstr ""
+
+#: meshhound/web/templates/_radio_connection.html
+msgid "saved: leave blank to keep"
+msgstr ""
+
+#: meshhound/web/templates/settings.html
+msgid "saved; leave blank to keep it"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-brace-format
+msgid "send JSON like {\"text\": \"...\"}"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "sending"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "sensor"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "sent"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+msgid "server time"
+msgstr ""
+
+#: meshhound/web/templates/wizard.html
+msgid "set up, not connected yet"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
+#, python-format
+msgid "slot %(idx)s (radio offline)"
+msgstr ""
+
+#: meshhound/web/templates/_history.html
+msgid "some down"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "summarized"
+msgstr ""
+
+#: meshhound/web/templates/maintenance.html
+#, python-format
+msgid "tag <span class=\"tag\">%(tag)s</span>"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "the browser's keys don't work"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "the push address %(why)s"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "this one"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "unknown"
+msgstr ""
+
+#: meshhound/web/templates/account.html
+msgid "unknown address"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "unknown push token"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "up"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "user"
+msgstr ""
+
+#: meshhound/i18n.py
+msgid "waiting"
+msgstr ""
+
+#: meshhound/maintenance.py
+msgid "weekdays"
+msgstr ""
+
+#: meshhound/web/templates/api_docs.html meshhound/web/templates/users.html
+msgid "yes"
+msgstr ""
+

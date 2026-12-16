@@ -1,16 +1,16 @@
-{% extends "base.html" %}{% block title %}Incidents · MeshHound{% endblock %}
-{% block content %}{% set label = ranges[rng][0] %}
-<h1>Incidents</h1>
+{% extends "base.html" %}{% block title %}{{ _("Incidents") }} · MeshHound{% endblock %}
+{% block content %}{% set label = _(ranges[rng][0]) %}
+<h1>{{ _("Incidents") }}</h1>
 {% include "_ranges.html" %}
 {% if lanes %}
-<div class="card lanes" role="group" aria-label="Downtime per monitor, last {{ label }}">
+<div class="card lanes" role="group" aria-label="{{ _('Downtime per monitor, last %(span)s', span=label) }}">
 {% for lane in lanes %}<div class="lane"><a href="{{ root }}/monitors/{{ lane.id }}?range={{ rng }}">{{ lane.name }}</a>
-  <svg viewBox="0 0 600 16" preserveAspectRatio="none" role="img" aria-label="{{ lane.name }}: down {{ human_duration(lane.down) }} in the last {{ label }}"><rect class="track" x="0" y="0" width="600" height="16"/>
+  <svg viewBox="0 0 600 16" preserveAspectRatio="none" role="img" aria-label="{{ _('%(name)s: down %(duration)s in the last %(span)s', name=lane.name, duration=human_duration(lane.down), span=label) }}"><rect class="track" x="0" y="0" width="600" height="16"/>
   {% for s in lane.segs %}<rect class="dn" x="{{ s.x }}" y="0" width="{{ s.w }}" height="16" data-ts="{{ s.ts }}" data-span="{{ s.span }}" data-note="{{ s.note }}"><title>{{ s.title }}</title></rect>{% endfor %}</svg></div>
 {% endfor %}<div class="lane"><span></span><div class="xax">{{ span[0]|clock }}<span>{{ span[1]|clock }}</span></div></div>
 </div>
-<div class="card"><div class="table-wrap"><table><tr><th>Monitor</th><th>Started</th><th>Lasted</th><th>Cause</th><th>Acknowledged by</th></tr>
-{% for i in incidents %}<tr><td><a href="{{ root }}/monitors/{{ i.monitor_id }}">{{ i.name }}</a></td><td>{{ i.started|clock }}</td><td>{{ human_duration(i.ended - i.started) if i.ended else 'ongoing' }}</td><td>{{ i.cause or '' }}</td><td>{{ i.acked_by or '–' }}</td></tr>{% endfor %}
-</table></div>{% if more %}<p class="muted">Showing the newest {{ incidents|length }}. Pick a shorter range to see the rest.</p>{% endif %}</div>
-{% else %}<div class="card"><p class="muted">No incidents in the last {{ label }}. Everything stayed up.</p></div>{% endif %}
+<div class="card"><div class="table-wrap"><table><tr><th>{{ _("Monitor") }}</th><th>{{ _("Started") }}</th><th>{{ _("Lasted") }}</th><th>{{ _("Cause") }}</th><th>{{ _("Acknowledged by") }}</th></tr>
+{% for i in incidents %}<tr><td><a href="{{ root }}/monitors/{{ i.monitor_id }}">{{ i.name }}</a></td><td>{{ i.started|clock }}</td><td>{{ human_duration(i.ended - i.started) if i.ended else _('ongoing') }}</td><td>{{ i.cause or '' }}</td><td>{{ i.acked_by or '–' }}</td></tr>{% endfor %}
+</table></div>{% if more %}<p class="muted">{{ _("Showing the newest %(n)s. Pick a shorter range to see the rest.", n=incidents|length) }}</p>{% endif %}</div>
+{% else %}<div class="card"><p class="muted">{{ _("No incidents in the last %(span)s. Everything stayed up.", span=label) }}</p></div>{% endif %}
 {% endblock %}

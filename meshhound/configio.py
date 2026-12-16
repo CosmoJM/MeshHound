@@ -16,21 +16,22 @@ import yaml
 from . import __version__
 from .core import CRIT_ORDER
 from .db import DB, DEFAULT_SETTINGS, loads
+from .i18n import N_
 from .monitors import TYPES, secret_fields
 from .vault import VaultError
 
-TARGET_KINDS = {
-    "mesh_channel": "MeshCore channel",
-    "mesh_dm": "MeshCore direct message",
-    "apprise": "Regular notification (Apprise URL)",
-    "webpush": "Browser push (subscribed browsers)",
+TARGET_KINDS = {  # N_: the pages translate these; stored names and log lines keep the English
+    "mesh_channel": N_("MeshCore channel"),
+    "mesh_dm": N_("MeshCore direct message"),
+    "apprise": N_("Regular notification (Apprise URL)"),
+    "webpush": N_("Browser push (subscribed browsers)"),
 }
 TARGET_MODES = {
-    "always": "Always",
-    "outage_only": "Only while the internet is down",
-    "digest": "Collect into a daily or weekly digest (Apprise only)",
+    "always": N_("Always"),
+    "outage_only": N_("Only while the internet is down"),
+    "digest": N_("Collect into a daily or weekly digest (Apprise only)"),
 }
-IMPORT_NOTE = "Radio settings are not imported; set them on the Radio page."
+IMPORT_NOTE = N_("Radio settings are not imported; set them on the Radio page.")
 
 
 def open_or_blank(db: DB, value: str) -> str:

@@ -1,16 +1,16 @@
 <form method="post" action="{{ root }}/targets/new">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">{% if back_to %}<input type="hidden" name="next" value="{{ back_to }}">{% endif %}
-  <label for="new-kind">Kind</label><select id="new-kind" name="kind" data-target-kind>{% for k in kinds or TARGET_KINDS %}<option value="{{ k }}">{{ TARGET_KINDS[k] }}</option>{% endfor %}</select>
-  <label for="new-name">Name</label><input id="new-name" name="name" placeholder="e.g. Family channel, Mom's phone">
-  <div data-kind="mesh_channel"><label for="new-channel_idx">Channel</label>
+  <label for="new-kind">{{ _("Kind") }}</label><select id="new-kind" name="kind" data-target-kind>{% for k in kinds or TARGET_KINDS %}<option value="{{ k }}">{{ _(TARGET_KINDS[k]) }}</option>{% endfor %}</select>
+  <label for="new-name">{{ _("Name") }}</label><input id="new-name" name="name" placeholder="{{ _("e.g. Family channel, Mom's phone") }}">
+  <div data-kind="mesh_channel"><label for="new-channel_idx">{{ _("Channel") }}</label>
     <select id="new-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}">{{ c.idx }}: {{ c.name }}</option>{% endfor %}</select>
-    <div class="help">{% if not channels %}Connect the radio first. {% endif %}Use a <b>private</b> channel (make one on the <a href="{{ root }}/radio">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them.</div></div>
-  <div data-kind="mesh_dm"><label for="new-contact">Contact</label>
+    <div class="help">{% if not channels %}{{ _("Connect the radio first.") }} {% endif %}{% trans %}Use a <b>private</b> channel (make one on the <a href="{{ root }}/radio">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them.{% endtrans %}</div></div>
+  <div data-kind="mesh_dm"><label for="new-contact">{{ _("Contact") }}</label>
     <select id="new-contact" name="contact">{% for c in contacts if c.type == 1 %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
-    <div class="help">Direct messages are acknowledged; MeshHound retries if no ACK comes back.</div></div>
-  <div data-kind="apprise"><label for="new-url">Apprise URL</label><input id="new-url" name="url" placeholder="ntfys://ntfy.sh/your-topic  ·  tgram://bot-token/chat-id  ·  pover://user@token">
-    <div class="help">Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. While the internet is down these wait; when it's back you get one summary of the outage.</div></div>
-  <div data-kind="webpush"><div class="help">Goes to every browser and phone where someone turned on browser notifications on their Account page (needs HTTPS). While the internet is down these wait, like Apprise.</div></div>
+    <div class="help">{{ _("Direct messages are acknowledged; MeshHound retries if no ACK comes back.") }}</div></div>
+  <div data-kind="apprise"><label for="new-url">{{ _("Apprise URL") }}</label><input id="new-url" name="url" translate="no" placeholder="ntfys://ntfy.sh/your-topic  ·  tgram://bot-token/chat-id  ·  pover://user@token">
+    <div class="help">{{ _("Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. While the internet is down these wait; when it's back you get one summary of the outage.") }}</div></div>
+  <div data-kind="webpush"><div class="help">{{ _("Goes to every browser and phone where someone turned on browser notifications on their Account page (needs HTTPS). While the internet is down these wait, like Apprise.") }}</div></div>
   {% include "_target_common.html" %}
-  <div class="actions"><button class="primary">Add target</button></div>
+  <div class="actions"><button class="primary">{{ _("Add target") }}</button></div>
 </form>

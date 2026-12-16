@@ -1,12 +1,12 @@
-{% extends "base.html" %}{% block title %}Import · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Import") }} · MeshHound{% endblock %}
 {% block content %}
-<h1>Uptime Kuma import</h1>
-<div class="card"><h2 style="margin-top:0">Added ({{ res.added|length }})</h2>
-<ul>{% for n in res.added %}<li>{{ n }}</li>{% else %}<li class="muted">none</li>{% endfor %}</ul>
-{% if res.targets_added %}<h2>Alert targets added ({{ res.targets_added|length }})</h2><ul>{% for n in res.targets_added %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
-{% if res.notes %}<h2>Check these ({{ res.notes|length }})</h2><ul>{% for n in res.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
-{% if res.skipped %}<h2>Skipped ({{ res.skipped|length }})</h2><ul>{% for n in res.skipped %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
-{% if res.targets_skipped %}<h2>Notifications not imported ({{ res.targets_skipped|length }})</h2><ul>{% for n in res.targets_skipped %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
-<p class="muted">Push monitors got new URLs: update your scripts (see each monitor's page). Set importance and dependencies on each monitor as needed. Imported alert targets get every alert: use Test on the <a href="{{ root }}/alerts">Alerts</a> page to try them.</p>
-<div class="actions"><a class="btn primary" href="{{ root }}/">Go to status</a></div></div>
+<h1>{{ _("Uptime Kuma import") }}</h1>
+<div class="card"><h2 style="margin-top:0">{{ _("Added (%(n)s)", n=res.added|length) }}</h2>
+<ul>{% for n in res.added %}<li>{{ n }}</li>{% else %}<li class="muted">{{ _("none") }}</li>{% endfor %}</ul>
+{% if res.targets_added %}<h2>{{ _("Alert targets added (%(n)s)", n=res.targets_added|length) }}</h2><ul>{% for n in res.targets_added %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+{% if res.notes %}<h2>{{ _("Check these (%(n)s)", n=res.notes|length) }}</h2><ul>{% for n in res.notes %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+{% if res.skipped %}<h2>{{ _("Skipped (%(n)s)", n=res.skipped|length) }}</h2><ul>{% for n in res.skipped %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+{% if res.targets_skipped %}<h2>{{ _("Notifications not imported (%(n)s)", n=res.targets_skipped|length) }}</h2><ul>{% for n in res.targets_skipped %}<li>{{ n }}</li>{% endfor %}</ul>{% endif %}
+<p class="muted">{% trans %}Push monitors got new URLs: update your scripts (see each monitor's page). Set importance and dependencies on each monitor as needed. Imported alert targets get every alert: use Test on the <a href="{{ root }}/alerts">Alerts</a> page to try them.{% endtrans %}</p>
+<div class="actions"><a class="btn primary" href="{{ root }}/">{{ _("Go to status") }}</a></div></div>
 {% endblock %}

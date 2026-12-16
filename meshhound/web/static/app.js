@@ -9,6 +9,10 @@
   // Anything the script moves on screen jumps instead of gliding when the viewer asks for less motion.
   const motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const glide = () => (motion.matches ? "auto" : "smooth");
+  // Words this script writes come from the page, in the page's language (T-317): base.html renders them as JSON.
+  const TEXT = (() => { try { return JSON.parse(document.getElementById("mh-text").textContent); } catch (e) { return {}; } })();
+  const t = (key, vals) => String(TEXT[key] ?? key).replace(/\{(\w+)\}/g, (m, k) => (vals && k in vals ? vals[k] : m));
+  const word = code => (TEXT.states || {})[code] ?? code;  // a stored state code (up, down, sent) as a word
   // Times arrive as <time data-ts="epoch"> with UTC text; show them in the viewer's own zone.
   const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } })();
   const pad = n => String(n).padStart(2, "0");
@@ -17,14 +21,14 @@
     const d = new Date(ts * 1000);
     el.dateTime = d.toISOString();
     el.textContent = fmtTime(d);
-    el.title = zone ? `Your time (${zone})` : "Your time";
+    el.title = zone ? t("yourTimeIn", { zone }) : t("yourTime");
   };
   const localTime = ts => { const t = document.createElement("time"); setTime(t, ts); return t; };
-  document.querySelectorAll("time[data-ts]").forEach(t => setTime(t, Number(t.dataset.ts)));
+  document.querySelectorAll("time[data-ts]").forEach(el => setTime(el, Number(el.dataset.ts)));
   // Chart tooltips (uptime bars, incident lanes): "from to to" in the viewer's zone.
   document.querySelectorAll("rect[data-ts]").forEach(r => {
-    const t = r.querySelector("title"), a = Number(r.dataset.ts);
-    if (t) t.textContent = `${fmtTime(new Date(a * 1000)).slice(0, 16)} to ${fmtTime(new Date((a + Number(r.dataset.span)) * 1000)).slice(0, 16)}${r.dataset.note}`;
+    const title = r.querySelector("title"), a = Number(r.dataset.ts);
+    if (title) title.textContent = t("fromTo", { start: fmtTime(new Date(a * 1000)).slice(0, 16), end: fmtTime(new Date((a + Number(r.dataset.span)) * 1000)).slice(0, 16) }) + r.dataset.note;
   });
   document.querySelectorAll("[data-browser-zone]").forEach(el => { if (zone) el.textContent = ` (${zone})`; });
   // Dashboard (T-310): search, sort, only problems, compact, remembered group state; admins also arrange and select.
@@ -37,7 +41,7 @@
     tools.forEach(el => { el.hidden = false; });
     dash.classList.add("js");
     const tiles = () => [...dash.querySelectorAll(".tile")];
-    const status = t => t.querySelector("[data-status]").textContent.trim();
+    const status = tile => tile.querySelector("[data-status]").dataset.status;  // the code; the pill shows its word
     const RANK = { down: 0, pending: 1, up: 2, paused: 3 };
     const by = {
       custom: (a, b) => a.dataset.pos - b.dataset.pos,
@@ -58,19 +62,19 @@
     applyDash = () => {
       dash.classList.toggle("compact", compact.checked);
       const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-      for (const grid of dash.querySelectorAll(".grid")) [...grid.children].sort(by[sort.value]).forEach(t => grid.append(t));
+      for (const grid of dash.querySelectorAll(".grid")) [...grid.children].sort(by[sort.value]).forEach(tile => grid.append(tile));
       let shown = 0;
-      for (const t of tiles()) {
-        const s = status(t);
-        t.hidden = (probs.checked && s !== "down" && s !== "pending") || !words.every(w => t.dataset.search.includes(w));
-        shown += !t.hidden;
+      for (const tile of tiles()) {
+        const s = status(tile);
+        tile.hidden = (probs.checked && s !== "down" && s !== "pending") || !words.every(w => tile.dataset.search.includes(w));
+        shown += !tile.hidden;
       }
       for (const g of groups) {
         const ts = [...g.querySelectorAll(".tile")], n = {};
-        g.hidden = ts.every(t => t.hidden);
-        ts.forEach(t => { const s = status(t); n[s] = (n[s] || 0) + 1; });
+        g.hidden = ts.every(tile => tile.hidden);
+        ts.forEach(tile => { const s = status(tile); n[s] = (n[s] || 0) + 1; });
         const keys = Object.keys(RANK).filter(k => n[k]).concat(Object.keys(n).filter(k => !(k in RANK)).sort());
-        g.querySelector("[data-counts]").textContent = keys.map(k => `${n[k]} ${k}`).join(", ");
+        g.querySelector("[data-counts]").textContent = keys.map(k => t("count", { n: n[k], state: word(k) })).join(", ");
       }
       dash.querySelector("[data-dash-none]").hidden = shown > 0;
     };
@@ -88,7 +92,7 @@
       const arranging = dash.classList.contains("arranging");
       if (arranging) { q.value = ""; probs.checked = false; sort.value = "custom"; groups.forEach(g => { g.open = true; }); }
       [q, sort, probs].forEach(c => { c.disabled = arranging; });
-      tiles().forEach(t => { t.draggable = arranging; });
+      tiles().forEach(tile => { tile.draggable = arranging; });
       applyDash();
     }));
     // Escape leaves Arrange or Select, like pressing its button again, and puts the focus back on that button.
@@ -100,32 +104,32 @@
     });
     let saveTimer;
     const saveOrder = () => {
-      tiles().forEach((t, i) => { t.dataset.pos = i; });
+      tiles().forEach((tile, i) => { tile.dataset.pos = i; });
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
         const body = new FormData(), out = dash.querySelector("[data-dash-saved]");
         body.set("csrf", dash.dataset.csrf);
-        body.set("ids", tiles().map(t => t.dataset.id).join(","));
+        body.set("ids", tiles().map(tile => tile.dataset.id).join(","));
         let ok = false;
         try { ok = (await fetch(ROOT + "/monitors/order", { method: "POST", body, credentials: "same-origin" })).ok; } catch (e) { ok = false; }
-        out.textContent = ok ? "Saved." : "Couldn't save the order: reload the page and try again.";
+        out.textContent = ok ? t("saved") : t("orderFailed");
       }, 400);
     };
     dash.addEventListener("click", e => {
-      const t = e.target.closest(".tile");
-      if (!t) return;
+      const tile = e.target.closest(".tile");
+      if (!tile) return;
       const mv = e.target.closest("[data-move]");
       if (mv) {
-        const d = Number(mv.dataset.move), other = d < 0 ? t.previousElementSibling : t.nextElementSibling;
+        const d = Number(mv.dataset.move), other = d < 0 ? tile.previousElementSibling : tile.nextElementSibling;
         if (other) {
-          if (d < 0) other.before(t); else other.after(t);
+          if (d < 0) other.before(tile); else other.after(tile);
           mv.focus({ preventScroll: true });
-          t.scrollIntoView({ block: "nearest", behavior: glide() });
+          tile.scrollIntoView({ block: "nearest", behavior: glide() });
           saveOrder();
         }
       } else if (dash.classList.contains("selecting") && !e.target.matches(".pick")) {
         e.preventDefault();
-        const c = t.querySelector(".pick");
+        const c = tile.querySelector(".pick");
         c.checked = !c.checked;
       } else if (dash.classList.contains("arranging")) {
         e.preventDefault();
@@ -141,12 +145,12 @@
       e.dataTransfer.setData("text/plain", dragged.dataset.id);
     });
     dash.addEventListener("dragover", e => {
-      const t = e.target.closest && e.target.closest(".tile");
-      if (!dragged || !t || t.parentElement !== dragged.parentElement) return;
+      const tile = e.target.closest && e.target.closest(".tile");
+      if (!dragged || !tile || tile.parentElement !== dragged.parentElement) return;
       e.preventDefault();
-      if (t === dragged) return;
-      const list = [...t.parentElement.children];
-      if (list.indexOf(dragged) < list.indexOf(t)) t.after(dragged); else t.before(dragged);
+      if (tile === dragged) return;
+      const list = [...tile.parentElement.children];
+      if (list.indexOf(dragged) < list.indexOf(tile)) tile.after(dragged); else tile.before(dragged);
     });
     dash.addEventListener("drop", e => { if (dragged) e.preventDefault(); });
     dash.addEventListener("dragend", () => {
@@ -158,11 +162,11 @@
     applyDash();
   }
   // "Last updated ... ago" while the server can't be reached (T-315); the tiles keep their last data meanwhile.
-  const ago = ms => { const m = Math.floor(ms / 60000); return m < 1 ? "less than a minute ago" : m === 1 ? "1 minute ago" : m < 120 ? `${m} minutes ago` : `${Math.floor(m / 60)} hours ago`; };
+  const ago = ms => { const m = Math.floor(ms / 60000); return m < 1 ? t("agoNow") : m === 1 ? t("agoMinute") : m < 120 ? t("agoMinutes", { n: m }) : t("agoHours", { n: Math.floor(m / 60) }); };
   const staleNote = document.querySelector("[data-stale]");
   let lastGood = Date.now();
   const stale = down => {
-    const text = down ? `Last updated ${ago(Date.now() - lastGood)}, can't reach MeshHound.` : "";
+    const text = down ? t("stale", { ago: ago(Date.now() - lastGood) }) : "";
     if (staleNote && staleNote.textContent !== text) staleNote.textContent = text;  // role=status: said only when it changes
   };
   const grid = document.querySelector("[data-live-dashboard]");
@@ -183,11 +187,12 @@
           el.dataset.since = m.since || 0;
           const pill = el.querySelector("[data-status]");  // not the "critical" pill before it
           pill.className = "pill " + m.status;
-          pill.textContent = m.status;
+          pill.dataset.status = m.status;
+          pill.textContent = word(m.status);
           const maint = el.querySelector("[data-maint]");
           maint.hidden = !m.maintenance;
-          maint.title = m.maintenance || "";
-          maint.textContent = m.maintenance === "muted" ? "muted" : "maint.";
+          maint.title = word(m.maintenance || "");
+          maint.textContent = m.maintenance === "muted" ? t("muted") : t("maint");
           el.querySelector(".s").textContent = (m.last_msg || "") + (m.last_ms != null ? ` · ${Math.round(m.last_ms)} ms` : "");
           el.querySelector(".u").textContent = m.uptime24 == null ? "–" : m.uptime24 + "%";
           const bars = el.querySelector(".bars");
@@ -217,7 +222,7 @@
           const who = document.createElement("div"); who.className = "who"; who.textContent = m.sender || "";
           const txt = document.createElement("div"); txt.textContent = m.text;
           const meta = document.createElement("div"); meta.className = "meta";
-          meta.append(localTime(m.ts), (m.snr != null ? ` · SNR ${m.snr}` : "") + (m.status ? ` · ${m.status}` : ""));
+          meta.append(localTime(m.ts), (m.snr != null ? " · " + t("snr", { snr: m.snr }) : "") + (m.status ? " · " + word(m.status) : ""));
           div.append(who, txt, meta); chat.append(div);
           chat.dataset.last = m.id;
         }
@@ -250,10 +255,10 @@
     const r = await caches.match(ROOT + "/api/status").catch(() => null);
     if (!r) return;
     const d = await r.json(), list = offline.querySelector("[data-offline-list]"), when = Date.parse(r.headers.get("date"));
-    offline.querySelector("[data-offline-when]").textContent = `Last known status, updated ${when ? ago(Date.now() - when) : "earlier"}:`;
+    offline.querySelector("[data-offline-when]").textContent = t("lastKnown", { ago: when ? ago(Date.now() - when) : t("earlier") });
     for (const m of d.monitors) {
       const li = document.createElement("li"), pill = document.createElement("span");
-      pill.className = "pill " + m.status; pill.textContent = m.status;
+      pill.className = "pill " + m.status; pill.textContent = word(m.status);
       li.append(m.name + " ", pill); list.append(li);
     }
     offline.querySelector("[data-offline-last]").hidden = false;
@@ -261,17 +266,17 @@
   // Browser notifications on the Account page (T-315).
   const push = document.querySelector("[data-push]");
   if (push) (async () => {
-    const say = t => { push.querySelector("[data-push-state]").textContent = t; };
+    const say = text => { push.querySelector("[data-push-state]").textContent = text; };
     const on = push.querySelector("[data-push-on]"), off = push.querySelector("[data-push-off]");
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     push.querySelector("[data-ios-hint]").hidden = !ios || navigator.standalone === true;
-    if (!window.isSecureContext) return say("Not available here: browser notifications need MeshHound on HTTPS (or opened as localhost).");
+    if (!window.isSecureContext) return say(t("pushNoHttps"));
     if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window))
-      return say(ios ? "Add MeshHound to the Home Screen first (below), then turn notifications on there." : "This browser can't show push notifications.");
-    if (!push.dataset.key) return say("Browser notifications aren't available: see the server log.");
-    say("Checking…");
+      return say(ios ? t("pushHomeScreen") : t("pushUnsupported"));
+    if (!push.dataset.key) return say(t("pushNoKey"));
+    say(t("checking"));
     const reg = await navigator.serviceWorker.ready;
-    const show = sub => { on.hidden = !!sub; off.hidden = !sub; say(sub ? "On in this browser." : "Off in this browser."); };
+    const show = sub => { on.hidden = !!sub; off.hidden = !sub; say(sub ? t("pushOn") : t("pushOff")); };
     const tell = async (sub, what) => {
       const body = new FormData(), j = sub.toJSON();
       body.set("csrf", push.dataset.csrf); body.set("do", what); body.set("endpoint", j.endpoint);
@@ -281,13 +286,13 @@
     show(await reg.pushManager.getSubscription());
     on.addEventListener("click", async () => {
       try {
-        if (await Notification.requestPermission() !== "granted") return say("Notifications are blocked for this site: allow them in the browser's site settings.");
+        if (await Notification.requestPermission() !== "granted") return say(t("pushBlocked"));
         const key = Uint8Array.from(atob(push.dataset.key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
         const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
         const r = await tell(sub, "subscribe");
         if (!r.ok) { await sub.unsubscribe(); return say(r.msg); }
         show(sub);
-      } catch (e) { say("Couldn't turn notifications on: " + e.message); }
+      } catch (e) { say(t("pushFailed", { why: e.message })); }
     });
     off.addEventListener("click", async () => {
       const sub = await reg.pushManager.getSubscription();
@@ -312,10 +317,10 @@
     const label = b.textContent;
     b.addEventListener("click", async () => {
       if (await copyText(b.dataset.copy)) {
-        b.textContent = b.dataset.copied || "Copied";
+        b.textContent = b.dataset.copied || t("copied");
         setTimeout(() => { b.textContent = label; }, 2000);
       } else {
-        window.prompt("Copy this:", b.dataset.copy);
+        window.prompt(t("copyThis"), b.dataset.copy);
       }
     });
   });
@@ -328,14 +333,14 @@
     for (let e = w.closest(".card") || w; e; e = e.previousElementSibling) {
       if (/^H[1-3]$/.test(e.tagName)) return e.textContent.trim();
     }
-    return "Table";
+    return t("table");
   };
   const markScrollers = () => wraps.forEach(w => {
     if (w.scrollWidth > w.clientWidth + 1) {
       if (w.hasAttribute("tabindex")) return;
       w.tabIndex = 0;
       w.setAttribute("role", "region");
-      w.setAttribute("aria-label", `${heading(w)} (scrolls sideways)`);
+      w.setAttribute("aria-label", t("scrolls", { name: heading(w) }));
     } else if (w.hasAttribute("tabindex") && w !== document.activeElement) {
       ["tabindex", "role", "aria-label"].forEach(a => w.removeAttribute(a));
     }
@@ -384,8 +389,8 @@
     const out = btn.parentElement.querySelector("[data-preview-out]");
     try {
       const r = await (await fetch(ROOT + "/targets/preview", { method: "POST", body: new FormData(btn.form), credentials: "same-origin" })).json();
-      const size = r.mesh ? `\n\n${r.bytes} of ${r.limit} bytes${r.bytes > r.limit ? " (cut to fit)" : ""}` : "";
-      out.textContent = r.error ? "Error: " + r.error : (r.title ? r.title + "\n\n" : "") + r.body + size;
-    } catch (e) { out.textContent = "Preview failed: reload the page and try again."; }
+      const size = r.mesh ? "\n\n" + t("bytes", { n: r.bytes, limit: r.limit }) + (r.bytes > r.limit ? " " + t("cut") : "") : "";
+      out.textContent = r.error ? t("error", { why: r.error }) : (r.title ? r.title + "\n\n" : "") + r.body + size;
+    } catch (e) { out.textContent = t("previewFailed"); }
   }));
 })();

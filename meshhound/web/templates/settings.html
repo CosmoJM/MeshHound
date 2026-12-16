@@ -1,140 +1,143 @@
-{% extends "base.html" %}{% block title %}Settings · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Settings") }} · MeshHound{% endblock %}
 {% block content %}
-<h1>Settings</h1>
-<div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="{{ root }}/users">Users</a><a class="btn ghost" href="{{ root }}/setup/radio">Run setup again</a></div>
+<h1>{{ _("Settings") }}</h1>
+<div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="{{ root }}/users">{{ _("Users") }}</a><a class="btn ghost" href="{{ root }}/setup/radio">{{ _("Run setup again") }}</a></div>
 <form method="post" action="{{ root }}/settings/general" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <div class="row"><div><label for="f-instance_name">Name of this MeshHound</label><input id="f-instance_name" name="instance_name" value="{{ s.instance_name }}"></div>
-  <div><label for="f-retention_days">Keep history for (days)</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}" inputmode="numeric">
-    <div class="help">Uptime summaries, the event log, mesh messages and sent alerts. 90 or more keeps 90-day uptime.</div></div>
-  <div><label for="f-raw_retention_days">Keep every single check for (days)</label><input id="f-raw_retention_days" name="raw_retention_days" value="{{ s.raw_retention_days }}" inputmode="numeric">
-    <div class="help">The detailed check list on each monitor's page. Uptime doesn't need them.</div></div></div>
-  <div class="actions"><button class="primary">Save</button></div>
+  <div class="row"><div><label for="f-instance_name">{{ _("Name of this MeshHound") }}</label><input id="f-instance_name" name="instance_name" value="{{ s.instance_name }}"></div>
+  <div><label for="f-retention_days">{{ _("Keep history for (days)") }}</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}" inputmode="numeric">
+    <div class="help">{{ _("Uptime summaries, the event log, mesh messages and sent alerts. 90 or more keeps 90-day uptime.") }}</div></div>
+  <div><label for="f-raw_retention_days">{{ _("Keep every single check for (days)") }}</label><input id="f-raw_retention_days" name="raw_retention_days" value="{{ s.raw_retention_days }}" inputmode="numeric">
+    <div class="help">{{ _("The detailed check list on each monitor's page. Uptime doesn't need them.") }}</div></div></div>
+  {% set langs = languages() %}{% if langs|length > 1 %}<label for="f-language">{{ _("Language of the pages") }}</label><select id="f-language" name="language">
+    {% for code, name in langs.items() %}<option value="{{ code }}" lang="{{ code }}" {{ 'selected' if code == lang() }}>{{ name }}</option>{% endfor %}</select>
+    <div class="help">{{ _("For everyone who uses this MeshHound. Mesh and Apprise alerts and the event log stay in English.") }}</div>{% endif %}
+  <div class="actions"><button class="primary">{{ _("Save") }}</button></div>
 </form>
-<h2>Connection</h2>
+<h2>{{ _("Connection") }}</h2>
 <div class="card">
-  {% if https %}<p>You reached MeshHound over <b>HTTPS</b>{% if not tls_fingerprint %} (through a proxy){% endif %}. Passwords and the session cookie are encrypted on the way.</p>
-  {% if tls_fingerprint %}<div class="help">Certificate SHA-256 fingerprint. If your browser warns about the certificate, check that it shows the same:</div><p class="mono" style="word-break:break-all">{{ tls_fingerprint }}</p>{% endif %}
-  {% else %}<p>You reached MeshHound over plain <b>HTTP</b>. That's fine on a home network you trust. To encrypt it, start MeshHound with <span class="mono">--tls</span> (or <span class="mono">MESHHOUND_TLS=1</span>), or put it behind a reverse proxy: see Install.</p>{% endif %}
+  {% if https %}<p>{% if tls_fingerprint %}{% trans %}You reached MeshHound over <b>HTTPS</b>. Passwords and the session cookie are encrypted on the way.{% endtrans %}{% else %}{% trans %}You reached MeshHound over <b>HTTPS</b> (through a proxy). Passwords and the session cookie are encrypted on the way.{% endtrans %}{% endif %}</p>
+  {% if tls_fingerprint %}<div class="help">{{ _("Certificate SHA-256 fingerprint. If your browser warns about the certificate, check that it shows the same:") }}</div><p class="mono" style="word-break:break-all">{{ tls_fingerprint }}</p>{% endif %}
+  {% else %}<p>{% trans %}You reached MeshHound over plain <b>HTTP</b>. That's fine on a home network you trust. To encrypt it, start MeshHound with <span class="mono">--tls</span> (or <span class="mono">MESHHOUND_TLS=1</span>), or put it behind a reverse proxy: see Install.{% endtrans %}</p>{% endif %}
 </div>
-<h2>Time</h2>
+<h2>{{ _("Time") }}</h2>
 <div class="card">
-  <p>Server time zone: <b>{{ server_zone }}</b>. Quiet hours and alert messages use <b>{{ alert_zone }}</b> (change it under Alerts → Rules).</p>
-  <div class="help">Times on these pages are shown in your browser's zone<span data-browser-zone></span>.</div>
+  <p>{% trans %}Server time zone: <b>{{ server_zone }}</b>. Quiet hours and alert messages use <b>{{ alert_zone }}</b> (change it under Alerts → Rules).{% endtrans %}</p>
+  <div class="help">{% trans %}Times on these pages are shown in your browser's zone<span data-browser-zone></span>.{% endtrans %}</div>
 </div>
-<h2>Import from Uptime Kuma</h2>
+<h2>{{ _("Import from Uptime Kuma") }}</h2>
 <form method="post" action="{{ root }}/settings/import-kuma" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <p>In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. Monitors of the types MeshHound has come across, and common notifications (ntfy, Telegram, Discord, Pushover, Gotify, Slack, email, webhooks) become Apprise alert targets.</p>
-  <input type="file" name="file" accept=".json,application/json" aria-label="Uptime Kuma backup file" required>
-  <div class="actions"><button class="primary">Import</button></div>
+  <p>{% trans %}In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. Monitors of the types MeshHound has come across, and common notifications (ntfy, Telegram, Discord, Pushover, Gotify, Slack, email, webhooks) become Apprise alert targets.{% endtrans %}</p>
+  <input type="file" name="file" accept=".json,application/json" aria-label="{{ _('Uptime Kuma backup file') }}" required>
+  <div class="actions"><button class="primary">{{ _("Import") }}</button></div>
 </form>
-<h2>Send to the mesh from other apps (webhook)</h2>
+<h2>{{ _("Send to the mesh from other apps (webhook)") }}</h2>
 <div class="card">
-  <p>POST a message and MeshHound relays it to your mesh targets, e.g. from Home Assistant, Uptime Kuma or a script:</p>
+  <p>{{ _("POST a message and MeshHound relays it to your mesh targets, e.g. from Home Assistant, Uptime Kuma or a script:") }}</p>
   <p class="mono" style="word-break:break-all">{{ webhook_cmd(token_masked) }}</p>
-  <p>Token: <span class="mono" data-token-masked>{{ token_masked }}</span></p>
+  <p>{{ _("Token:") }} <span class="mono" data-token-masked>{{ token_masked }}</span></p>
   <div class="actions">
-    <button type="button" class="ghost" data-copy="{{ s.webhook_token }}" data-copied="Token copied">Copy token</button>
-    <button type="button" class="ghost" data-copy="{{ webhook_cmd(s.webhook_token) }}" data-copied="Command copied">Copy command</button>
+    <button type="button" class="ghost" data-copy="{{ s.webhook_token }}" data-copied="{{ _('Token copied') }}">{{ _("Copy token") }}</button>
+    <button type="button" class="ghost" data-copy="{{ webhook_cmd(s.webhook_token) }}" data-copied="{{ _('Command copied') }}">{{ _("Copy command") }}</button>
   </div>
-  <div class="help">Anyone with the token can send to your mesh. It's hidden here so it doesn't end up in a screenshot.</div>
-  <form method="post" action="{{ root }}/settings/webhook-token" data-confirm="Make a new token? The old one stops working."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">New token</button></form>
+  <div class="help">{{ _("Anyone with the token can send to your mesh. It's hidden here so it doesn't end up in a screenshot.") }}</div>
+  <form method="post" action="{{ root }}/settings/webhook-token" data-confirm="{{ _('Make a new token? The old one stops working.') }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("New token") }}</button></form>
 </div>
-<h2 id="mqtt">Home Assistant and MQTT</h2>
+<h2 id="mqtt">{{ _("Home Assistant and MQTT") }}</h2>
 <form method="post" action="{{ root }}/settings/mqtt" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <p>Publish each monitor's state and the radio's to an MQTT broker. With discovery on, Home Assistant adds them as sensors by itself.</p>
-  <p>Status: {% if mqtt_status.state == 'connected' %}<b>connected</b> since {{ mqtt_status.since|clock }}{% elif mqtt_status.state == 'off' %}off{% elif mqtt_status.state == 'connecting' %}connecting…{% else %}<b>not connected</b>: {{ mqtt_status.error }}{% if mqtt_status.retry_at %} (trying again {{ mqtt_status.retry_at|clock }}){% endif %}{% endif %}</p>
-  <label><input type="checkbox" name="enabled" {{ 'checked' if mqtt.enabled }}>Publish to MQTT</label>
-  <div class="row"><div><label for="f-mqtt-host">Broker</label><input id="f-mqtt-host" name="host" value="{{ mqtt.host }}" placeholder="192.168.1.10"></div>
-  <div><label for="f-mqtt-port">Port</label><input id="f-mqtt-port" name="port" value="{{ mqtt.port }}" inputmode="numeric">
-    <div class="help">1883, or 8883 with TLS.</div></div></div>
-  <label><input type="checkbox" name="tls" {{ 'checked' if mqtt.tls }}>Use TLS</label>
-  <label><input type="checkbox" name="insecure" {{ 'checked' if mqtt.insecure }}>Allow a self-signed certificate</label>
-  <div class="row"><div><label for="f-mqtt-user">User name</label><input id="f-mqtt-user" name="username" value="{{ mqtt.username }}" autocomplete="off"></div>
-  <div><label for="f-mqtt-pw">Password</label><input id="f-mqtt-pw" name="password" type="password" autocomplete="new-password" placeholder="{{ 'saved; leave blank to keep it' if mqtt.password else '' }}">
-    {% if mqtt.password %}<label><input type="checkbox" name="clear_password">Remove the saved password</label>{% endif %}</div></div>
-  <div class="row"><div><label for="f-mqtt-base">Base topic</label><input id="f-mqtt-base" name="base" value="{{ mqtt.base }}">
-    <div class="help">States go to <span class="mono">{{ mqtt.base }}/monitor/&lt;id&gt;/state</span>; <span class="mono">{{ mqtt.base }}/status</span> is online or offline.</div></div>
-  <div><label for="f-mqtt-client">Client ID</label><input id="f-mqtt-client" name="client_id" value="{{ mqtt.client_id }}" placeholder="meshhound-{{ s.instance_id }}"></div></div>
-  <label><input type="checkbox" name="discovery" {{ 'checked' if mqtt.discovery }}>Home Assistant discovery</label>
-  <div><label for="f-mqtt-prefix">Discovery prefix</label><input id="f-mqtt-prefix" name="prefix" value="{{ mqtt.prefix }}"></div>
-  <div class="actions"><button class="primary">Save</button><button class="ghost" formaction="{{ root }}/settings/mqtt/test">Test connection</button></div>
+  <p>{{ _("Publish each monitor's state and the radio's to an MQTT broker. With discovery on, Home Assistant adds them as sensors by itself.") }}</p>
+  <p>{{ _("Status:") }} {% if mqtt_status.state == 'connected' %}{% trans since=mqtt_status.since|clock %}<b>connected</b> since {{ since }}{% endtrans %}{% elif mqtt_status.state == 'off' %}{{ 'off'|word }}{% elif mqtt_status.state == 'connecting' %}{{ _("connecting…") }}{% else %}{% trans error=mqtt_status.error %}<b>not connected</b>: {{ error }}{% endtrans %}{% if mqtt_status.retry_at %} {{ _("(trying again %(when)s)", when=mqtt_status.retry_at|clock) }}{% endif %}{% endif %}</p>
+  <label><input type="checkbox" name="enabled" {{ 'checked' if mqtt.enabled }}>{{ _("Publish to MQTT") }}</label>
+  <div class="row"><div><label for="f-mqtt-host">{{ _("Broker") }}</label><input id="f-mqtt-host" name="host" value="{{ mqtt.host }}" placeholder="192.168.1.10"></div>
+  <div><label for="f-mqtt-port">{{ _("Port") }}</label><input id="f-mqtt-port" name="port" value="{{ mqtt.port }}" inputmode="numeric">
+    <div class="help">{{ _("1883, or 8883 with TLS.") }}</div></div></div>
+  <label><input type="checkbox" name="tls" {{ 'checked' if mqtt.tls }}>{{ _("Use TLS") }}</label>
+  <label><input type="checkbox" name="insecure" {{ 'checked' if mqtt.insecure }}>{{ _("Allow a self-signed certificate") }}</label>
+  <div class="row"><div><label for="f-mqtt-user">{{ _("User name") }}</label><input id="f-mqtt-user" name="username" value="{{ mqtt.username }}" autocomplete="off"></div>
+  <div><label for="f-mqtt-pw">{{ _("Password") }}</label><input id="f-mqtt-pw" name="password" type="password" autocomplete="new-password" placeholder="{{ _('saved; leave blank to keep it') if mqtt.password else '' }}">
+    {% if mqtt.password %}<label><input type="checkbox" name="clear_password">{{ _("Remove the saved password") }}</label>{% endif %}</div></div>
+  <div class="row"><div><label for="f-mqtt-base">{{ _("Base topic") }}</label><input id="f-mqtt-base" name="base" value="{{ mqtt.base }}">
+    <div class="help">{% trans base=mqtt.base %}States go to <span class="mono">{{ base }}/monitor/&lt;id&gt;/state</span>; <span class="mono">{{ base }}/status</span> is online or offline.{% endtrans %}</div></div>
+  <div><label for="f-mqtt-client">{{ _("Client ID") }}</label><input id="f-mqtt-client" name="client_id" value="{{ mqtt.client_id }}" placeholder="meshhound-{{ s.instance_id }}" translate="no"></div></div>
+  <label><input type="checkbox" name="discovery" {{ 'checked' if mqtt.discovery }}>{{ _("Home Assistant discovery") }}</label>
+  <div><label for="f-mqtt-prefix">{{ _("Discovery prefix") }}</label><input id="f-mqtt-prefix" name="prefix" value="{{ mqtt.prefix }}"></div>
+  <div class="actions"><button class="primary">{{ _("Save") }}</button><button class="ghost" formaction="{{ root }}/settings/mqtt/test">{{ _("Test connection") }}</button></div>
 </form>
-<h2 id="api">API and metrics</h2>
+<h2 id="api">{{ _("API and metrics") }}</h2>
 <div class="card">
-  <p>Scripts and dashboards can read monitor states as JSON under <span class="mono">{{ root }}/api/</span>, and Prometheus can scrape <span class="mono">{{ base }}/metrics</span>. See the <a href="{{ root }}/api/docs">API reference</a>.</p>
+  <p>{% trans %}Scripts and dashboards can read monitor states as JSON under <span class="mono">{{ root }}/api/</span>, and Prometheus can scrape <span class="mono">{{ base }}/metrics</span>. See the <a href="{{ root }}/api/docs">API reference</a>.{% endtrans %}</p>
   <form method="post" action="{{ root }}/settings/metrics">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <label for="f-metrics">Prometheus /metrics</label><select id="f-metrics" name="metrics">
-      {% for k, label in metrics_modes.items() %}<option value="{{ k }}" {{ 'selected' if s.metrics == k }}>{{ label }}</option>{% endfor %}</select>
-    {% if s.metrics == 'open' %}<div class="error" role="alert">Anyone who can reach this port can read your monitor names and states.</div>{% endif %}
-    <div class="help">"Without a login" lets anyone who can reach this port read monitor names and states.</div>
-    <div class="actions"><button class="primary">Save</button></div>
+    <label for="f-metrics">{{ _("Prometheus /metrics") }}</label><select id="f-metrics" name="metrics">
+      {% for k, label in metrics_modes.items() %}<option value="{{ k }}" {{ 'selected' if s.metrics == k }}>{{ _(label) }}</option>{% endfor %}</select>
+    {% if s.metrics == 'open' %}<div class="error" role="alert">{{ _("Anyone who can reach this port can read your monitor names and states.") }}</div>{% endif %}
+    <div class="help">{{ _('"Without a login" lets anyone who can reach this port read monitor names and states.') }}</div>
+    <div class="actions"><button class="primary">{{ _("Save") }}</button></div>
   </form>
-  <h3>API tokens</h3>
-  <p>A token can read the API and /metrics, nothing else: no pages, no changes. Send it as <span class="mono">Authorization: Bearer mh_…</span>.</p>
-  {% if api_tokens %}<div class="table-wrap"><table><caption class="sr-only">API tokens</caption><thead><tr><th scope="col">Name</th><th scope="col">Made</th><th scope="col">Last used</th><th scope="col"><span class="sr-only">Revoke</span></th></tr></thead><tbody>
-  {% for t in api_tokens %}<tr><td>{{ t.name }}</td><td>{{ t.created|clock }}{% if t.created_by %} by {{ t.created_by }}{% endif %}</td><td>{{ t.last_used|ago }}</td>
-    <td><form method="post" action="{{ root }}/settings/api-tokens/{{ t.id }}/revoke" data-confirm="Revoke '{{ t.name }}'? Anything using it stops working."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" aria-label="Revoke {{ t.name }}">Revoke</button></form></td></tr>{% endfor %}
-  </tbody></table></div>{% else %}<p>No tokens yet.</p>{% endif %}
+  <h3>{{ _("API tokens") }}</h3>
+  <p>{% trans %}A token can read the API and /metrics, nothing else: no pages, no changes. Send it as <span class="mono">Authorization: Bearer mh_…</span>.{% endtrans %}</p>
+  {% if api_tokens %}<div class="table-wrap"><table><caption class="sr-only">{{ _("API tokens") }}</caption><thead><tr><th scope="col">{{ _("Name") }}</th><th scope="col">{{ _("Made") }}</th><th scope="col">{{ _("Last used") }}</th><th scope="col"><span class="sr-only">{{ _("Revoke") }}</span></th></tr></thead><tbody>
+  {% for t in api_tokens %}<tr><td>{{ t.name }}</td><td>{% if t.created_by %}{{ _("%(when)s by %(name)s", when=t.created|clock, name=t.created_by) }}{% else %}{{ t.created|clock }}{% endif %}</td><td>{{ t.last_used|ago }}</td>
+    <td><form method="post" action="{{ root }}/settings/api-tokens/{{ t.id }}/revoke" data-confirm="{{ _("Revoke '%(name)s'? Anything using it stops working.", name=t.name) }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" aria-label="{{ _('Revoke %(name)s', name=t.name) }}">{{ _("Revoke") }}</button></form></td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p>{{ _("No tokens yet.") }}</p>{% endif %}
   <form method="post" action="{{ root }}/settings/api-tokens/new">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <label for="f-token-name">New token name</label><input id="f-token-name" name="name" maxlength="60" placeholder="Prometheus on nas.local" required>
-    <div class="actions"><button>Make token</button></div>
+    <label for="f-token-name">{{ _("New token name") }}</label><input id="f-token-name" name="name" maxlength="60" placeholder="{{ _('Prometheus on nas.local') }}" required>
+    <div class="actions"><button>{{ _("Make token") }}</button></div>
   </form>
 </div>
-<h2>Config file</h2>
+<h2>{{ _("Config file") }}</h2>
 <div class="card">
-  <p>Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out.</p>
+  <p>{{ _("Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out.") }}</p>
   <form method="get" action="{{ root }}/settings/export">
-    <label><input type="checkbox" name="secrets">Include secrets (Apprise URLs, the Bluetooth PIN and the MQTT password)</label>
-    <div class="help">Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private.</div>
-    <div class="actions"><button class="primary">Download config</button></div>
+    <label><input type="checkbox" name="secrets">{{ _("Include secrets (Apprise URLs, the Bluetooth PIN and the MQTT password)") }}</label>
+    <div class="help">{{ _("Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private.") }}</div>
+    <div class="actions"><button class="primary">{{ _("Download config") }}</button></div>
   </form>
   <form method="post" action="{{ root }}/settings/import" enctype="multipart/form-data" style="margin-top:1rem">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <label for="f-file">Restore from a config file (adds monitors that don't exist yet)</label>
+    <label for="f-file">{{ _("Restore from a config file (adds monitors that don't exist yet)") }}</label>
     <input id="f-file" type="file" name="file" accept=".yaml,.yml" required>
-    <div class="actions"><button>Restore</button></div>
+    <div class="actions"><button>{{ _("Restore") }}</button></div>
   </form>
 </div>
-<h2>Backups</h2>
+<h2>{{ _("Backups") }}</h2>
 <form method="post" action="{{ root }}/settings/backups" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <p>MeshHound saves a copy of its database (snapshot) in <span class="mono">backups/</span> in its data folder. Snapshots are skipped while the disk has less than 200 MB free.</p>
-  <div class="row"><div><label for="f-backup_schedule">Snapshots</label><select id="f-backup_schedule" name="backup_schedule">
-    {% for v, label in (("off", "Off"), ("daily", "Every day"), ("weekly", "Every week")) %}<option value="{{ v }}"{% if s.backup_schedule == v %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
-  <div><label for="f-backup_keep">Snapshots to keep</label><input id="f-backup_keep" name="backup_keep" value="{{ s.backup_keep }}" inputmode="numeric"></div></div>
-  <div class="actions"><button class="primary">Save</button><button class="ghost" formaction="{{ root }}/settings/backups/snapshot">Take a snapshot now</button></div>
+  <p>{% trans %}MeshHound saves a copy of its database (snapshot) in <span class="mono">backups/</span> in its data folder. Snapshots are skipped while the disk has less than 200 MB free.{% endtrans %}</p>
+  <div class="row"><div><label for="f-backup_schedule">{{ _("Snapshots") }}</label><select id="f-backup_schedule" name="backup_schedule">
+    {% for v, label in (("off", _("Off")), ("daily", _("Every day")), ("weekly", _("Every week"))) %}<option value="{{ v }}"{% if s.backup_schedule == v %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div><label for="f-backup_keep">{{ _("Snapshots to keep") }}</label><input id="f-backup_keep" name="backup_keep" value="{{ s.backup_keep }}" inputmode="numeric"></div></div>
+  <div class="actions"><button class="primary">{{ _("Save") }}</button><button class="ghost" formaction="{{ root }}/settings/backups/snapshot">{{ _("Take a snapshot now") }}</button></div>
 </form>
 <div class="card">
-  {% if snapshots %}<div class="table-wrap"><table><caption class="sr-only">Saved snapshots</caption><thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Saved</th><th scope="col">Actions</th></tr></thead><tbody>
+  {% if snapshots %}<div class="table-wrap"><table><caption class="sr-only">{{ _("Saved snapshots") }}</caption><thead><tr><th scope="col">{{ _("File") }}</th><th scope="col">{{ _("Size") }}</th><th scope="col">{{ _("Saved") }}</th><th scope="col">{{ _("Actions") }}</th></tr></thead><tbody>
   {% for b in snapshots %}<tr><td class="mono">{{ b.name }}</td><td>{{ size_text(b.size) }}</td><td>{{ b.ts|clock }}</td>
-    <td><a href="{{ root }}/settings/backups/{{ b.name }}">Download</a>
+    <td><a href="{{ root }}/settings/backups/{{ b.name }}">{{ _("Download") }}</a>
     <form method="post" action="{{ root }}/settings/backups/{{ b.name }}/restore" class="inline-restore">
       <input type="hidden" name="csrf" value="{{ user.csrf }}">
-      <label class="sr-only" for="c-{{ loop.index }}">Type RESTORE to restore {{ b.name }}</label><input id="c-{{ loop.index }}" name="confirm" placeholder="Type RESTORE" autocomplete="off" size="12">
-      <button class="ghost">Restore</button></form></td></tr>{% endfor %}
+      <label class="sr-only" for="c-{{ loop.index }}">{{ _("Type RESTORE to restore %(name)s", name=b.name) }}</label><input id="c-{{ loop.index }}" name="confirm" placeholder="{{ _('Type RESTORE') }}" autocomplete="off" size="12">
+      <button class="ghost">{{ _("Restore") }}</button></form></td></tr>{% endfor %}
   </tbody></table></div>
-  <div class="help">A snapshot holds the database only; restoring one keeps this install's key. A <span class="mono">pre-restore</span> file is the full backup MeshHound saved just before a restore.</div>
-  {% else %}<p>No snapshots yet.</p>{% endif %}
+  <div class="help">{% trans %}A snapshot holds the database only; restoring one keeps this install's key. A <span class="mono">pre-restore</span> file is the full backup MeshHound saved just before a restore.{% endtrans %}</div>
+  {% else %}<p>{{ _("No snapshots yet.") }}</p>{% endif %}
 </div>
 <form method="post" action="{{ root }}/settings/backup" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <p><b>Full backup:</b> the database, the key that opens saved passwords and URLs, and a manifest, in one file. Restore it here or on a new machine.</p>
-  <p class="help warn">Anyone with this file can read your saved passwords and Apprise URLs. Store it somewhere safe, or set a passphrase.</p>
-  <label for="f-passphrase">Passphrase (optional, at least 8 characters)</label><input id="f-passphrase" type="password" name="passphrase" autocomplete="new-password">
-  <div class="help">Encrypts the file. Without the passphrase it can't be restored, so keep it with the file's location.</div>
-  <div class="actions"><button class="primary">Download full backup</button></div>
+  <p>{% trans %}<b>Full backup:</b> the database, the key that opens saved passwords and URLs, and a manifest, in one file. Restore it here or on a new machine.{% endtrans %}</p>
+  <p class="help warn">{{ _("Anyone with this file can read your saved passwords and Apprise URLs. Store it somewhere safe, or set a passphrase.") }}</p>
+  <label for="f-passphrase">{{ _("Passphrase (optional, at least 8 characters)") }}</label><input id="f-passphrase" type="password" name="passphrase" autocomplete="new-password">
+  <div class="help">{{ _("Encrypts the file. Without the passphrase it can't be restored, so keep it with the file's location.") }}</div>
+  <div class="actions"><button class="primary">{{ _("Download full backup") }}</button></div>
 </form>
-<form method="post" action="{{ root }}/settings/restore" enctype="multipart/form-data" class="card" data-confirm="Replace everything in MeshHound with this backup? Everyone will be logged out.">
+<form method="post" action="{{ root }}/settings/restore" enctype="multipart/form-data" class="card" data-confirm="{{ _('Replace everything in MeshHound with this backup? Everyone will be logged out.') }}">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <p><b>Restore from a full backup.</b> This replaces all monitors, targets, users, history and settings. The current data is saved in <span class="mono">backups/</span> first, and everyone is logged out.</p>
-  <label for="f-restore-file">Backup file</label><input id="f-restore-file" type="file" name="file" accept=".gz,.enc" required>
-  <div class="row"><div><label for="f-restore-pass">Passphrase (if it has one)</label><input id="f-restore-pass" type="password" name="passphrase" autocomplete="off"></div>
-  <div><label for="f-restore-confirm">Type RESTORE to confirm</label><input id="f-restore-confirm" name="confirm" autocomplete="off" required></div></div>
-  <div class="actions"><button class="danger">Restore</button></div>
+  <p>{% trans %}<b>Restore from a full backup.</b> This replaces all monitors, targets, users, history and settings. The current data is saved in <span class="mono">backups/</span> first, and everyone is logged out.{% endtrans %}</p>
+  <label for="f-restore-file">{{ _("Backup file") }}</label><input id="f-restore-file" type="file" name="file" accept=".gz,.enc" required>
+  <div class="row"><div><label for="f-restore-pass">{{ _("Passphrase (if it has one)") }}</label><input id="f-restore-pass" type="password" name="passphrase" autocomplete="off"></div>
+  <div><label for="f-restore-confirm">{{ _("Type RESTORE to confirm") }}</label><input id="f-restore-confirm" name="confirm" autocomplete="off" required></div></div>
+  <div class="actions"><button class="danger">{{ _("Restore") }}</button></div>
 </form>
 {% endblock %}

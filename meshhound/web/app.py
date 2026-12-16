@@ -28,11 +28,12 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, backup, configfile, configio, maintenance, messages, mqtt_out, totp, webpush
+from .. import __version__, auth, backup, configfile, configio, i18n, maintenance, messages, mqtt_out, totp, webpush
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, TARGET_MODES, seal_secrets
 from ..core import CRIT_ORDER, MESH_KINDS, Hub, human_duration, preview
 from ..db import DB, loads
+from ..i18n import N_, _, ngettext
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config, secret_fields
 from ..radio import links
@@ -64,7 +65,7 @@ def _local_ts(value: str, zone) -> float:
     try:
         when = dt.datetime.fromisoformat(value.strip())
     except ValueError:
-        raise ValueError("Pick when the window starts.") from None
+        raise ValueError(_("Pick when the window starts.")) from None
     if zone is not None:
         when = when.replace(tzinfo=zone)
     return when.timestamp()  # a naive time is the server's local time
@@ -82,7 +83,7 @@ def clock(ts: float | None) -> Markup | str:
 
 def mask_token(token: str) -> str:
     """The first four characters and dots: enough to tell tokens apart, not enough to use one."""
-    return token[:4] + "•" * 8 if token else "(none yet)"
+    return token[:4] + "•" * 8 if token else _("(none yet)")
 
 
 def client_info(request: Request) -> tuple[str, str]:
@@ -91,11 +92,11 @@ def client_info(request: Request) -> tuple[str, str]:
 
 
 ERROR_TEXT = {
-    400: ("That didn't work", "The request wasn't understood. Reload the page and try again."),
-    403: ("Not for this account", "Your account can't open this page. Ask the person who runs MeshHound."),
-    404: ("Page not found", "There's nothing here. It may have been deleted, or the link is wrong."),
-    405: ("That didn't work", "This page can't be used that way."),
-    500: ("Something went wrong", "MeshHound hit an error. It's in the server log; try again in a moment."),
+    400: (N_("That didn't work"), N_("The request wasn't understood. Reload the page and try again.")),
+    403: (N_("Not for this account"), N_("Your account can't open this page. Ask the person who runs MeshHound.")),
+    404: (N_("Page not found"), N_("There's nothing here. It may have been deleted, or the link is wrong.")),
+    405: (N_("That didn't work"), N_("This page can't be used that way.")),
+    500: (N_("Something went wrong"), N_("MeshHound hit an error. It's in the server log; try again in a moment.")),
 }
 
 
@@ -127,7 +128,7 @@ def is_https(request: Request) -> bool:
     return request.url.scheme == "https"
 
 
-UPTIME_SPANS = (("24 hours", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90))
+UPTIME_SPANS = ((N_("24 hours"), 1), (N_("7 days"), 7), (N_("30 days"), 30), (N_("90 days"), 90))
 INCIDENT_LIMIT = 500  # rows on the incident timeline
 
 
@@ -138,6 +139,22 @@ class Redirect(Exception):
 
 def like_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class LanguageMiddleware:
+    """Serve each request in the instance's language (app.state.language), so `_()` in a handler translates."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        token = i18n.activate(scope["app"].state.language)
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            i18n.deactivate(token)
 
 
 def csv_cell(text: str) -> str:
@@ -177,6 +194,7 @@ def create_app(
         except VaultError as e:
             log.warning("browser push is unavailable: %s", e)
         await configfile.apply_file(db, yaml_path, bool(config_path))  # before the monitors start
+        app.state.language = await db.get_setting("language") or i18n.DEFAULT
         hub = Hub(db, data_dir)
         app.state.db, app.state.hub = db, hub
         if start_hub:
@@ -204,6 +222,7 @@ def create_app(
     app = FastAPI(
         title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
     )
+    app.add_middleware(LanguageMiddleware)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=forwarded_allow_ips)
     if root_path:
         app.add_middleware(RootPathMiddleware, root=root_path)
@@ -211,9 +230,16 @@ def create_app(
     app.state.local_token = local_token
     app.state.bg = set()  # config re-applies started by SIGHUP
     app.state.start_hub = start_hub
+    app.state.language = i18n.DEFAULT  # the `language` setting, read when the app starts (one per instance)
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
+    tpl.env.add_extension("jinja2.ext.i18n")
+    tpl.env.policies["ext.i18n.trimmed"] = True  # {% trans %} blocks collapse whitespace, as babel.cfg extracts them
+    tpl.env.install_gettext_callables(i18n.lookup, i18n.lookup_plural, newstyle=True)  # type: ignore[attr-defined]
     tpl.env.globals.update(
+        lang=i18n.current,
+        languages=i18n.available,
+        js_words=lambda: {code: i18n.word(code) for code in i18n.WORDS},
         version=__version__,
         TYPES=TYPES,
         TARGET_KINDS=TARGET_KINDS,
@@ -221,7 +247,10 @@ def create_app(
         RADIO_TYPES=RADIO_TYPES,
         human_duration=human_duration,
     )
-    tpl.env.filters["ago"] = lambda ts: "never" if not ts else human_duration(max(0, time.time() - ts)) + " ago"
+    tpl.env.filters["ago"] = lambda ts: (
+        _("never") if not ts else _("%(duration)s ago", duration=human_duration(max(0, time.time() - ts)))
+    )
+    tpl.env.filters["word"] = i18n.word  # a stored code (up, sent, admin) as a word in the page's language
     tpl.env.filters["clock"] = clock
 
     @app.exception_handler(Redirect)
@@ -232,13 +261,18 @@ def create_app(
     async def error_response(request: Request, status: int, detail: Any) -> Response:
         if app_path(request.scope).startswith("/api/"):
             return JSONResponse({"detail": detail}, status)
-        title, default = ERROR_TEXT.get(status, ("Something went wrong", "MeshHound couldn't do that."))
-        message = detail if isinstance(detail, str) and detail and detail != http_phrase(status) else default
+        # a crash is answered outside LanguageMiddleware, so pick the language here too
+        token = i18n.activate(request.app.state.language)
         try:
-            u = await auth.session_user(db_(request), request.cookies.get(COOKIE))
-        except Exception:  # the database may be the problem: show the page without the menu
-            u = None
-        r = page(request, "error.html", u, status=status, title=title, message=message)
+            title, default = ERROR_TEXT.get(status, (N_("Something went wrong"), N_("MeshHound couldn't do that.")))
+            message = detail if isinstance(detail, str) and detail and detail != http_phrase(status) else _(default)
+            try:
+                u = await auth.session_user(db_(request), request.cookies.get(COOKIE))
+            except Exception:  # the database may be the problem: show the page without the menu
+                u = None
+            r = page(request, "error.html", u, status=status, title=_(title), message=message)
+        finally:
+            i18n.deactivate(token)
         r.status_code = status
         return r
 
@@ -253,7 +287,7 @@ def create_app(
     async def _bad_input(request: Request, exc: RequestValidationError):
         if app_path(request.scope).startswith("/api/"):
             return JSONResponse({"detail": jsonable_errors(exc)}, 422)
-        return await error_response(request, 400, "Part of that address or form isn't valid.")
+        return await error_response(request, 400, _("Part of that address or form isn't valid."))
 
     @app.exception_handler(Exception)
     async def _crash(request: Request, exc: Exception):
@@ -273,21 +307,21 @@ def create_app(
         if u is None:
             where = app_path(request.scope)
             if where.startswith("/api/") and where != "/api/docs":  # scripts get 401, not the login page
-                raise HTTPException(401, "Log in, or send an API token", headers={"WWW-Authenticate": "Bearer"})
+                raise HTTPException(401, _("Log in, or send an API token"), headers={"WWW-Authenticate": "Bearer"})
             if not await db.one("SELECT id FROM users LIMIT 1"):
                 raise Redirect("/setup")
             raise Redirect("/login?next=" + app_path(request.scope))
         if role == "admin" and u["role"] != "admin":
-            raise HTTPException(403, "Admins only")
+            raise HTTPException(403, _("Admins only"))
         if (
             u["role"] == "admin"
             and not u["totp_on"]
             and app_path(request.scope) not in TWO_STEP_FREE
             and await db.get_setting("admin_two_step")
         ):
-            raise Redirect("/account#two-step", "Admins here need two-step sign-in: turn it on to carry on.")
+            raise Redirect("/account#two-step", _("Admins here need two-step sign-in: turn it on to carry on."))
         if chat and not (u["can_chat"] or u["role"] == "admin"):
-            raise HTTPException(403, "Chat isn't enabled for your account")
+            raise HTTPException(403, _("Chat isn't enabled for your account"))
         return u
 
     async def reader(request: Request) -> dict:
@@ -297,18 +331,18 @@ def create_app(
         if u is None and request.method in ("GET", "HEAD"):
             u = await auth.token_user(db, request.headers.get("authorization"))
         if u is None:
-            raise HTTPException(401, "Log in, or send an API token", headers={"WWW-Authenticate": "Bearer"})
+            raise HTTPException(401, _("Log in, or send an API token"), headers={"WWW-Authenticate": "Bearer"})
         if (
             u["id"] is not None and u["role"] == "admin" and not u["totp_on"] and await db.get_setting("admin_two_step")
         ):  # the same rule as pages: an admin session without two-step can't read anything yet
-            raise HTTPException(403, "Turn on two-step sign-in on your Account page first")
+            raise HTTPException(403, _("Turn on two-step sign-in on your Account page first"))
         return u
 
     async def form(request: Request, u: dict | None) -> dict[str, Any]:
         f = await request.form()
         data = dict(f.multi_items())
         if u is not None and not secrets.compare_digest(str(data.get("csrf", "")), u["csrf"]):
-            raise HTTPException(400, "Form expired: reload the page and try again")
+            raise HTTPException(400, _("Form expired: reload the page and try again"))
         return data
 
     def page(request: Request, template: str, u: dict | None, /, **ctx) -> HTMLResponse:
@@ -342,14 +376,14 @@ def create_app(
             return go("/login")
         f = await form(request, None)
         if f.get("password") != f.get("password2"):
-            return page(request, "setup.html", None, error="The passwords don't match.", username=f.get("username"))
+            return page(request, "setup.html", None, error=_("The passwords don't match."), username=f.get("username"))
         try:
             uid = await auth.create_user(db, f.get("username", ""), f.get("password", ""), "admin")
         except ValueError as e:
             return page(request, "setup.html", None, error=str(e), username=f.get("username"))
         await db.log("auth", f"admin account '{f.get('username')}' created")
         await db.set_setting("setup_step", "radio")
-        r = go("/setup/radio", "Welcome! A few quick steps to finish setting up. Skip any of them.")
+        r = go("/setup/radio", _("Welcome! A few quick steps to finish setting up. Skip any of them."))
         return logged_in(request, r, await auth.new_session(db, uid, *client_info(request)))
 
     @app.get("/login", response_class=HTMLResponse)
@@ -371,7 +405,11 @@ def create_app(
                 request,
                 "login.html",
                 None,
-                error=f"Too many wrong passwords: wait {minutes} minute{'s' if minutes != 1 else ''}.",
+                error=ngettext(
+                    "Too many wrong passwords: wait %(num)s minute.",
+                    "Too many wrong passwords: wait %(num)s minutes.",
+                    minutes,
+                ),
                 next="/",
             )
         u = await auth.authenticate(db, name, f.get("password", ""))
@@ -388,7 +426,7 @@ def create_app(
             nxt = "/"
         if u is None:
             await db.log("auth", f"failed login for {who} from {ip}", "warn")
-            return page(request, "login.html", None, error="Wrong username or password.", next=nxt)
+            return page(request, "login.html", None, error=_("Wrong username or password."), next=nxt)
         if u["totp_on"]:  # the failure counts stay until the code is right too, so a known password can't reset them
             r = go("/login/code")
             r.set_cookie(
@@ -412,7 +450,7 @@ def create_app(
     @app.get("/login/code", response_class=HTMLResponse)
     async def login_code_page(request: Request):
         if not await auth.pending_user(db_(request), request.cookies.get(PENDING)):
-            return go("/login", "Log in again: the code wasn't entered within 5 minutes.")
+            return go("/login", _("Log in again: the code wasn't entered within 5 minutes."))
         return page(request, "login.html", None, code=True)
 
     @app.post("/login/code")
@@ -421,19 +459,21 @@ def create_app(
         f = await form(request, None)
         p = await auth.pending_user(db, request.cookies.get(PENDING))
         if p is None:
-            return go("/login", "Log in again: the code wasn't entered within 5 minutes.")
+            return go("/login", _("Log in again: the code wasn't entered within 5 minutes."))
         ip = request.client.host if request.client else "?"
         wait = await auth.login_wait(db, ip, p["username"])
         if wait:
             minutes = max(1, round(wait / 60))
-            error = f"Too many wrong codes: wait {minutes} minute{'s' if minutes != 1 else ''}."
+            error = ngettext(
+                "Too many wrong codes: wait %(num)s minute.", "Too many wrong codes: wait %(num)s minutes.", minutes
+            )
             return page(request, "login.html", None, code=True, error=error)
         used = await auth.check_code(db, p["id"], str(f.get("code", "")))
         if used is None:
             if await auth.login_failed(db, ip, p["username"]):
                 await db.log("auth", f"too many wrong codes for '{p['username']}': locked for up to 15 minutes", "warn")
             await db.log("auth", f"wrong two-step code for '{p['username']}' from {ip}", "warn")
-            return page(request, "login.html", None, code=True, error="That code isn't right, or was already used.")
+            return page(request, "login.html", None, code=True, error=_("That code isn't right, or was already used."))
         await db.execute("DELETE FROM login_pending WHERE token=?", (p["token"],))
         await auth.login_succeeded(db, ip, p["username"])
         if used == "recovery":
@@ -486,10 +526,10 @@ def create_app(
                 if not part:
                     continue
                 if not (part.isascii() and part.isdigit()) or len(part) > 9:
-                    raise HTTPException(400, "Monitor ids must be whole numbers.")
+                    raise HTTPException(400, _("Monitor ids must be whole numbers."))
                 ids.append(int(part))
                 if len(ids) > 10000:
-                    raise HTTPException(400, "Too many monitors.")
+                    raise HTTPException(400, _("Too many monitors."))
         return list(dict.fromkeys(ids))
 
     async def setup_banner(request: Request, u: dict) -> str | None:
@@ -521,18 +561,20 @@ def create_app(
         data = await form(request, u)
         action = data.get("action")
         if action not in ("pause", "resume"):
-            raise HTTPException(400, "Choose pause or resume.")
+            raise HTTPException(400, _("Choose pause or resume."))
         db, hub = db_(request), hub_(request)
         ids = posted_ids((await request.form()).getlist("id"))
         mons = [m for m in await db.all("SELECT id, name FROM monitors ORDER BY name COLLATE NOCASE") if m["id"] in ids]
         if not mons:
-            return go("/", "Tick at least one monitor first.")
+            return go("/", _("Tick at least one monitor first."))
         for m in mons:
             await db.execute("UPDATE monitors SET paused=? WHERE id=?", (int(action == "pause"), m["id"]))
             await hub.reload_monitor(m["id"])
         names = ", ".join(f"'{m['name']}'" for m in mons)
         await db.log("admin", f"{u['username']} {action}d {len(mons)} monitor{'s' * (len(mons) != 1)}: {names}"[:1000])
-        return go("/", f"{action.title()}d {len(mons)} monitor{'s' * (len(mons) != 1)}.")
+        if action == "pause":
+            return go("/", ngettext("Paused %(num)s monitor.", "Paused %(num)s monitors.", len(mons)))
+        return go("/", ngettext("Resumed %(num)s monitor.", "Resumed %(num)s monitors.", len(mons)))
 
     @app.get("/api/status", summary="Everything the dashboard shows: monitors, radio and outage mode")
     async def api_status(request: Request):
@@ -607,17 +649,17 @@ def create_app(
         mtype = f.get("type", "")
         m = await db.one("SELECT * FROM monitors WHERE id=?", (mid,)) if mid else None
         if mtype not in TYPES:
-            raise HTTPException(400, "Unknown monitor type")
+            raise HTTPException(400, _("Unknown monitor type"))
         try:
             name = (f.get("name") or "").strip()
             if not name:
-                raise ValueError("Name is required")
+                raise ValueError(_("Name is required"))
             cfg = clean_config(mtype, f)
             seal_secrets(db, mtype, cfg, m)
             interval, retries, timeout = configio.timing(mtype, f)
             dep = int(f["depends_on"]) if f.get("depends_on") else None
             if dep is not None and dep == mid:
-                raise ValueError("A monitor can't depend on itself")
+                raise ValueError(_("A monitor can't depend on itself"))
         except ValueError as e:
             values = {k: v for k, v in f.items() if k not in secret_fields(mtype)}  # never echo a typed password
             return await monitor_form_ctx(request, u, m=m, mtype=mtype, error=str(e), values=values)
@@ -634,7 +676,7 @@ def create_app(
             await hub_(request).reload_monitor(mid)
         else:
             mid = await insert_monitor(request, u, name, mtype, cfg, interval, retries, timeout, crit, tags, dep)
-        return go(f"/monitors/{mid}", "Saved.")
+        return go(f"/monitors/{mid}", _("Saved."))
 
     async def insert_monitor(
         request, u, name, mtype, cfg, interval=60, retries=0, timeout=10.0, crit="normal", tags="", dep=None
@@ -677,9 +719,9 @@ def create_app(
             sparks = [
                 c
                 for c in (
-                    sparkline(rows, "battery_mv", "Battery", "V", scale=0.001),
-                    sparkline(rows, "noise_floor", "Noise floor", "dBm"),
-                    sparkline(rows, "airtime_pct", "Airtime", "%"),
+                    sparkline(rows, "battery_mv", _("Battery"), "V", scale=0.001),
+                    sparkline(rows, "noise_floor", _("Noise floor"), "dBm"),
+                    sparkline(rows, "airtime_pct", _("Airtime"), "%"),
                 )
                 if c
             ]
@@ -707,7 +749,7 @@ def create_app(
 
     async def monitor_charts(db: DB, m: dict, rng: str) -> dict:
         """Response time chart, its summary and the uptime bars for one range (T-309)."""
-        _, span, bar_size = charts.RANGES[rng]
+        _label, span, bar_size = charts.RANGES[rng]
         now = time.time()
         hour_end = int(now // 3600 + 1) * 3600  # the end of the current hour
         if rng == "24h":  # raw checks, kept raw_retention_days
@@ -773,7 +815,7 @@ def create_app(
             raise HTTPException(404)
         if m["managed"]:
             await form(request, u)
-            return go(f"/monitors/{mid}", configfile.NOTE)
+            return go(f"/monitors/{mid}", _(configfile.NOTE))
         return await save_monitor(request, u, mid)
 
     @app.post("/monitors/{mid}/{action}")
@@ -786,32 +828,32 @@ def create_app(
             raise HTTPException(404)
         if action == "ack":
             done = await hub.ack(mid, u["username"])
-            return go(f"/monitors/{mid}", "Acknowledged." if done else f"{m['name']} isn't down.")
+            return go(f"/monitors/{mid}", _("Acknowledged.") if done else _("%(name)s isn't down.", name=m["name"]))
         if action == "mute":
             hours = int(data["hours"]) if str(data.get("hours", "")).isdigit() else 0
             if not 1 <= hours <= 168:
-                return go(f"/monitors/{mid}", "Mute for 1 to 168 hours.")
+                return go(f"/monitors/{mid}", _("Mute for 1 to 168 hours."))
             await hub.mute(mid, hours * 3600, u["username"])
-            return go(f"/monitors/{mid}", f"Muted for {hours} h.")
+            return go(f"/monitors/{mid}", _("Muted for %(hours)s h.", hours=hours))
         if action == "unmute":
             await hub.mute(mid, 0, u["username"])
-            return go(f"/monitors/{mid}", "Unmuted.")
+            return go(f"/monitors/{mid}", _("Unmuted."))
         if action == "delete" and m["managed"]:
-            return go(f"/monitors/{mid}", configfile.NOTE)
+            return go(f"/monitors/{mid}", _(configfile.NOTE))
         if action == "delete":
             await db.execute("DELETE FROM monitors WHERE id=?", (mid,))
             await hub.reload_monitor(mid)
             await hub.reload_maintenance()  # its own windows went with it
             await db.log("admin", f"{u['username']} deleted monitor '{m['name']}'")
-            return go("/", f"Deleted {m['name']}.")
+            return go("/", _("Deleted %(name)s.", name=m["name"]))
         if action in ("pause", "resume"):
             await db.execute("UPDATE monitors SET paused=? WHERE id=?", (int(action == "pause"), mid))
             await hub.reload_monitor(mid)
             await db.log("admin", f"{u['username']} {action}d monitor '{m['name']}'")
-            return go(f"/monitors/{mid}", "Paused." if action == "pause" else "Resumed.")
+            return go(f"/monitors/{mid}", _("Paused.") if action == "pause" else _("Resumed."))
         if action == "check":
             hub.check_now(mid)
-            return go(f"/monitors/{mid}", "Checking now…")
+            return go(f"/monitors/{mid}", _("Checking now…"))
         raise HTTPException(404)
 
     # --- maintenance windows (T-302) ----------------------------------------------------------------
@@ -840,6 +882,7 @@ def create_app(
             monitors=await db.all("SELECT id, name FROM monitors ORDER BY name COLLATE NOCASE"),
             tags=tags,
             days=maintenance.DAYS,
+            day_names=maintenance.DAY_NAMES,
             zone=describe_zone(s.get("time_zone", "")),
         )
 
@@ -853,17 +896,17 @@ def create_app(
         monitor_id, tag = None, ""
         try:
             if not name:
-                raise ValueError("Give the window a name, for example Router firmware update.")
+                raise ValueError(_("Give the window a name, for example Router firmware update."))
             if scope.startswith("monitor:"):
                 monitor_id = int(scope.split(":", 1)[1])
                 if not await db.one("SELECT id FROM monitors WHERE id=?", (monitor_id,)):
-                    raise ValueError("That monitor no longer exists.")
+                    raise ValueError(_("That monitor no longer exists."))
             elif scope.startswith("tag:"):
                 tag = scope.split(":", 1)[1].strip()[:40]
             if f.get("kind") == "weekly":
                 days = ",".join(d for d in maintenance.DAYS if f.get(f"day_{d}") == "on")
                 if not days:
-                    raise ValueError("Pick at least one day.")
+                    raise ValueError(_("Pick at least one day."))
                 start, end = (f.get("start_time") or "").strip(), (f.get("end_time") or "").strip()
                 maintenance.parse_hhmm(start), maintenance.parse_hhmm(end)
                 row = (None, None, days, start, end)
@@ -873,7 +916,7 @@ def create_app(
                 ends = starts + 60 * max(1, min(7 * 24 * 60, int(f.get("minutes") or 60)))
                 row = (starts, ends, "", "", "")
         except ValueError as e:
-            return go("/maintenance", str(e) or "Check the times.")
+            return go("/maintenance", str(e) or _("Check the times."))
         await db.execute(
             "INSERT INTO maintenance(name, starts, ends, days, start_time, end_time, monitor_id, tag, created) "
             "VALUES(?,?,?,?,?,?,?,?,?)",
@@ -881,7 +924,7 @@ def create_app(
         )
         await hub.reload_maintenance()
         await db.log("admin", f"{u['username']} added maintenance window '{name}'")
-        return go("/maintenance", f"Added {name}.")
+        return go("/maintenance", _("Added %(name)s.", name=name))
 
     @app.post("/maintenance/{wid}/{action}")
     async def maintenance_action(request: Request, wid: int, action: str):
@@ -893,10 +936,10 @@ def create_app(
             raise HTTPException(404)
         if action == "end" and w["starts"] is not None:
             await db.execute("UPDATE maintenance SET ends=? WHERE id=?", (min(w["ends"], time.time()), wid))
-            msg = f"Ended {w['name']}."
+            msg = _("Ended %(name)s.", name=w["name"])
         else:
             await db.execute("DELETE FROM maintenance WHERE id=?", (wid,))
-            msg = f"Deleted {w['name']}."
+            msg = _("Deleted %(name)s.", name=w["name"])
         await hub.reload_maintenance()
         await db.log(
             "admin", f"{u['username']}: maintenance window '{w['name']}' {action}{'ed' if action == 'end' else 'd'}"
@@ -910,7 +953,7 @@ def create_app(
         db, hub = db_(request), hub_(request)
         m = await db.one("SELECT * FROM monitors WHERE push_token=? AND type='push'", (token,))
         if not m:
-            return JSONResponse({"ok": False, "msg": "unknown push token"}, 404)
+            return JSONResponse({"ok": False, "msg": _("unknown push token")}, 404)
         status = request.query_params.get("status", "up").lower()
         if status == "down":
             from ..monitors import Result
@@ -926,7 +969,7 @@ def create_app(
         token = request.headers.get("x-meshhound-token") or request.query_params.get("token") or ""
         want = await db.get_setting("webhook_token") or ""
         if not want or not secrets.compare_digest(token, want):
-            return JSONResponse({"ok": False, "msg": "bad token"}, 401)
+            return JSONResponse({"ok": False, "msg": _("bad token")}, 401)
         ctype = request.headers.get("content-type", "")
         try:
             if "json" in ctype:
@@ -940,9 +983,9 @@ def create_app(
             text = str(body.get("text") or body.get("message") or body.get("msg") or "").strip()
             target = int(body["target"]) if body.get("target") not in (None, "") else None
         except (ValueError, TypeError):
-            return JSONResponse({"ok": False, "msg": 'send JSON like {"text": "..."}'}, 400)
+            return JSONResponse({"ok": False, "msg": _('send JSON like {"text": "..."}')}, 400)
         if not text:
-            return JSONResponse({"ok": False, "msg": "no text"}, 400)
+            return JSONResponse({"ok": False, "msg": _("no text")}, 400)
         n = await hub_(request).webhook_message(text[:1000], target)
         await db.log("webhook", f"message queued for {n} target(s)")
         return {"ok": True, "targets": n}
@@ -966,7 +1009,7 @@ def create_app(
                     t["masked"] = mask_url(url) if url else ""
                     t["url"] = url if reveal == t["id"] else ""
                 except VaultError:
-                    t["masked"], t["url"] = "can't be read: enter it again", ""
+                    t["masked"], t["url"] = _("can't be read: enter it again"), ""
         outbox = await db.all(
             "SELECT o.*, t.name tname FROM outbox o LEFT JOIN targets t ON t.id=o.target_id ORDER BY o.id DESC LIMIT 30"
         )
@@ -1011,7 +1054,7 @@ def create_app(
             await db.set_setting("escalation_minutes", 0 if every <= 0 else max(5, min(1440, every)))
             await db.set_setting("escalation_repeats", max(1, min(5, int(f.get("escalation_repeats") or 2))))
         except ValueError:
-            return go("/alerts", "Numbers only, please.")
+            return go("/alerts", _("Numbers only, please."))
         q = (f.get("quiet_hours") or "").strip()
         if q:
             import datetime as dt
@@ -1020,11 +1063,12 @@ def create_app(
                 a, b = q.split("-", 1)
                 dt.time.fromisoformat(a.strip()), dt.time.fromisoformat(b.strip())
             except ValueError:
-                return go("/alerts", "Quiet hours look like 22:00-07:00.")
+                return go("/alerts", _("Quiet hours look like 22:00-07:00."))
         zone = (f.get("time_zone") or "").strip()
         if zone and not valid_zone(zone):
             return go(
-                "/alerts", f"Unknown time zone '{zone[:40]}'. Use a name like America/New_York, or leave it empty."
+                "/alerts",
+                _("Unknown time zone '%(zone)s'. Use a name like America/New_York, or leave it empty.", zone=zone[:40]),
             )
         await db.set_setting("quiet_hours", q)
         await db.set_setting("time_zone", zone)
@@ -1042,7 +1086,7 @@ def create_app(
             [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()],
         )
         await db.log("admin", f"{u['username']} changed alert settings")
-        return go("/alerts", "Alert settings saved.")
+        return go("/alerts", _("Alert settings saved."))
 
     async def save_target(request: Request, u: dict, tid: int | None):
         f = await form(request, u)
@@ -1050,17 +1094,17 @@ def create_app(
         back = wizard.safe_next(f.get("next"), "/alerts")
         kind = f.get("kind")
         if kind not in TARGET_KINDS:
-            raise HTTPException(400, "Unknown target kind")
+            raise HTTPException(400, _("Unknown target kind"))
         name = (f.get("name") or "").strip() or TARGET_KINDS[kind]
         if kind == "mesh_channel":
             try:
                 cfg = {"channel_idx": int(f.get("channel_idx") or 0)}
             except ValueError:
-                return go(back, "Pick a channel.")
+                return go(back, _("Pick a channel."))
         elif kind == "mesh_dm":
             c = (f.get("contact") or "").strip().lower()
             if len(c) < 12:
-                return go(back, "Pick a contact (or paste at least 12 characters of its public key).")
+                return go(back, _("Pick a contact (or paste at least 12 characters of its public key)."))
             cfg = {"contact": c}
         elif kind == "webpush":
             cfg = {}
@@ -1071,7 +1115,7 @@ def create_app(
                 if old and old["kind"] == "apprise" and loads(old["config"]).get("url"):
                     url = None
             if url == "":
-                return go(back, "Enter the Apprise URL.")
+                return go(back, _("Enter the Apprise URL."))
         if kind == "apprise" and url is None:
             cfg = {"url": loads(old["config"])["url"]}
         elif kind == "apprise":
@@ -1079,19 +1123,19 @@ def create_app(
 
             ok, why = await notify.check_url(url)
             if not ok and why == notify.UNKNOWN_URL:
-                return go(back, "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
+                return go(back, _("Apprise doesn't recognise that URL. See the Apprise wiki for the format."))
             if not ok:
-                return go(back, f"Couldn't check that URL ({why}). Try again.")
+                return go(back, _("Couldn't check that URL (%(why)s). Try again.", why=why))
             cfg = {"url": db.vault.seal(url)}
         crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
         mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
         if mode == "digest" and kind != "apprise":
-            return go(back, "Digests go to Apprise targets only: a summary doesn't fit in a mesh message.")
+            return go(back, _("Digests go to Apprise targets only: a summary doesn't fit in a mesh message."))
         extra = target_extras(kind, f)
         if isinstance(extra, str):
             return go(back, extra)
         if err := (await preview(kind, extra, await db.settings())).get("error"):
-            return go(back, f"Not saved. {err}")
+            return go(back, _("Not saved. %(error)s", error=err))
         cfg |= extra
         if tid:
             await db.execute(
@@ -1104,7 +1148,7 @@ def create_app(
                 (name, kind, json.dumps(cfg), crit, mode, time.time()),
             )
         await db.log("admin", f"{u['username']} saved alert target '{name}'")
-        return go(back, "Target saved. Use Test to try it.")
+        return go(back, _("Target saved. Use Test to try it."))
 
     def target_extras(kind: str, f: dict) -> dict | str:
         """Templates, the UP-message choice and the digest time from the target form (T-312), or what's wrong."""
@@ -1116,7 +1160,7 @@ def create_app(
             try:
                 dt.time.fromisoformat(at)
             except ValueError:
-                return "The digest time looks like 08:00."
+                return _("The digest time looks like 08:00.")
             extra |= {"digest_every": "weekly" if f.get("digest_every") == "weekly" else "daily", "digest_at": at}
             extra["digest_day"] = int(day) % 7 if day.isdigit() else 0
         defaults = {"send_up": True, "digest_every": "daily", "digest_at": "08:00", "digest_day": 0}
@@ -1128,7 +1172,7 @@ def create_app(
         f = await form(request, await user(request, "admin"))
         kind = f.get("kind")
         if kind not in TARGET_KINDS:
-            return JSONResponse({"error": "Unknown target kind"}, 400)
+            return JSONResponse({"error": _("Unknown target kind")}, 400)
         extra = target_extras(kind, f)
         if isinstance(extra, str):
             return JSONResponse({"error": extra}, 400)
@@ -1147,19 +1191,19 @@ def create_app(
             raise HTTPException(404)
         f = await form(request, u)
         if action in ("edit", "delete") and t["managed"]:
-            return go("/alerts", configfile.NOTE)
+            return go("/alerts", _(configfile.NOTE))
         if action == "edit":
             return await save_target(request, u, tid)
         if action == "delete":
             await db.execute("DELETE FROM targets WHERE id=?", (tid,))
             await db.log("admin", f"{u['username']} deleted alert target '{t['name']}'")
-            return go("/alerts", "Deleted.")
+            return go("/alerts", _("Deleted."))
         if action == "test":
             await hub_(request).send_test(tid)
-            return go(wizard.safe_next(f.get("next"), "/alerts"), "Test queued: watch the delivery list below.")
+            return go(wizard.safe_next(f.get("next"), "/alerts"), _("Test queued: watch the delivery list below."))
         if action == "reveal":
             if t["kind"] != "apprise":
-                return go("/alerts", "Only Apprise targets have a saved URL.")
+                return go("/alerts", _("Only Apprise targets have a saved URL."))
             await db.log("admin", f"{u['username']} showed the saved URL of alert target '{t['name']}'")
             return await alerts_view(request, u, tid)
         raise HTTPException(404)
@@ -1198,29 +1242,32 @@ def create_app(
             cfg["address"] = (f.get("address") or "").strip()
             pin = (f.get("pin") or "").strip()
             if pin and not (pin.isdigit() and len(pin) == 6):
-                return go(back, "The Bluetooth PIN is 6 digits.")
+                return go(back, _("The Bluetooth PIN is 6 digits."))
             cfg["pin"] = db.vault.seal(pin) if pin else old.get("pin", "")
             if t == "bumble":
                 cfg["transport"] = (f.get("transport") or "usb:0").strip()
                 if not valid_bumble_transport(cfg["transport"]):
-                    return go(back, "Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0.")
+                    return go(back, _("Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0."))
         elif t == "tcp":
             cfg["host"] = (f.get("host") or "").strip()
             cfg["port"] = int(f.get("port") or 5000)
             if not cfg["host"]:
-                return go(back, "Enter the radio's IP address.")
+                return go(back, _("Enter the radio's IP address."))
         elif t == "serial":
             typed = (f.get("serial_port") or "").strip()
             cfg["serial_port"] = links.stable_path(typed, await wizard.serial_ports())
             cfg["baud"] = int(f.get("baud") or 115200)
             if not cfg["serial_port"]:
-                return go(back, "Enter the serial port, e.g. /dev/ttyUSB0.")
+                return go(back, _("Enter the serial port, e.g. /dev/ttyUSB0."))
         await db.set_setting("radio", cfg)
         await db.log("admin", f"{u['username']} changed the radio connection ({t})")
         await hub_(request).apply_radio_settings()
         if t == "serial" and cfg["serial_port"] != typed:
-            return go(back, f"Saved as {cfg['serial_port']}, a name that stays the same after a reboot. Connecting…")
-        return go(back, "Saved. Connecting…" if t != "none" else "Radio disabled.")
+            return go(
+                back,
+                _("Saved as %(port)s, a name that stays the same after a reboot. Connecting…", port=cfg["serial_port"]),
+            )
+        return go(back, _("Saved. Connecting…") if t != "none" else _("Radio disabled."))
 
     @app.post("/radio/{action}")
     async def radio_action(request: Request, action: str):
@@ -1229,10 +1276,10 @@ def create_app(
         radio = hub_(request).radio
         if action == "advert":
             ok = await radio.send_advert(flood=f.get("flood") == "1")
-            return go("/radio", "Advert sent." if ok else "Couldn't send: is the radio connected?")
+            return go("/radio", _("Advert sent.") if ok else _("Couldn't send: is the radio connected?"))
         if action == "refresh":
             await radio.refresh()
-            return go("/radio", "Refreshed.")
+            return go("/radio", _("Refreshed."))
         if action == "unpair":
             ok, info = await radio.remove_pairing()
             await db_(request).log(
@@ -1247,12 +1294,14 @@ def create_app(
                 idx = -1
             top = radio.max_channels - 1
             if not name or name.startswith("#") or len(name.encode()) > 31 or not 1 <= idx <= top:
-                return go("/radio", f"Pick a slot 1-{top} and a name (no leading #; # channels are public).")
+                return go(
+                    "/radio", _("Pick a slot 1-%(top)s and a name (no leading #; # channels are public).", top=top)
+                )
             if any(c["idx"] == idx for c in radio.channels):
-                return go("/radio", f"Slot {idx} already holds a channel. Pick a free slot.")
+                return go("/radio", _("Slot %(slot)s already holds a channel. Pick a free slot.", slot=idx))
             ok, info = await create_channel(request, u, idx, name)
             if not ok:
-                return go("/radio", f"Couldn't create the channel: {info}")
+                return go("/radio", _("Couldn't create the channel: %(why)s", why=info))
             return page(request, "channel_created.html", u, name=name, idx=idx, secret=info)
         raise HTTPException(404)
 
@@ -1302,7 +1351,7 @@ def create_app(
             step=step,
             n=n + 1,
             total=len(wizard.STEPS),
-            title=wizard.TITLES[step],
+            title=_(wizard.TITLES[step]),
             prev=wizard.STEPS[n - 1] if n else None,
             **ctx,
             **extra,
@@ -1328,7 +1377,7 @@ def create_app(
         if f.get("do") == "dismiss":
             if await db.get_setting("setup_step") not in wizard.FINISHED:
                 await db.set_setting("setup_step", "skipped")
-            return go("/", "Setup hidden. You can run it again from Settings.")
+            return go("/", _("Setup hidden. You can run it again from Settings."))
         if f.get("do") == "channel" and step == "channel":
             return await wizard_channel(request, u, f)
         msg = None
@@ -1346,16 +1395,16 @@ def create_app(
         db, st = db_(request), hub_(request).radio.status()
         name = (f.get("name") or "").strip() or "MeshHound"
         if not st["connected"]:
-            return go("/setup/channel", "Connect the radio first.")
+            return go("/setup/channel", _("Connect the radio first."))
         if name.startswith("#") or len(name.encode()) > 31:
-            return go("/setup/channel", "Use a name of up to 31 bytes with no leading # (# channels are public).")
+            return go("/setup/channel", _("Use a name of up to 31 bytes with no leading # (# channels are public)."))
         used = {c["idx"] for c in st["channels"]}
         idx = next((i for i in range(1, st["max_channels"]) if i not in used), None)
         if idx is None:
-            return go("/setup/channel", "Every channel slot on the radio is in use.")
+            return go("/setup/channel", _("Every channel slot on the radio is in use."))
         ok, info = await create_channel(request, u, idx, name)
         if not ok:
-            return go("/setup/channel", f"Couldn't create the channel: {info}")
+            return go("/setup/channel", _("Couldn't create the channel: %(why)s", why=info))
         await db.execute(
             "INSERT INTO targets(name, kind, config, min_criticality, mode, created) VALUES(?,?,?,?,?,?)",
             (name, "mesh_channel", json.dumps({"channel_idx": idx}), "normal", "always", time.time()),
@@ -1373,7 +1422,7 @@ def create_app(
                 interval, timeout = spec.get("default_interval", 60), spec.get("default_timeout", 10.0)
                 await insert_monitor(request, u, o["name"], o["type"], cfg, interval, timeout=timeout)
                 added.append(o["name"])
-        return f"Added: {', '.join(added)}." if added else "No monitors added."
+        return _("Added: %(names)s.", names=", ".join(added)) if added else _("No monitors added.")
 
     # --- chat -----------------------------------------------------------------------------------------
     def conv_key(m: dict) -> str:
@@ -1389,7 +1438,7 @@ def create_app(
         convs += [
             {
                 "key": f"dm:{c['key'][:12]}",
-                "name": ("@ " if c["type"] == 1 else "Room: ") + c["name"],
+                "name": ("@ " + c["name"]) if c["type"] == 1 else _("Room: %(name)s", name=c["name"]),
                 "type": c["type"],
             }
             for c in sorted(people, key=lambda c: c["type"])
@@ -1423,16 +1472,17 @@ def create_app(
         key = (f.get("c") or "").partition(":")[2]
         c = hub_(request).radio.contact_by_prefix(key) if len(key) >= 12 else None
         if not c or c.get("type") != 3:
-            return go("/chat", "That isn't a room server on this radio.")
+            return go("/chat", _("That isn't a room server on this radio."))
         password = f.get("password") or ""
         if len(password.encode()) > 15:
-            return go(f"/chat?c=dm:{key}", "Room passwords are at most 15 characters.")
+            return go(f"/chat?c=dm:{key}", _("Room passwords are at most 15 characters."))
         ok, info = await hub_(request).room_login(key, password, f.get("remember") == "on", u["username"])
-        return go(f"/chat?c=dm:{key}", f"Logged in to {c.get('adv_name')}." if ok else f"Couldn't log in: {info}.")
+        done = _("Logged in to %(name)s.", name=c.get("adv_name")) if ok else _("Couldn't log in: %(why)s.", why=info)
+        return go(f"/chat?c=dm:{key}", done)
 
     async def chat_messages(request: Request, key: str, since: int) -> list[dict]:
         db = db_(request)
-        kind, _, val = key.partition(":")
+        kind, _sep, val = key.partition(":")
         if kind == "chan" and not val.isdigit():
             return []
         if kind == "chan":
@@ -1464,11 +1514,11 @@ def create_app(
         if not text:
             return go(f"/chat?c={key}")
         if len(text.encode()) > 150:
-            return go(f"/chat?c={key}", "Too long for the mesh (150 bytes max).")
+            return go(f"/chat?c={key}", _("Too long for the mesh (150 bytes max)."))
         radio, db = hub_(request).radio, db_(request)
-        kind, _, val = key.partition(":")
+        kind, _sep, val = key.partition(":")
         if (kind == "chan" and not val.isdigit()) or kind not in ("chan", "dm"):
-            raise HTTPException(400, "Unknown conversation")
+            raise HTTPException(400, _("Unknown conversation"))
         if kind == "chan":
             ok, info = await radio.send_channel(int(val or 0), text)
         else:
@@ -1487,7 +1537,7 @@ def create_app(
                 info if ok else "failed: " + info,
             ),
         )
-        return go(f"/chat?c={key}", None if ok else f"Not sent: {info}")
+        return go(f"/chat?c={key}", None if ok else _("Not sent: %(why)s", why=info))
 
     # --- events ---------------------------------------------------------------------------------------
     @app.get("/events", response_class=HTMLResponse)
@@ -1515,7 +1565,7 @@ def create_app(
                 try:
                     args.append(_local_ts(filters[key] + "T00:00", zone) + extra)
                 except ValueError:
-                    raise HTTPException(400, "Dates look like 2026-12-31.") from None
+                    raise HTTPException(400, _("Dates look like 2026-12-31.")) from None
                 where.append(f"ts {op} ?")
         return " AND ".join(where), args, filters
 
@@ -1547,7 +1597,7 @@ def create_app(
     @app.get("/audit.csv")
     async def audit_csv(request: Request):
         await user(request, "admin")
-        where, args, _ = await audit_query(request)
+        where, args, _filters = await audit_query(request)
         rows = await db_(request).all(
             f"SELECT ts, level, source, text FROM events WHERE {where} ORDER BY ts, id LIMIT 100000",  # nosec B608
             args,
@@ -1588,12 +1638,12 @@ def create_app(
         db = db_(request)
         on = f.get("admin_two_step") == "on"
         if on and not u["totp_on"]:
-            return go("/users", "Turn on two-step sign-in for your own account first (on Account).")
+            return go("/users", _("Turn on two-step sign-in for your own account first (on Account)."))
         await db.set_setting("admin_two_step", on)
         await db.log(
             "admin", f"{u['username']} {'now requires' if on else 'no longer requires'} two-step sign-in for admins"
         )
-        return go("/users", "Saved.")
+        return go("/users", _("Saved."))
 
     @app.post("/users/new")
     async def users_new(request: Request):
@@ -1610,7 +1660,7 @@ def create_app(
         except ValueError as e:
             return go("/users", str(e))
         await db_(request).log("admin", f"{u['username']} added user '{f.get('username')}'")
-        return go("/users", "User added.")
+        return go("/users", _("User added."))
 
     @app.post("/users/{uid}/{action}")
     async def users_action(request: Request, uid: int, action: str):
@@ -1625,27 +1675,29 @@ def create_app(
                 target["role"] == "admin"
                 and (await db.one("SELECT COUNT(*) n FROM users WHERE role='admin'"))["n"] <= 1
             ):
-                return go("/users", "You can't delete the last admin.")
+                return go("/users", _("You can't delete the last admin."))
             await db.execute("DELETE FROM users WHERE id=?", (uid,))
             await db.log("admin", f"{u['username']} deleted user '{target['username']}'")
-            return go("/users", "User deleted.")
+            return go("/users", _("User deleted."))
         if action == "password":
             try:
                 await auth.set_password(db, uid, f.get("password", ""))
             except ValueError as e:
                 return go("/users", str(e))
             await db.log("admin", f"{u['username']} reset the password of '{target['username']}'")
-            return go("/users" if uid != u["id"] else "/login", "Password changed.")
+            return go("/users" if uid != u["id"] else "/login", _("Password changed."))
         if action == "logout":
             n = await auth.end_sessions(db, uid)
             await db.log("admin", f"{u['username']} logged '{target['username']}' out everywhere ({n} session(s))")
             if uid == u["id"]:
-                return go("/login", "You were logged out everywhere.")
-            return go("/users", f"Logged {target['username']} out of {n} session(s).")
+                return go("/login", _("You were logged out everywhere."))
+            return go("/users", _("Logged %(name)s out of %(n)s session(s).", name=target["username"], n=n))
         if action == "reset2fa":
             await auth.reset_two_step(db, uid)
             await db.log("admin", f"{u['username']} turned off two-step sign-in for '{target['username']}'", "warn")
-            return go("/users", f"Two-step sign-in is off for {target['username']}; they can turn it on again.")
+            return go(
+                "/users", _("Two-step sign-in is off for %(name)s; they can turn it on again.", name=target["username"])
+            )
         raise HTTPException(404)
 
     @app.get("/account", response_class=HTMLResponse)
@@ -1661,7 +1713,7 @@ def create_app(
             try:
                 mine["shown"] = mask_url(db.vault.open(cfg["url"])) if mine["kind"] == "apprise" else cfg["contact"]
             except VaultError:
-                mine["shown"] = "can't be read: enter it again"
+                mine["shown"] = _("can't be read: enter it again")
             names = {c["key"].lower(): c["name"] for c in contact_list(request)}
             mine["shown"] = names.get(mine["shown"], mine["shown"]) if mine["kind"] == "mesh_dm" else mine["shown"]
         return page(
@@ -1689,24 +1741,24 @@ def create_app(
         if do == "clear":
             await db.execute("DELETE FROM push_subs WHERE user_id=?", (u["id"],))
             await db.log("account", f"{u['username']} turned off browser notifications on all their browsers")
-            return go("/account#push", "Browser notifications are off on all your browsers.")
+            return go("/account#push", _("Browser notifications are off on all your browsers."))
         if do == "unsubscribe":
             await db.execute("DELETE FROM push_subs WHERE user_id=? AND endpoint=?", (u["id"], endpoint))
-            return JSONResponse({"ok": True, "msg": "Off in this browser."})
+            return JSONResponse({"ok": True, "msg": _("Off in this browser.")})
         if do != "subscribe":
             raise HTTPException(400)
         p256dh, secret = str(f.get("p256dh") or ""), str(f.get("auth") or "")
         why = await webpush.check_endpoint(endpoint, bool(await db.get_setting("push_private_endpoints")))
-        why = why and f"the push address {why}"
+        why = why and _("the push address %(why)s", why=why)
         try:  # the browser's keys must work before they are saved
             await asyncio.to_thread(webpush.encrypt, b"", p256dh, secret)
         except ValueError:
-            why = why or "the browser's keys don't work"
+            why = why or _("the browser's keys don't work")
         mine = await db.one("SELECT COUNT(*) n FROM push_subs WHERE user_id=? AND endpoint!=?", (u["id"], endpoint))
         if not why and mine["n"] >= 20:
-            why = "it's on for 20 of your browsers already: turn it off on one first"
+            why = _("it's on for 20 of your browsers already: turn it off on one first")
         if why:
-            return JSONResponse({"ok": False, "msg": f"Not turned on: {why}."}, 400)
+            return JSONResponse({"ok": False, "msg": _("Not turned on: %(why)s.", why=why)}, 400)
         await db.execute(
             "INSERT INTO push_subs(user_id, endpoint, p256dh, auth, origin, browser, created) VALUES(?,?,?,?,?,?,?) "
             "ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, "
@@ -1722,7 +1774,7 @@ def create_app(
             ),
         )
         await db.log("account", f"{u['username']} turned on browser notifications")
-        return JSONResponse({"ok": True, "msg": "On in this browser."})
+        return JSONResponse({"ok": True, "msg": _("On in this browser.")})
 
     @app.post("/account/2fa")
     async def account_two_step(request: Request):
@@ -1735,12 +1787,12 @@ def create_app(
             if codes is None:
                 row = await db.one("SELECT totp_secret FROM users WHERE id=? AND totp_on=0", (u["id"],))
                 if not row or not row["totp_secret"]:
-                    return go("/account", "Start again: turn on two-step sign-in.")
+                    return go("/account", _("Start again: turn on two-step sign-in."))
                 return await account_view(
                     request,
                     u,
                     setup=setup_info(db.vault.open(row["totp_secret"]), u),
-                    error="That code didn't match. Check the phone's clock and try a new code.",
+                    error=_("That code didn't match. Check the phone's clock and try a new code."),
                 )
             await db.log("auth", f"{u['username']} turned on two-step sign-in")
             return await account_view(request, u | {"totp_on": 1}, codes=codes)
@@ -1748,7 +1800,7 @@ def create_app(
             raise HTTPException(400)
         full = await db.one("SELECT username FROM users WHERE id=?", (u["id"],))
         if not await auth.authenticate(db, full["username"], f.get("current", "")):
-            return go("/account#two-step", "Your current password is wrong.")
+            return go("/account#two-step", _("Your current password is wrong."))
         if do == "start":
             return await account_view(request, u, setup=setup_info(await auth.start_two_step(db, u["id"]), u))
         if do == "codes":
@@ -1756,10 +1808,10 @@ def create_app(
             await db.log("auth", f"{u['username']} made new recovery codes")
             return await account_view(request, u, codes=codes)
         if u["role"] == "admin" and await db.get_setting("admin_two_step"):
-            return go("/account#two-step", "Admins must keep two-step sign-in on (see Users).")
+            return go("/account#two-step", _("Admins must keep two-step sign-in on (see Users)."))
         await auth.reset_two_step(db, u["id"])
         await db.log("auth", f"{u['username']} turned off two-step sign-in")
-        return go("/account", "Two-step sign-in is off.")
+        return go("/account", _("Two-step sign-in is off."))
 
     def setup_info(secret: str, u: dict) -> dict:
         return {"secret": totp.grouped(secret), "uri": totp.uri(secret, u["username"], "MeshHound")}
@@ -1775,16 +1827,16 @@ def create_app(
         if f.get("do") == "delete" and mine:
             await db.execute("DELETE FROM targets WHERE id=?", (mine["id"],))
             await db.log("account", f"{u['username']} removed their personal alert target")
-            return go("/account#notify", "Removed.")
+            return go("/account#notify", _("Removed."))
         if f.get("do") == "test" and mine:
             await hub_(request).send_test(mine["id"])
-            return go("/account#notify", "Test queued.")
+            return go("/account#notify", _("Test queued."))
         if f.get("do") != "save":
             raise HTTPException(400)
         if f.get("kind") == "mesh_dm":
             c = (f.get("contact") or "").strip().lower()
             if c not in {x["key"].lower() for x in contact_list(request)}:
-                return go("/account#notify", "Pick your node from the radio's contacts.")
+                return go("/account#notify", _("Pick your node from the radio's contacts."))
             kind, cfg = "mesh_dm", {"contact": c}
         else:
             from .. import notify
@@ -1794,9 +1846,9 @@ def create_app(
             if not ok:
                 return go(
                     "/account#notify",
-                    "Enter an Apprise URL that Apprise recognises."
+                    _("Enter an Apprise URL that Apprise recognises.")
                     if not why or why == notify.UNKNOWN_URL
-                    else f"Couldn't check that URL ({why}).",
+                    else _("Couldn't check that URL (%(why)s).", why=why),
                 )
             kind, cfg = "apprise", {"url": db.vault.seal(url)}
         name = f"{u['username']} (personal)"
@@ -1810,7 +1862,7 @@ def create_app(
                 (name, kind, json.dumps(cfg), u["id"], time.time()),
             )
         await db.log("account", f"{u['username']} saved their personal alert target ({TARGET_KINDS[kind]})")
-        return go("/account#notify", "Saved. Use Send test to try it.")
+        return go("/account#notify", _("Saved. Use Send test to try it."))
 
     @app.post("/account/sessions")
     async def account_sessions(request: Request):
@@ -1821,18 +1873,20 @@ def create_app(
         if end == "others":
             n = await auth.end_sessions(db, u["id"], keep=u["token"])
             await db.log("auth", f"{u['username']} logged out {n} other session(s)")
-            return go("/account", f"Logged out {n} other session(s)." if n else "No other sessions were open.")
+            return go(
+                "/account", _("Logged out %(n)s other session(s).", n=n) if n else _("No other sessions were open.")
+            )
         if not end.isdigit():
-            return go("/account", "Pick a session to log out.")
+            return go("/account", _("Pick a session to log out."))
         if int(end) == u["sid"]:
             await auth.end_session(db, u["token"])
-            r = go("/login", "Logged out.")
+            r = go("/login", _("Logged out."))
             r.delete_cookie(COOKIE)
             return r
         n = await auth.end_sessions(db, u["id"], sid=int(end))
         if n:
             await db.log("auth", f"{u['username']} logged out one of their sessions")
-        return go("/account", "Session logged out." if n else "That session had already ended.")
+        return go("/account", _("Session logged out.") if n else _("That session had already ended."))
 
     @app.post("/account")
     async def account_post(request: Request):
@@ -1841,14 +1895,14 @@ def create_app(
         db = db_(request)
         full = await db.one("SELECT * FROM users WHERE id=?", (u["id"],))
         if not await auth.authenticate(db, full["username"], f.get("current", "")):
-            return go("/account", "Your current password is wrong.")
+            return go("/account", _("Your current password is wrong."))
         if f.get("password") != f.get("password2"):
-            return go("/account", "The new passwords don't match.")
+            return go("/account", _("The new passwords don't match."))
         try:
             await auth.set_password(db, u["id"], f.get("password", ""))
         except ValueError as e:
             return go("/account", str(e))
-        r = go("/login", "Password changed. Please log in again.")
+        r = go("/login", _("Password changed. Please log in again."))
         r.delete_cookie(COOKIE)
         return r
 
@@ -1891,11 +1945,15 @@ def create_app(
             days = max(1, min(3650, int(f.get("retention_days") or 90)))
             raw = max(1, min(days, int(f.get("raw_retention_days") or 7)))
         except ValueError:
-            return go("/settings", "Keep history for: enter a number of days.")
+            return go("/settings", _("Keep history for: enter a number of days."))
         await db.set_setting("retention_days", days)
         await db.set_setting("raw_retention_days", raw)
+        if f.get("language") in i18n.available():  # the picker is there only once a second language is
+            await db.set_setting("language", f["language"])
+            request.app.state.language = f["language"]
+            i18n.activate(f["language"])  # this request's flash message too
         await db.log("admin", f"{u['username']} changed the general settings")
-        return go("/settings", "Saved.")
+        return go("/settings", _("Saved."))
 
     @app.post("/settings/mqtt")
     async def settings_mqtt(request: Request):
@@ -1909,7 +1967,7 @@ def create_app(
         await db.set_setting("mqtt", cfg)
         await hub_(request).mqtt.configure()
         await db.log("admin", f"{u['username']} changed the MQTT settings ({'on' if cfg['enabled'] else 'off'})")
-        return go("/settings#mqtt", "Saved. MQTT is on." if cfg["enabled"] else "Saved. MQTT is off.")
+        return go("/settings#mqtt", _("Saved. MQTT is on.") if cfg["enabled"] else _("Saved. MQTT is off."))
 
     @app.post("/settings/mqtt/test")
     async def settings_mqtt_test(request: Request):
@@ -1924,7 +1982,12 @@ def create_app(
             return go("/settings#mqtt", str(e))
         err = await mqtt_out.try_connect(cfg)
         where = f"{cfg['host']}:{cfg['port']}"
-        return go("/settings#mqtt", f"Couldn't connect to {where}: {err}." if err else f"Connected to {where}.")
+        return go(
+            "/settings#mqtt",
+            _("Couldn't connect to %(where)s: %(why)s.", where=where, why=err)
+            if err
+            else _("Connected to %(where)s.", where=where),
+        )
 
     @app.post("/settings/webhook-token")
     async def settings_token(request: Request):
@@ -1932,7 +1995,7 @@ def create_app(
         await form(request, u)
         await db_(request).set_setting("webhook_token", secrets.token_urlsafe(24))
         await db_(request).log("admin", f"{u['username']} regenerated the webhook token")
-        return go("/settings", "New webhook token made. Update anything that sends to MeshHound.")
+        return go("/settings", _("New webhook token made. Update anything that sends to MeshHound."))
 
     @app.post("/settings/import-kuma")
     async def settings_kuma(request: Request):
@@ -1940,10 +2003,10 @@ def create_app(
         f = await form(request, u)
         up = f.get("file")
         if up is None or not hasattr(up, "read"):
-            return go("/settings", "Choose your Uptime Kuma backup file first.")
+            return go("/settings", _("Choose your Uptime Kuma backup file first."))
         raw = await up.read()
         if len(raw) > 20_000_000:
-            return go("/settings", "That file is too big.")
+            return go("/settings", _("That file is too big."))
         try:
             res = await import_backup(db_(request), raw)
         except ValueError as e:
@@ -1981,7 +2044,7 @@ def create_app(
         f = await form(request, u)
         up = f.get("file")
         if up is None or not hasattr(up, "read"):
-            return go("/settings", "Choose a MeshHound config file first.")
+            return go("/settings", _("Choose a MeshHound config file first."))
         try:
             doc = configio.parse(await up.read())
         except ValueError as e:
@@ -1992,14 +2055,17 @@ def create_app(
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             return go(
                 "/settings",
-                f"Couldn't read that config file ({type(e).__name__}). Nothing after the error was imported.",
+                _(
+                    "Couldn't read that config file (%(error)s). Nothing after the error was imported.",
+                    error=type(e).__name__,
+                ),
             )
         for new_id in new_ids:
             await hub.reload_monitor(new_id)
         await hub.reload_maintenance()
         await hub.mqtt.configure()
         await db.log("admin", f"{u['username']} imported a config file ({len(new_ids)} monitors)")
-        return go("/settings", f"Imported {len(new_ids)} monitor(s). {configio.IMPORT_NOTE}")
+        return go("/settings", _("Imported %(n)s monitor(s).", n=len(new_ids)) + " " + _(configio.IMPORT_NOTE))
 
     @app.post("/api/local/reload", include_in_schema=False)
     async def api_local_reload(request: Request):
@@ -2035,9 +2101,9 @@ def create_app(
         try:
             await db.set_setting("backup_keep", max(1, min(60, int(f.get("backup_keep") or 7))))
         except ValueError:
-            return go("/settings", "Snapshots to keep: enter a number.")
+            return go("/settings", _("Snapshots to keep: enter a number."))
         await db.log("admin", f"{u['username']} changed the snapshot settings")
-        return go("/settings", "Saved.")
+        return go("/settings", _("Saved."))
 
     @app.post("/settings/backups/snapshot")
     async def backups_snapshot(request: Request):
@@ -2048,7 +2114,7 @@ def create_app(
         try:
             return go("/settings", await backup.snapshot(db, int(await db.get_setting("backup_keep") or 7)))
         except (backup.BackupError, OSError, ValueError) as e:
-            return go("/settings", str(e) if isinstance(e, backup.BackupError) else "Couldn't write the snapshot.")
+            return go("/settings", str(e) if isinstance(e, backup.BackupError) else _("Couldn't write the snapshot."))
 
     def listed(request: Request, name: str) -> str:
         if not backup.NAME_RE.fullmatch(name):  # fixed pattern: no slashes, no dots to climb out
@@ -2072,7 +2138,7 @@ def create_app(
         db = db_(request)
         passphrase = str(f.get("passphrase") or "")
         if passphrase and len(passphrase) < 8:
-            return go("/settings", "Use a passphrase of at least 8 characters, or none.")
+            return go("/settings", _("Use a passphrase of at least 8 characters, or none."))
         work = await asyncio.to_thread(backup.work_dir, db)
         name = f"meshhound-backup-{backup.stamp(time.time())}.tar.gz" + (".enc" if passphrase else "")
         out = os.path.join(work, name)
@@ -2080,7 +2146,7 @@ def create_app(
             await asyncio.to_thread(backup.make_archive, db.path, db.vault.key, out, passphrase)
         except OSError:
             await asyncio.to_thread(shutil.rmtree, work, True)
-            return go("/settings", "Couldn't write the backup (is the disk full?).")
+            return go("/settings", _("Couldn't write the backup (is the disk full?)."))
         await db.log("admin", f"{u['username']} downloaded a full backup{' (encrypted)' if passphrase else ''}")
         return FileResponse(
             out, filename=name, media_type="application/octet-stream", background=BackgroundTask(shutil.rmtree, work)
@@ -2092,11 +2158,11 @@ def create_app(
         f = await form(request, u)
         up = f.get("file")
         if f.get("confirm", "").strip() != "RESTORE":
-            return go("/settings", "Type RESTORE in the box to confirm. Nothing was changed.")
+            return go("/settings", _("Type RESTORE in the box to confirm. Nothing was changed."))
         if up is None or not hasattr(up, "read"):
-            return go("/settings", "Choose a MeshHound backup file first.")
+            return go("/settings", _("Choose a MeshHound backup file first."))
         if (up.size or 0) > backup.MAX_SIZE:
-            return go("/settings", "That file is too big for a MeshHound backup.")
+            return go("/settings", _("That file is too big for a MeshHound backup."))
         return await restore(request, u, up.filename or "a file", up.file, str(f.get("passphrase") or ""))
 
     @app.post("/settings/backups/{name}/restore")
@@ -2105,7 +2171,7 @@ def create_app(
         f = await form(request, u)
         path = listed(request, name)
         if f.get("confirm", "").strip() != "RESTORE":
-            return go("/settings", "Type RESTORE in the box to confirm. Nothing was changed.")
+            return go("/settings", _("Type RESTORE in the box to confirm. Nothing was changed."))
         return await restore(request, u, name, path, "")
 
     async def restore(request: Request, u: dict, label: str, src, passphrase: str):
@@ -2123,7 +2189,7 @@ def create_app(
                     path = os.path.join(work, "upload")
                     await asyncio.to_thread(backup.save_upload, src, path)
                     src = path
-                new_db, key, _ = await asyncio.to_thread(backup.unpack, src, work, passphrase)
+                new_db, key, _manifest = await asyncio.to_thread(backup.unpack, src, work, passphrase)
             keep = os.path.join(backup.backup_dir(db), f"pre-restore-{backup.stamp(time.time())}.tar.gz")
             await asyncio.to_thread(backup.make_archive, db.path, db.vault.key, keep)
             await hub_(request).stop()
@@ -2134,21 +2200,22 @@ def create_app(
                 if request.app.state.start_hub:
                     await hub.start()
         except backup.BackupError as e:
-            return go("/settings", f"{e} Nothing was changed.")
+            return go("/settings", _("%(error)s Nothing was changed.", error=e))
         except OSError:
             log.exception("restore")
             return go(
-                "/settings", "Couldn't restore: a file couldn't be written (is the disk full?). Nothing was changed."
+                "/settings", _("Couldn't restore: a file couldn't be written (is the disk full?). Nothing was changed.")
             )
         finally:
             await asyncio.to_thread(shutil.rmtree, work, True)
+        request.app.state.language = await db.get_setting("language") or i18n.DEFAULT  # the backup's choice
         await db.log(
             "admin",
             f"{u['username']} restored a backup ({label[:80]}); the data before it is in backups/{os.path.basename(keep)}. "
             "Everyone was logged out.",
             "warn",
         )
-        r = go("/login", "Backup restored. Everyone has been logged out: log in with an account from the backup.")
+        r = go("/login", _("Backup restored. Everyone has been logged out: log in with an account from the backup."))
         r.delete_cookie(COOKIE)
         return r
 

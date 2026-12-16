@@ -1,26 +1,26 @@
-{% extends "base.html" %}{% block title %}Users · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Users") }} · MeshHound{% endblock %}
 {% block content %}
-<h1>Users</h1>
-<p class="muted">One admin runs MeshHound; users can see the status page and (if allowed) use mesh chat.</p>
-<div class="card"><div class="table-wrap"><table><tr><th>User</th><th>Role</th><th>Chat</th><th>Two-step</th><th>Logged in</th><th></th></tr>
-{% for x in users %}<tr><td>{{ x.username }}</td><td>{{ x.role }}</td><td>{{ 'yes' if x.can_chat or x.role == 'admin' else 'no' }}</td><td>{{ 'on' if x.totp_on else 'off' }}</td><td>{{ x.sessions }} {{ 'session' if x.sessions == 1 else 'sessions' }}</td>
-<td><details><summary>Manage</summary>
-<form method="post" action="{{ root }}/users/{{ x.id }}/password"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input name="password" type="password" minlength="10" placeholder="new password" aria-label="New password for {{ x.username }}" autocomplete="new-password" required><button class="ghost" style="margin-top:.4rem">Set password</button></form>
-{% if x.sessions %}<form method="post" action="{{ root }}/users/{{ x.id }}/logout" data-confirm="Log {{ x.username }} out of every browser and phone?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" style="margin-top:.4rem">Log out everywhere</button></form>{% endif %}
-{% if x.totp_on and x.id != user.id %}<form method="post" action="{{ root }}/users/{{ x.id }}/reset2fa" data-confirm="Turn off two-step sign-in for {{ x.username }}? Do this only if they lost their phone and their recovery codes."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" style="margin-top:.4rem">Turn off two-step</button></form>{% endif %}
-{% if x.id != user.id %}<form method="post" action="{{ root }}/users/{{ x.id }}/delete" data-confirm="Delete {{ x.username }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" style="margin-top:.4rem">Delete</button></form>{% endif %}
+<h1>{{ _("Users") }}</h1>
+<p class="muted">{{ _("One admin runs MeshHound; users can see the status page and (if allowed) use mesh chat.") }}</p>
+<div class="card"><div class="table-wrap"><table><tr><th>{{ _("User") }}</th><th>{{ _("Role") }}</th><th>{{ _("Chat") }}</th><th>{{ _("Two-step") }}</th><th>{{ _("Logged in") }}</th><th></th></tr>
+{% for x in users %}<tr><td>{{ x.username }}</td><td>{{ x.role|word }}</td><td>{{ _('yes') if x.can_chat or x.role == 'admin' else _('no') }}</td><td>{{ _('on') if x.totp_on else _('off') }}</td><td>{% trans count=x.sessions %}{{ count }} session{% pluralize %}{{ count }} sessions{% endtrans %}</td>
+<td><details><summary>{{ _("Manage") }}</summary>
+<form method="post" action="{{ root }}/users/{{ x.id }}/password"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input name="password" type="password" minlength="10" placeholder="{{ _('new password') }}" aria-label="{{ _('New password for %(name)s', name=x.username) }}" autocomplete="new-password" required><button class="ghost" style="margin-top:.4rem">{{ _("Set password") }}</button></form>
+{% if x.sessions %}<form method="post" action="{{ root }}/users/{{ x.id }}/logout" data-confirm="{{ _('Log %(name)s out of every browser and phone?', name=x.username) }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" style="margin-top:.4rem">{{ _("Log out everywhere") }}</button></form>{% endif %}
+{% if x.totp_on and x.id != user.id %}<form method="post" action="{{ root }}/users/{{ x.id }}/reset2fa" data-confirm="{{ _('Turn off two-step sign-in for %(name)s? Do this only if they lost their phone and their recovery codes.', name=x.username) }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" style="margin-top:.4rem">{{ _("Turn off two-step") }}</button></form>{% endif %}
+{% if x.id != user.id %}<form method="post" action="{{ root }}/users/{{ x.id }}/delete" data-confirm="{{ _('Delete %(name)s?', name=x.username) }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" style="margin-top:.4rem">{{ _("Delete") }}</button></form>{% endif %}
 </details></td></tr>{% endfor %}</table></div></div>
 <form method="post" action="{{ root }}/users/two-step" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label><input type="checkbox" name="admin_two_step" {{ 'checked' if admin_two_step }}>Admins must use two-step sign-in</label>
-  <div class="help">An admin without it is sent to Account to turn it on and can't do anything else until then. Turn it on for yourself first. A locked-out admin can run <code>meshhound reset-password --reset-2fa NAME</code> on the server.</div>
-  <div class="actions"><button class="primary">Save</button></div>
+  <label><input type="checkbox" name="admin_two_step" {{ 'checked' if admin_two_step }}>{{ _("Admins must use two-step sign-in") }}</label>
+  <div class="help">{% trans %}An admin without it is sent to Account to turn it on and can't do anything else until then. Turn it on for yourself first. A locked-out admin can run <code>meshhound reset-password --reset-2fa NAME</code> on the server.{% endtrans %}</div>
+  <div class="actions"><button class="primary">{{ _("Save") }}</button></div>
 </form>
-<h2>Add a user</h2>
+<h2>{{ _("Add a user") }}</h2>
 <form method="post" action="{{ root }}/users/new" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <div class="row"><div><label for="f-username">Username</label><input id="f-username" name="username" required></div><div><label for="f-password">Password</label><input id="f-password" name="password" type="password" minlength="10" required></div></div>
-  <label for="f-role">Role</label><select id="f-role" name="role"><option value="user">User (view + chat)</option><option value="admin">Admin (everything)</option></select>
-  <label><input type="checkbox" name="can_chat" checked>Can use mesh chat</label>
-  <div class="actions"><button class="primary">Add user</button></div>
+  <div class="row"><div><label for="f-username">{{ _("Username") }}</label><input id="f-username" name="username" required></div><div><label for="f-password">{{ _("Password") }}</label><input id="f-password" name="password" type="password" minlength="10" required></div></div>
+  <label for="f-role">{{ _("Role") }}</label><select id="f-role" name="role"><option value="user">{{ _("User (view + chat)") }}</option><option value="admin">{{ _("Admin (everything)") }}</option></select>
+  <label><input type="checkbox" name="can_chat" checked>{{ _("Can use mesh chat") }}</label>
+  <div class="actions"><button class="primary">{{ _("Add user") }}</button></div>
 </form>
 {% endblock %}

@@ -15,12 +15,13 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from .. import __version__, auth
+from ..i18n import N_, _
 from ..mqtt_out import battery_pct
 
 METRICS_MODES = {
-    "token": "On, with an API token or a login",
-    "open": "On, without a login",
-    "off": "Off",
+    "token": N_("On, with an API token or a login"),
+    "open": N_("On, without a login"),
+    "off": N_("Off"),
 }
 INCIDENTS_MAX = 500
 PENDING = ("queued", "held", "sending")  # outbox rows still to go out
@@ -210,8 +211,8 @@ def register(app: FastAPI, *, reader, user, form, page, go) -> None:
         await reader(request)
         m = await request.app.state.db.one(MONITOR_SQL + " WHERE m.id=?", (mid,))
         if not m:
-            raise HTTPException(404, "No such monitor")
-        uptime, _ = (await request.app.state.hub.uptime(86400, mid)).get(mid, (None, None))
+            raise HTTPException(404, _("No such monitor"))
+        uptime, _ms = (await request.app.state.hub.uptime(86400, mid)).get(mid, (None, None))
         return monitor_json(m) | {"interval": m["interval"], "uptime_24h": uptime}
 
     @app.get(
@@ -285,13 +286,15 @@ def register(app: FastAPI, *, reader, user, form, page, go) -> None:
         db = request.app.state.db
         mode = await db.get_setting("metrics")
         if mode == "off":
-            return PlainTextResponse("Metrics are turned off in Settings.\n", 404)
+            return PlainTextResponse(_("Metrics are turned off in Settings.") + "\n", 404)
         if mode != "open":
             try:
                 await reader(request)
             except HTTPException:
                 return PlainTextResponse(
-                    "Send an API token: Authorization: Bearer mh_...\n", 401, headers={"WWW-Authenticate": "Bearer"}
+                    _("Send an API token: Authorization: Bearer mh_...") + "\n",
+                    401,
+                    headers={"WWW-Authenticate": "Bearer"},
                 )
         text = await metrics_text(db, request.app.state.hub)
         return PlainTextResponse(text, media_type="text/plain; version=0.0.4; charset=utf-8")
@@ -320,10 +323,10 @@ def register(app: FastAPI, *, reader, user, form, page, go) -> None:
         db = request.app.state.db
         row = await db.one("SELECT name FROM api_tokens WHERE id=?", (tid,))
         if not row:
-            return go("/settings#api", "That token was already revoked.")
+            return go("/settings#api", _("That token was already revoked."))
         await db.execute("DELETE FROM api_tokens WHERE id=?", (tid,))
         await db.log("admin", f"{u['username']} revoked the API token '{row['name']}'")
-        return go("/settings#api", f"Revoked '{row['name']}'. It stops working now.")
+        return go("/settings#api", _("Revoked '%(name)s'. It stops working now.", name=row["name"]))
 
     @app.post("/settings/metrics", include_in_schema=False)
     async def settings_metrics(request: Request):
@@ -331,8 +334,8 @@ def register(app: FastAPI, *, reader, user, form, page, go) -> None:
         f = await form(request, u)
         mode = f.get("metrics")
         if mode not in METRICS_MODES:
-            return go("/settings#api", "Choose how /metrics answers.")
+            return go("/settings#api", _("Choose how /metrics answers."))
         db = request.app.state.db
         await db.set_setting("metrics", mode)
         await db.log("admin", f"{u['username']} set /metrics to: {METRICS_MODES[mode].lower()}")
-        return go("/settings#api", "Saved.")
+        return go("/settings#api", _("Saved."))

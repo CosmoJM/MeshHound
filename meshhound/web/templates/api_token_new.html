@@ -1,10 +1,10 @@
-{% extends "base.html" %}{% block title %}New API token · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("New API token") }} · MeshHound{% endblock %}
 {% block content %}
-<h1>New API token</h1>
+<h1>{{ _("New API token") }}</h1>
 <div class="card">
-  <p>This is the token <b>{{ name }}</b>. Copy it now: MeshHound keeps only a fingerprint of it and can't show it again.</p>
+  <p>{% trans %}This is the token <b>{{ name }}</b>. Copy it now: MeshHound keeps only a fingerprint of it and can't show it again.{% endtrans %}</p>
   <p class="mono" style="word-break:break-all" data-new-token>{{ token }}</p>
-  <div class="actions"><button type="button" class="primary" data-copy="{{ token }}" data-copied="Token copied">Copy token</button><a class="btn ghost" href="{{ root }}/settings#api">Done</a></div>
-  <div class="help">It can read the API and /metrics only. Revoke it under Settings → API and metrics.</div>
+  <div class="actions"><button type="button" class="primary" data-copy="{{ token }}" data-copied="{{ _('Token copied') }}">{{ _("Copy token") }}</button><a class="btn ghost" href="{{ root }}/settings#api">{{ _("Done") }}</a></div>
+  <div class="help">{{ _("It can read the API and /metrics only. Revoke it under Settings → API and metrics.") }}</div>
 </div>
 {% endblock %}

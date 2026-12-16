@@ -1,16 +1,16 @@
-{% extends "base.html" %}{% block title %}{{ 'Edit' if m else 'Add' }} monitor · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _('Edit monitor') if m else _('Add monitor') }} · MeshHound{% endblock %}
 {% block content %}
-<h1>{{ 'Edit ' + m.name if m else 'Add a monitor' }}</h1>
+<h1>{{ _('Edit %(name)s', name=m.name) if m else _('Add a monitor') }}</h1>
 {% set managed = m and m.managed %}
-{% if managed %}<p class="ack">Set in meshhound.yaml: change it there.</p>{% endif %}
+{% if managed %}<p class="ack">{{ _("Set in meshhound.yaml: change it there.") }}</p>{% endif %}
 <form method="post" class="card"><fieldset class="plain" {{ 'disabled' if managed }}>
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label for="f-type">What to watch</label>
+  <label for="f-type">{{ _("What to watch") }}</label>
   <select id="f-type" name="type" data-retype>{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == mtype }}>{{ t.label }}</option>{% endfor %}</select>
-  <label for="f-name">Name</label><input id="f-name" name="name" required value="{{ values.get('name') or (m.name if m else '') }}" placeholder="e.g. Router, NAS, Home Assistant">
+  <label for="f-name">{{ _("Name") }}</label><input id="f-name" name="name" required value="{{ values.get('name') or (m.name if m else '') }}" placeholder="{{ _('e.g. Router, NAS, Home Assistant') }}">
   {% for k, t in TYPES.items() %}{% set on = k == mtype %}
   <fieldset class="type-fields" data-type-fields="{{ k }}" {{ 'hidden disabled' if not on }}>
-  <legend class="sr-only">{{ t.label }} settings</legend>
+  <legend class="sr-only">{{ _("%(type)s settings", type=t.label) }}</legend>
   {% for f in t.fields %}
     {% set v = values.get(f.name, f.default) if on else f.default %}{% set fid = 'f-%s-%s' % (k, f.name) %}
     {% if f.kind == 'bool' %}
@@ -20,7 +20,7 @@
     {% elif f.kind == 'textarea' %}
       <label for="{{ fid }}">{{ f.label }}</label><textarea id="{{ fid }}" name="{{ f.name }}" rows="3" spellcheck="false">{{ v if v is not none else '' }}</textarea>
     {% elif f.kind == 'secret' %}{% set saved = on and m and m.type == k and f.name in saved_secrets %}
-      <label for="{{ fid }}">{{ f.label }}</label><input id="{{ fid }}" name="{{ f.name }}" type="password" autocomplete="new-password" {{ 'required' if f.required and not saved }} placeholder="{{ 'Saved. Leave blank to keep it.' if saved else '' }}">
+      <label for="{{ fid }}">{{ f.label }}</label><input id="{{ fid }}" name="{{ f.name }}" type="password" autocomplete="new-password" {{ 'required' if f.required and not saved }} placeholder="{{ _('Saved. Leave blank to keep it.') if saved else '' }}">
     {% else %}
       <label for="{{ fid }}">{{ f.label }}</label><input id="{{ fid }}" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {{ 'required' if f.required }} {% if f.kind == 'int' %}inputmode="numeric"{% endif %}>
     {% endif %}
@@ -29,18 +29,18 @@
   </fieldset>
   {% endfor %}
   <div class="row">
-    <div><label for="f-interval">Check every (s)</label><input id="f-interval" name="interval" inputmode="numeric" value="{{ values.get('interval') or (m.interval if m else 60) }}"></div>
-    <div><label for="f-retries">Retries before DOWN</label><input id="f-retries" name="retries" inputmode="numeric" value="{{ values.get('retries') or (m.retries if m else 2) }}"></div>
-    <div><label for="f-timeout">Timeout (s)</label><input id="f-timeout" name="timeout" inputmode="decimal" value="{{ values.get('timeout') or (m.timeout if m else 10) }}"></div>
+    <div><label for="f-interval">{{ _("Check every (s)") }}</label><input id="f-interval" name="interval" inputmode="numeric" value="{{ values.get('interval') or (m.interval if m else 60) }}"></div>
+    <div><label for="f-retries">{{ _("Retries before DOWN") }}</label><input id="f-retries" name="retries" inputmode="numeric" value="{{ values.get('retries') or (m.retries if m else 2) }}"></div>
+    <div><label for="f-timeout">{{ _("Timeout (s)") }}</label><input id="f-timeout" name="timeout" inputmode="decimal" value="{{ values.get('timeout') or (m.timeout if m else 10) }}"></div>
   </div>
   {% set crit = values.get('criticality') or (m.criticality if m else 'normal') %}
-  <label for="f-criticality">Importance</label>
-  <select id="f-criticality" name="criticality">{% for c, lbl in [('critical','Critical: always alert, even in quiet hours'),('normal','Normal'),('info','Info: only to targets that want everything')] %}<option value="{{ c }}" {{ 'selected' if c == crit }}>{{ lbl }}</option>{% endfor %}</select>
-  <label for="f-depends_on">Depends on (optional)</label>
+  <label for="f-criticality">{{ _("Importance") }}</label>
+  <select id="f-criticality" name="criticality">{% for c, lbl in [('critical',_('Critical: always alert, even in quiet hours')),('normal',_('Normal')),('info',_('Info: only to targets that want everything'))] %}<option value="{{ c }}" {{ 'selected' if c == crit }}>{{ lbl }}</option>{% endfor %}</select>
+  <label for="f-depends_on">{{ _("Depends on (optional)") }}</label>
   {% set dep = (values.get('depends_on') or (m.depends_on if m else ''))|string %}
-  <select id="f-depends_on" name="depends_on"><option value="">Nothing</option>{% for o in others %}<option value="{{ o.id }}" {{ 'selected' if o.id|string == dep }}>{{ o.name }}</option>{% endfor %}</select>
-  <div class="help">If the thing it depends on (e.g. the router) is down, this one is folded into that alert instead of sending its own.</div>
-  <label for="f-tags">Tags (comma separated)</label><input id="f-tags" name="tags" value="{{ values.get('tags') or (m.tags if m else '') }}">
-  <div class="actions"><button class="primary">Save</button><a class="btn ghost" href="{{ root }}{{ '/monitors/%d' % m.id if m else '/' }}">Cancel</a></div>
+  <select id="f-depends_on" name="depends_on"><option value="">{{ _("Nothing") }}</option>{% for o in others %}<option value="{{ o.id }}" {{ 'selected' if o.id|string == dep }}>{{ o.name }}</option>{% endfor %}</select>
+  <div class="help">{{ _("If the thing it depends on (e.g. the router) is down, this one is folded into that alert instead of sending its own.") }}</div>
+  <label for="f-tags">{{ _("Tags (comma separated)") }}</label><input id="f-tags" name="tags" value="{{ values.get('tags') or (m.tags if m else '') }}">
+  <div class="actions"><button class="primary">{{ _("Save") }}</button><a class="btn ghost" href="{{ root }}{{ '/monitors/%d' % m.id if m else '/' }}">{{ _("Cancel") }}</a></div>
 </fieldset></form>
 {% endblock %}

@@ -1,28 +1,28 @@
-{% set label = ranges[rng][0] %}{% set per = {3600: 'hour', 21600: '6 hours', 86400: 'day'}[ranges[rng][2]] %}
-<h2 id="history">History</h2>
+{% set label = _(ranges[rng][0]) %}{% set per = {3600: _('hour'), 21600: _('6 hours'), 86400: _('day')}[ranges[rng][2]] %}
+<h2 id="history">{{ _("History") }}</h2>
 {% with anchor = '#history' %}{% include "_ranges.html" %}{% endwith %}
 <div class="card">
 {% if chart %}
-<figure class="rt"><figcaption>Response time, last {{ label }}</figcaption>
+<figure class="rt"><figcaption>{{ _("Response time, last %(span)s", span=label) }}</figcaption>
   <div class="plot"><div class="yax" aria-hidden="true"><span>{{ chart.hi ~ ' ms' if chart.hi is not none }}</span><span>{{ chart.lo ~ ' ms' if chart.lo is not none }}</span></div>
   <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-labelledby="rt-title rt-desc">
-    <title id="rt-title">Response time of {{ m.name }} over the last {{ label }}</title>
-    <desc id="rt-desc">{% if chart.avg is not none %}Average {{ chart.avg }} ms, from {{ chart.lo }} to {{ chart.hi }} ms. {% endif %}{{ chart.failed }} of {{ chart.checks }} checks failed{{ '; failures are shaded' if chart.failed }}.</desc>
+    <title id="rt-title">{{ _("Response time of %(name)s over the last %(span)s", name=m.name, span=label) }}</title>
+    <desc id="rt-desc">{% if chart.avg is not none %}{{ _("Average %(avg)s ms, from %(lo)s to %(hi)s ms.", avg=chart.avg, lo=chart.lo, hi=chart.hi) }} {% endif %}{{ _("%(failed)s of %(checks)s checks failed; failures are shaded.", failed=chart.failed, checks=chart.checks) if chart.failed else _("%(failed)s of %(checks)s checks failed.", failed=chart.failed, checks=chart.checks) }}</desc>
     {% for x, w, o in chart.down %}<rect class="dn" x="{{ x }}" y="0" width="{{ w }}" height="160" opacity="{{ o }}"/>{% endfor %}
     <line class="ax" x1="0" y1="8" x2="600" y2="8"/><line class="ax" x1="0" y1="152" x2="600" y2="152"/>
     {% for pts in chart.lines %}<polyline points="{{ pts }}"/>{% endfor %}
   </svg></div>
   <div class="xax">{{ span[0]|clock }}<span>{{ span[1]|clock }}</span></div>
 </figure>
-<div class="table-wrap"><table class="summary"><caption class="sr-only">Response time, last {{ label }}</caption>
-<tr><th>Checks</th><th>Failed</th><th>Average</th>{% if p95 is not none %}<th>95% under</th>{% endif %}<th>{{ 'Slowest' if rng == '24h' else 'Slowest hour' }}</th></tr>
+<div class="table-wrap"><table class="summary"><caption class="sr-only">{{ _("Response time, last %(span)s", span=label) }}</caption>
+<tr><th>{{ _("Checks") }}</th><th>{{ _("Failed") }}</th><th>{{ _("Average") }}</th>{% if p95 is not none %}<th>{{ _("95%% under") }}</th>{% endif %}<th>{{ _('Slowest') if rng == '24h' else _('Slowest hour') }}</th></tr>
 <tr><td>{{ chart.checks }}</td><td>{{ chart.failed }}</td><td>{{ chart.avg ~ ' ms' if chart.avg is not none else '–' }}</td>{% if p95 is not none %}<td>{{ p95 }} ms</td>{% endif %}<td>{{ chart.mx ~ ' ms' if chart.mx is not none else '–' }}</td></tr>
 </table></div>
-{% else %}<p class="muted">No checks in the last {{ label }} yet. The chart fills in as checks run.</p>{% endif %}
-<figure class="ub"><figcaption>Uptime per {{ per }}</figcaption>
-  <svg viewBox="0 0 {{ bars|length * 10 }} 24" preserveAspectRatio="none" role="img" aria-label="Uptime per {{ per }} over the last {{ label }}: {{ bars|selectattr('cls', 'eq', 'up')|list|length }} all up, {{ bars|selectattr('cls', 'eq', 'some')|list|length }} some down, {{ bars|selectattr('cls', 'eq', 'most')|list|length }} mostly down, {{ bars|selectattr('cls', 'eq', 'none')|list|length }} with no checks">
+{% else %}<p class="muted">{{ _("No checks in the last %(span)s yet. The chart fills in as checks run.", span=label) }}</p>{% endif %}
+<figure class="ub"><figcaption>{{ _("Uptime per %(per)s", per=per) }}</figcaption>
+  <svg viewBox="0 0 {{ bars|length * 10 }} 24" preserveAspectRatio="none" role="img" aria-label="{{ _('Uptime per %(per)s over the last %(span)s: %(up)s all up, %(some)s some down, %(most)s mostly down, %(none)s with no checks', per=per, span=label, up=bars|selectattr('cls', 'eq', 'up')|list|length, some=bars|selectattr('cls', 'eq', 'some')|list|length, most=bars|selectattr('cls', 'eq', 'most')|list|length, none=bars|selectattr('cls', 'eq', 'none')|list|length) }}">
   {% for b in bars %}<rect class="u-{{ b.cls }}" x="{{ b.x }}" y="0" width="8" height="24" data-ts="{{ b.ts }}" data-span="{{ b.span }}" data-note="{{ b.note }}"><title>{{ b.title }}</title></rect>{% endfor %}
   </svg>
-  <p class="legend muted"><i class="u-up"></i>all up <i class="u-some"></i>some down <i class="u-most"></i>mostly down <i class="u-none"></i>no checks</p>
+  <p class="legend muted"><i class="u-up"></i>{{ _("all up") }} <i class="u-some"></i>{{ _("some down") }} <i class="u-most"></i>{{ _("mostly down") }} <i class="u-none"></i>{{ _("no checks") }}</p>
 </figure>
 </div>

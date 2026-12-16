@@ -10,7 +10,10 @@ from __future__ import annotations
 import datetime as dt
 import re
 
+from .i18n import N_, _
+
 DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+DAY_NAMES = (N_("Mon"), N_("Tue"), N_("Wed"), N_("Thu"), N_("Fri"), N_("Sat"), N_("Sun"))  # translated where shown
 HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 
@@ -58,13 +61,14 @@ def is_over(w: dict, now: float) -> bool:
 def describe(w: dict) -> str:
     """When the window is, in words, for lists; one-off times are shown by the page in the viewer's zone."""
     if w.get("starts") is not None:
-        return "once"
+        return _("once")
     days = days_of(w)
     if len(days) == 7:
-        when = "every day"
+        when = _("every day")
     elif days == [0, 1, 2, 3, 4]:
-        when = "weekdays"
+        when = _("weekdays")
     else:
-        when = ", ".join(DAYS[d].capitalize() for d in days)
-    end = w["end_time"] + (" next day" if parse_hhmm(w["end_time"]) <= parse_hhmm(w["start_time"]) else "")
-    return f"{when}, {w['start_time']} to {end}"
+        when = ", ".join(_(DAY_NAMES[d]) for d in days)
+    if parse_hhmm(w["end_time"]) <= parse_hhmm(w["start_time"]):
+        return _("%(days)s, %(start)s to %(end)s next day", days=when, start=w["start_time"], end=w["end_time"])
+    return _("%(days)s, %(start)s to %(end)s", days=when, start=w["start_time"], end=w["end_time"])

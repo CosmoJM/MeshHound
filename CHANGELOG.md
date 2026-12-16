@@ -39,6 +39,12 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- The web pages can be translated (T-317). Every page, button, help text and message goes through gettext
+  catalogs in `meshhound/locale/`; an admin picks the language for the whole install under Settings once a
+  translation exists (English only for now, so the picker stays hidden). `<html lang>` follows the choice, and text
+  a translation lacks stays English. Alerts, the event log, the CLI and the API stay English.
+  `scripts/update-translations.sh` extracts the strings (Babel, in the `dev` extra) and compiles the catalogs; see
+  "Translating MeshHound" in the README.
 - Config as code: monitors, alert targets and a few settings in `meshhound.yaml` (in the data folder, or
   `--config` / `MESHHOUND_CONFIG`), applied at start, on SIGHUP (`systemctl reload meshhound`) and on
   `meshhound config reload`. Matched by name; what the file made is read-only on the web (pause, resume and check

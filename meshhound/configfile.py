@@ -28,12 +28,13 @@ import yaml
 from . import configio
 from .core import CRIT_ORDER
 from .db import DB, loads
+from .i18n import N_
 from .monitors import TYPES, clean_config
 from .tz import valid_zone
 
 log = logging.getLogger("meshhound.config")
 FILE_NAME = "meshhound.yaml"
-NOTE = "Set in meshhound.yaml: change it there."
+NOTE = N_("Set in meshhound.yaml: change it there.")
 # settings the file may set: (kind, low, high). Others in an export (radio, MQTT, ...) are ignored with a warning.
 FILE_SETTINGS = {
     "instance_name": ("text", 1, 60),

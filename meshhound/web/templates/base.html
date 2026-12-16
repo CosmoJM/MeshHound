@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="auto" data-root="{{ root }}">
+<html lang="{{ lang() }}" class="auto" data-root="{{ root }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0C1F28">
@@ -9,30 +9,54 @@
 <link rel="stylesheet" href="{{ root }}/static/style.css?v={{ version }}">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="#main">{{ _("Skip to content") }}</a>
 <header><div class="bar">
   <a class="brand" href="{{ root }}/"><img src="{{ root }}/static/mark.png" alt=""><span><span class="m">Mesh</span><span class="h">Hound</span></span></a>
   {% if user %}
   <nav>
-    <a href="{{ root }}/" class="{{ 'on' if path == '/' or path.startswith('/monitors') or path.startswith('/maintenance') }}">Status</a>
-    <a href="{{ root }}/incidents" class="{{ 'on' if path.startswith('/incidents') }}">Incidents</a>
-    {% if user.can_chat or user.role == 'admin' %}<a href="{{ root }}/chat" class="{{ 'on' if path.startswith('/chat') }}">Chat</a>{% endif %}
-    <a href="{{ root }}/radio" class="{{ 'on' if path.startswith('/radio') }}">Radio</a>
+    <a href="{{ root }}/" class="{{ 'on' if path == '/' or path.startswith('/monitors') or path.startswith('/maintenance') }}">{{ _("Status") }}</a>
+    <a href="{{ root }}/incidents" class="{{ 'on' if path.startswith('/incidents') }}">{{ _("Incidents") }}</a>
+    {% if user.can_chat or user.role == 'admin' %}<a href="{{ root }}/chat" class="{{ 'on' if path.startswith('/chat') }}">{{ _("Chat") }}</a>{% endif %}
+    <a href="{{ root }}/radio" class="{{ 'on' if path.startswith('/radio') }}">{{ _("Radio") }}</a>
     {% if user.role == 'admin' %}
-    <a href="{{ root }}/alerts" class="{{ 'on' if path.startswith('/alerts') }}">Alerts</a>
-    <a href="{{ root }}/events" class="{{ 'on' if path.startswith('/events') or path.startswith('/audit') }}">Log</a>
-    <a href="{{ root }}/settings" class="{{ 'on' if path.startswith('/settings') or path.startswith('/users') }}">Settings</a>
+    <a href="{{ root }}/alerts" class="{{ 'on' if path.startswith('/alerts') }}">{{ _("Alerts") }}</a>
+    <a href="{{ root }}/events" class="{{ 'on' if path.startswith('/events') or path.startswith('/audit') }}">{{ _("Log") }}</a>
+    <a href="{{ root }}/settings" class="{{ 'on' if path.startswith('/settings') or path.startswith('/users') }}">{{ _("Settings") }}</a>
     {% endif %}
-    <a href="{{ root }}/account" class="{{ 'on' if path.startswith('/account') }}" title="Account">{{ user.username }}</a>
+    <a href="{{ root }}/account" class="{{ 'on' if path.startswith('/account') }}" title="{{ _('Account') }}">{{ user.username }}</a>
   </nav>
   {% endif %}
-  <span class="install" data-install hidden><button class="ghost" data-install-go>Install MeshHound</button><button class="ghost" data-install-no aria-label="Don't offer to install">×</button></span>
+  <span class="install" data-install hidden><button class="ghost" data-install-go>{{ _("Install MeshHound") }}</button><button class="ghost" data-install-no aria-label="{{ _("Don't offer to install") }}">×</button></span>
 </div></header>
 <main id="main" tabindex="-1">
 {% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
 {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
-<footer>MeshHound {{ version }} · off-grid monitoring &amp; alerts</footer>
+<footer>MeshHound {{ version }} · {{ _("off-grid monitoring &amp; alerts") }}</footer>
+{# words app.js writes into the page, in the page's language; {name} marks what app.js fills in #}
+<script type="application/json" id="mh-text">{{ {
+  "states": js_words(), "count": _("%(n)s %(state)s", n="{n}", state="{state}"),
+  "yourTime": _("Your time"), "yourTimeIn": _("Your time (%(zone)s)", zone="{zone}"),
+  "fromTo": _("%(start)s to %(end)s", start="{start}", end="{end}"),
+  "muted": _("muted"), "maint": _("maint."), "saved": _("Saved."),
+  "orderFailed": _("Couldn't save the order: reload the page and try again."),
+  "agoNow": _("less than a minute ago"), "agoMinute": _("1 minute ago"),
+  "agoMinutes": _("%(n)s minutes ago", n="{n}"), "agoHours": _("%(n)s hours ago", n="{n}"),
+  "stale": _("Last updated %(ago)s, can't reach MeshHound.", ago="{ago}"),
+  "snr": _("SNR %(snr)s", snr="{snr}"),
+  "lastKnown": _("Last known status, updated %(ago)s:", ago="{ago}"), "earlier": _("earlier"),
+  "pushNoHttps": _("Not available here: browser notifications need MeshHound on HTTPS (or opened as localhost)."),
+  "pushHomeScreen": _("Add MeshHound to the Home Screen first (below), then turn notifications on there."),
+  "pushUnsupported": _("This browser can't show push notifications."),
+  "pushNoKey": _("Browser notifications aren't available: see the server log."),
+  "checking": _("Checking…"), "pushOn": _("On in this browser."), "pushOff": _("Off in this browser."),
+  "pushBlocked": _("Notifications are blocked for this site: allow them in the browser's site settings."),
+  "pushFailed": _("Couldn't turn notifications on: %(why)s", why="{why}"),
+  "copied": _("Copied"), "copyThis": _("Copy this:"),
+  "table": _("Table"), "scrolls": _("%(name)s (scrolls sideways)", name="{name}"),
+  "bytes": _("%(n)s of %(limit)s bytes", n="{n}", limit="{limit}"), "cut": _("(cut to fit)"),
+  "error": _("Error: %(why)s", why="{why}"), "previewFailed": _("Preview failed: reload the page and try again."),
+}|tojson }}</script>
 <script src="{{ root }}/static/app.js?v={{ version }}"></script>
 </body></html>

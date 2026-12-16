@@ -11,6 +11,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from ..i18n import N_
 from . import compat, links
 
 log = logging.getLogger("meshhound.radio")
@@ -32,12 +33,12 @@ def open_channel(idx: int, name: str, secret: Any) -> bool:
     return bytes(secret) == PUBLIC_CHANNEL_KEY or bytes(secret) in derived
 
 
-RADIO_TYPES = {
-    "none": "No radio (mesh alerts disabled)",
-    "ble": "Bluetooth (BlueZ, most Linux boxes)",
-    "bumble": "Bluetooth direct over USB (old kernels, e.g. Cloud Key Gen1)",
-    "tcp": "Wi-Fi companion (TCP)",
-    "serial": "USB serial companion",
+RADIO_TYPES = {  # translated where the pages show them
+    "none": N_("No radio (mesh alerts disabled)"),
+    "ble": N_("Bluetooth (BlueZ, most Linux boxes)"),
+    "bumble": N_("Bluetooth direct over USB (old kernels, e.g. Cloud Key Gen1)"),
+    "tcp": N_("Wi-Fi companion (TCP)"),
+    "serial": N_("USB serial companion"),
 }
 
 

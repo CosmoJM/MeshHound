@@ -1,17 +1,17 @@
-{% extends "base.html" %}{% block title %}Log in · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Log in") }} · MeshHound{% endblock %}
 {% block content %}
 <div class="auth">
   <div class="logo"><img src="{{ root }}/static/icon-192.png" alt="MeshHound"></div>
   <div class="card">
     {% if code %}<form method="post" action="{{ root }}/login/code">
-      <label for="f-code">Code from your authenticator app</label><input id="f-code" name="code" required autofocus autocomplete="one-time-code" inputmode="numeric">
-      <div class="help">Lost your phone? Enter one of your recovery codes instead.</div>
-      <div class="actions"><button class="primary">Log in</button></div>
+      <label for="f-code">{{ _("Code from your authenticator app") }}</label><input id="f-code" name="code" required autofocus autocomplete="one-time-code" inputmode="numeric">
+      <div class="help">{{ _("Lost your phone? Enter one of your recovery codes instead.") }}</div>
+      <div class="actions"><button class="primary">{{ _("Log in") }}</button></div>
     </form>{% else %}<form method="post">
       <input type="hidden" name="next" value="{{ next }}">
-      <label for="f-username">Username</label><input id="f-username" name="username" required autofocus autocomplete="username">
-      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required autocomplete="current-password">
-      <div class="actions"><button class="primary">Log in</button></div>
+      <label for="f-username">{{ _("Username") }}</label><input id="f-username" name="username" required autofocus autocomplete="username">
+      <label for="f-password">{{ _("Password") }}</label><input id="f-password" name="password" type="password" required autocomplete="current-password">
+      <div class="actions"><button class="primary">{{ _("Log in") }}</button></div>
     </form>{% endif %}
   </div>
 </div>

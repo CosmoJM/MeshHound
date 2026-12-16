@@ -1,53 +1,53 @@
-{% extends "base.html" %}{% block title %}Status · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Status") }} · MeshHound{% endblock %}
 {% block content %}
-{% if setup %}<div class="banner setup"><span>Finish setting up MeshHound: <a href="{{ root }}/setup/{{ setup }}">continue setup</a></span>
-<form method="post" action="{{ root }}/setup/{{ setup }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="dismiss"><button class="ghost">Dismiss</button></form></div>{% endif %}
-<div class="banner outage" data-outage {% if not outage %}hidden{% endif %}>Internet is DOWN: alerts are going over the mesh; regular notifications are held until it's back.</div>
+{% if setup %}<div class="banner setup"><span>{% trans %}Finish setting up MeshHound: <a href="{{ root }}/setup/{{ setup }}">continue setup</a>{% endtrans %}</span>
+<form method="post" action="{{ root }}/setup/{{ setup }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="dismiss"><button class="ghost">{{ _("Dismiss") }}</button></form></div>{% endif %}
+<div class="banner outage" data-outage {% if not outage %}hidden{% endif %}>{{ _("Internet is DOWN: alerts are going over the mesh; regular notifications are held until it's back.") }}</div>
 <div class="stale" role="status" data-stale></div>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
-  <h1>Status</h1>
+  <h1>{{ _("Status") }}</h1>
   <div>
-    <span class="muted">Radio:</span> <a href="{{ root }}/radio"><span class="pill {{ radio.state }}">{{ radio.state }}</span></a>
-    <a class="btn ghost" href="{{ root }}/maintenance" style="margin-left:.5rem">Maintenance</a>
-    {% if user.role == 'admin' %}<a class="btn primary" href="{{ root }}/monitors/new" style="margin-left:.5rem">+ Add monitor</a>{% endif %}
+    <span class="muted">{{ _("Radio:") }}</span> <a href="{{ root }}/radio"><span class="pill {{ radio.state }}">{{ radio.state|word }}</span></a>
+    <a class="btn ghost" href="{{ root }}/maintenance" style="margin-left:.5rem">{{ _("Maintenance") }}</a>
+    {% if user.role == 'admin' %}<a class="btn primary" href="{{ root }}/monitors/new" style="margin-left:.5rem">{{ _("+ Add monitor") }}</a>{% endif %}
   </div>
 </div>
 {% set in_maint = monitors|selectattr('maintenance')|list %}
-{% if in_maint %}<div class="banner maint">Maintenance: no alerts for {{ in_maint|length }} monitor{{ '' if in_maint|length == 1 else 's' }} ({{ in_maint|map(attribute='maintenance')|unique|join(', ') }}). <a href="{{ root }}/maintenance">Details</a></div>{% endif %}
+{% if in_maint %}<div class="banner maint">{% trans count=in_maint|length, names=in_maint|map(attribute='maintenance')|unique|map('word')|join(', ') %}Maintenance: no alerts for {{ count }} monitor ({{ names }}).{% pluralize %}Maintenance: no alerts for {{ count }} monitors ({{ names }}).{% endtrans %} <a href="{{ root }}/maintenance">{{ _("Details") }}</a></div>{% endif %}
 {% if not monitors %}
-<div class="card empty"><img src="{{ root }}/static/icon-192.png" alt=""><p>No monitors yet.</p>
-{% if user.role == 'admin' %}<p>Good first ones: <a href="{{ root }}/monitors/new?type=internet">Internet reachable</a>, your router (<a href="{{ root }}/monitors/new?type=ping">ping</a>), and this box's apps (<a href="{{ root }}/monitors/new?type=http">website</a>). Using Uptime Kuma? <a href="{{ root }}/settings">Import its backup</a>.</p>{% endif %}</div>
+<div class="card empty"><img src="{{ root }}/static/icon-192.png" alt=""><p>{{ _("No monitors yet.") }}</p>
+{% if user.role == 'admin' %}<p>{% trans %}Good first ones: <a href="{{ root }}/monitors/new?type=internet">Internet reachable</a>, your router (<a href="{{ root }}/monitors/new?type=ping">ping</a>), and this box's apps (<a href="{{ root }}/monitors/new?type=http">website</a>). Using Uptime Kuma? <a href="{{ root }}/settings">Import its backup</a>.{% endtrans %}</p>{% endif %}</div>
 {% else %}
 {% set admin = user.role == 'admin' %}{% set wrap = 'form' if admin else 'div' %}
 <div class="dash-tools">
-  <input type="search" data-dash-q placeholder="Search name, tag or type" aria-label="Search monitors" hidden>
-  <select data-dash-sort aria-label="Sort monitors" hidden><option value="custom">Custom order</option><option value="name">Name</option><option value="status">Problems first</option><option value="change">Last change</option></select>
-  <label hidden><input type="checkbox" data-dash-problems>Only problems</label>
-  <label hidden><input type="checkbox" data-dash-compact>Compact</label>
-  <a class="btn ghost" href="{{ root }}/?groups={{ 'off' if grouped else 'on' }}">{{ 'Ungroup' if grouped else 'Group by tag' }}</a>
-  {% if admin %}<button type="button" class="ghost" data-dash-mode="arranging" aria-pressed="false" hidden>Arrange</button><button type="button" class="ghost" data-dash-mode="selecting" aria-pressed="false" hidden>Select</button>{% endif %}
+  <input type="search" data-dash-q placeholder="{{ _('Search name, tag or type') }}" aria-label="{{ _('Search monitors') }}" hidden>
+  <select data-dash-sort aria-label="{{ _('Sort monitors') }}" hidden><option value="custom">{{ _("Custom order") }}</option><option value="name">{{ _("Name") }}</option><option value="status">{{ _("Problems first") }}</option><option value="change">{{ _("Last change") }}</option></select>
+  <label hidden><input type="checkbox" data-dash-problems>{{ _("Only problems") }}</label>
+  <label hidden><input type="checkbox" data-dash-compact>{{ _("Compact") }}</label>
+  <a class="btn ghost" href="{{ root }}/?groups={{ 'off' if grouped else 'on' }}">{{ _('Ungroup') if grouped else _('Group by tag') }}</a>
+  {% if admin %}<button type="button" class="ghost" data-dash-mode="arranging" aria-pressed="false" hidden>{{ _("Arrange") }}</button><button type="button" class="ghost" data-dash-mode="selecting" aria-pressed="false" hidden>{{ _("Select") }}</button>{% endif %}
 </div>
 <{{ wrap }} class="dash" data-live-dashboard{% if admin %} method="post" action="{{ root }}/monitors/bulk" data-csrf="{{ user.csrf }}"{% endif %}>
 {% if admin %}<input type="hidden" name="csrf" value="{{ user.csrf }}">
-<div class="bulk actions"><span class="muted">Ticked monitors:</span><button name="action" value="pause">Pause selected</button><button name="action" value="resume">Resume selected</button></div>
-<p class="arrange-help muted">Drag the cards, or use the arrows. The order is saved for everyone. <span data-dash-saved role="status"></span></p>{% endif %}
+<div class="bulk actions"><span class="muted">{{ _("Ticked monitors:") }}</span><button name="action" value="pause">{{ _("Pause selected") }}</button><button name="action" value="resume">{{ _("Resume selected") }}</button></div>
+<p class="arrange-help muted">{{ _("Drag the cards, or use the arrows. The order is saved for everyone.") }} <span data-dash-saved role="status"></span></p>{% endif %}
 {% for g in groups %}
-{% if g.name %}<details class="group" open data-group="{{ g.name }}"><summary><b>{{ g.name }}</b> · <span data-counts>{{ g.summary }}</span></summary>{% endif %}
+{% if g.name %}<details class="group" open data-group="{{ g.name }}"><summary><b>{{ g.label }}</b> · <span data-counts>{{ g.summary }}</span></summary>{% endif %}
 <div class="grid">
 {% for m in g.monitors %}
   <div class="tile {{ m.status }}" data-id="{{ m.id }}" data-pos="{{ m.pos }}" data-since="{{ m.since or 0 }}" data-name="{{ m.name|lower }}" data-search="{{ [m.name, m.tags, m.type, TYPES[m.type].label]|join(' ')|lower }}">
-    {% if admin %}<input type="checkbox" class="pick" name="id" value="{{ m.id }}" aria-label="Select {{ m.name }}">{% endif %}
-    <div class="t"><span><a class="name" href="{{ root }}/monitors/{{ m.id }}">{{ m.name }}</a>{% if m.criticality == 'critical' %} <span class="pill critical">critical</span>{% endif %}</span><span><span class="pill maintenance" data-maint title="{{ m.maintenance or '' }}" {{ 'hidden' if not m.maintenance }}>{{ 'muted' if m.maintenance == 'muted' else 'maint.' }}</span> <span class="pill {{ m.status }}" data-status>{{ m.status }}</span></span></div>
+    {% if admin %}<input type="checkbox" class="pick" name="id" value="{{ m.id }}" aria-label="{{ _('Select %(name)s', name=m.name) }}">{% endif %}
+    <div class="t"><span><a class="name" href="{{ root }}/monitors/{{ m.id }}">{{ m.name }}</a>{% if m.criticality == 'critical' %} <span class="pill critical">{{ 'critical'|word }}</span>{% endif %}</span><span><span class="pill maintenance" data-maint title="{{ (m.maintenance or '')|word }}" {{ 'hidden' if not m.maintenance }}>{{ _('muted') if m.maintenance == 'muted' else _('maint.') }}</span> <span class="pill {{ m.status }}" data-status="{{ m.status }}">{{ m.status|word }}</span></span></div>
     <div class="s">{{ m.last_msg or '' }}{% if m.last_ms is not none %} · {{ m.last_ms|round|int }} ms{% endif %}</div>
-    <div class="bars">{% for _ in range(30 - m.bars|length) %}<i class="e"></i>{% endfor %}{% for b in m.bars %}<i{% if not b %} class="f"{% endif %}></i>{% endfor %}</div>
-    <div class="s meta">{{ TYPES[m.type].label }} · 24 h uptime <b class="u">{{ '–' if m.uptime24 is none else m.uptime24|string + '%' }}</b>{% for t in m.tags.split(',') if t %}<span class="tag">{{ t }}</span>{% endfor %}</div>
-    {% if admin %}<div class="mv"><button type="button" class="ghost" data-move="-1" aria-label="Move {{ m.name }} up">↑</button><button type="button" class="ghost" data-move="1" aria-label="Move {{ m.name }} down">↓</button></div>{% endif %}
+    <div class="bars">{% for _i in range(30 - m.bars|length) %}<i class="e"></i>{% endfor %}{% for b in m.bars %}<i{% if not b %} class="f"{% endif %}></i>{% endfor %}</div>
+    <div class="s meta">{{ TYPES[m.type].label }} · {{ _("24 h uptime") }} <b class="u">{{ '–' if m.uptime24 is none else m.uptime24|string + '%' }}</b>{% for t in m.tags.split(',') if t %}<span class="tag">{{ t }}</span>{% endfor %}</div>
+    {% if admin %}<div class="mv"><button type="button" class="ghost" data-move="-1" aria-label="{{ _('Move %(name)s up', name=m.name) }}">↑</button><button type="button" class="ghost" data-move="1" aria-label="{{ _('Move %(name)s down', name=m.name) }}">↓</button></div>{% endif %}
   </div>
 {% endfor %}
 </div>
 {% if g.name %}</details>{% endif %}
 {% endfor %}
-<p class="muted" data-dash-none hidden>No monitors match.</p>
+<p class="muted" data-dash-none hidden>{{ _("No monitors match.") }}</p>
 </{{ wrap }}>
 {% endif %}
 <div class="mesh"></div>

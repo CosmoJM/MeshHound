@@ -1,10 +1,10 @@
-{% extends "base.html" %}{% block title %}Offline · MeshHound{% endblock %}
+{% extends "base.html" %}{% block title %}{{ _("Offline") }} · MeshHound{% endblock %}
 {% block content %}
 <div class="card empty" data-offline>
   <img src="{{ root }}/static/icon-192.png" alt="">
-  <h1>Can't reach MeshHound</h1>
-  <p>This device is offline, or the MeshHound server isn't answering. Alerts still go out over the mesh while it runs.</p>
+  <h1>{{ _("Can't reach MeshHound") }}</h1>
+  <p>{{ _("This device is offline, or the MeshHound server isn't answering. Alerts still go out over the mesh while it runs.") }}</p>
   <div data-offline-last hidden><p class="muted" data-offline-when></p><ul data-offline-list></ul></div>
-  <div class="actions"><a class="btn primary" href="{{ root }}/">Try again</a></div>
+  <div class="actions"><a class="btn primary" href="{{ root }}/">{{ _("Try again") }}</a></div>
 </div>
 {% endblock %}
