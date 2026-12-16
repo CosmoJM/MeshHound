@@ -10,6 +10,8 @@ the firmware version and board.
   power-cycled.
 - [ ] USB serial companion: Heltec V3 (CP210x) and RAK4631 (ttyACM).
 - [ ] Wi-Fi/TCP companion: reconnect after the radio reboots and after the Wi-Fi drops.
+- [ ] Channel slots (T-207): on a build with more than 8 slots (for example 40), the Radio page shows the board, firmware
+  and slot count, lists a channel in a slot above 7, and offers slots above 7 when creating a private channel.
 
 ## Alerts over the mesh
 - [ ] Outage drill: unplug the WAN. The MeshCore alert reaches the family phones; Apprise alerts are held, then sent

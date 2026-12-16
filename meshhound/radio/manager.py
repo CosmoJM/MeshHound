@@ -10,6 +10,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 log = logging.getLogger("meshhound.radio")
+DEFAULT_CHANNELS = 8  # older firmware without a channel count in its device info
+MAX_CHANNELS = 64  # sanity cap on what a device reports (MeshCore builds have 8 to 40)
 
 RADIO_TYPES = {
     "none": "No radio (mesh alerts disabled)",
@@ -45,6 +47,8 @@ class RadioManager:
         self.self_info: dict = {}
         self.battery_mv: int | None = None
         self.channels: list[dict] = []
+        self.max_channels = DEFAULT_CHANNELS
+        self.device_info: dict = {}
 
     # --- lifecycle ---------------------------------------------------------
     async def configure(self, cfg: dict) -> None:
@@ -223,8 +227,9 @@ class RadioManager:
             if r and isinstance(r.payload, dict):
                 self.battery_mv = r.payload.get("level")
             await mc.commands.get_contacts()
+            await self._read_device_info(mc)
             chans = []
-            for i in range(8):
+            for i in range(self.max_channels):
                 r = await mc.commands.get_channel(i)
                 p = getattr(r, "payload", None) or {}
                 if isinstance(p, dict) and p.get("channel_name"):
@@ -232,6 +237,21 @@ class RadioManager:
             self.channels = chans
         except Exception as e:  # keep the link; info is best-effort
             log.info("radio refresh failed: %s", e)
+
+    async def _read_device_info(self, mc) -> None:
+        """Ask the radio how many channel slots it has (firmware builds have 8 to 40)."""
+        try:
+            r = await mc.commands.send_device_query()
+        except Exception as e:
+            log.info("device query failed: %s", e)
+            return
+        p = getattr(r, "payload", None)
+        if not isinstance(p, dict) or "fw ver" not in p:
+            return
+        self.device_info = {k: p.get(k) for k in ("model", "ver", "fw_build", "max_contacts", "max_channels")}
+        n = p.get("max_channels")
+        if isinstance(n, int) and 1 <= n <= MAX_CHANNELS:
+            self.max_channels = n
 
     def contacts(self) -> dict:
         mc = self.mc
@@ -261,6 +281,9 @@ class RadioManager:
             "tx_power": self.self_info.get("tx_power"),
             "battery_mv": self.battery_mv,
             "channels": self.channels,
+            "max_channels": self.max_channels,
+            "model": self.device_info.get("model"),
+            "firmware": self.device_info.get("ver"),
             "contacts": len(self.contacts()),
         }
 

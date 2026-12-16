@@ -653,8 +653,11 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
                 idx = int(f.get("idx") or -1)
             except ValueError:
                 idx = -1
-            if not name or name.startswith("#") or len(name.encode()) > 31 or not 1 <= idx <= 7:
-                return go("/radio", "Pick a slot 1-7 and a name (no leading #; # channels are public).")
+            top = radio.max_channels - 1
+            if not name or name.startswith("#") or len(name.encode()) > 31 or not 1 <= idx <= top:
+                return go("/radio", f"Pick a slot 1-{top} and a name (no leading #; # channels are public).")
+            if any(c["idx"] == idx for c in radio.channels):
+                return go("/radio", f"Slot {idx} already holds a channel. Pick a free slot.")
             secret = secrets.token_bytes(16)
             ok, info = await radio.set_channel(idx, name, secret)
             if not ok:

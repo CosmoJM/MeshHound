@@ -10,6 +10,7 @@
     <div><div class="muted">Connected</div>{{ radio.since|ago }}</div>
   </div>
   <div class="help mono">{{ radio.public_key }}</div>
+  {% if radio.model or radio.firmware %}<div class="help">{{ radio.model or 'Unknown board' }}{% if radio.firmware %} · firmware {{ radio.firmware }}{% endif %} · {{ radio.max_channels }} channel slots</div>{% endif %}
   {% elif radio.type == 'none' %}<p>No radio set up yet. Pick how MeshHound talks to your MeshCore companion radio below.</p>
   {% else %}<p>Not connected{% if radio.error %}: <span class="muted">{{ radio.error }}</span>{% endif %}. MeshHound keeps retrying on its own.</p>{% endif %}
   {% if user.role == 'admin' and radio.connected %}
@@ -22,11 +23,13 @@
 {% if radio.connected %}
 <h2>Channels</h2>
 <div class="card"><table><tr><th>Slot</th><th>Name</th></tr>{% for c in radio.channels %}<tr><td>{{ c.idx }}</td><td>{{ c.name }}</td></tr>{% endfor %}</table>
-{% if user.role == 'admin' %}
+{% set used = radio.channels|map(attribute='idx')|list %}{% set free = range(1, radio.max_channels)|reject('in', used)|list %}
+{% if user.role == 'admin' and not free %}<p class="help">All {{ radio.max_channels }} channel slots on this radio are in use. Remove a channel in the MeshCore app to make room.</p>
+{% elif user.role == 'admin' %}
 <details style="margin-top:.8rem"><summary><b>+ Create a private channel</b> (recommended for alerts)</summary>
 <form method="post" action="/radio/channel">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <div class="row"><div><label for="f-idx">Slot</label><select id="f-idx" name="idx">{% for i in range(1, 8) %}<option {{ 'disabled' if i in radio.channels|map(attribute='idx')|list }}>{{ i }}</option>{% endfor %}</select></div>
+  <div class="row"><div><label for="f-idx">Slot</label><select id="f-idx" name="idx">{% for i in free %}<option>{{ i }}</option>{% endfor %}</select></div>
   <div><label for="f-name">Name</label><input id="f-name" name="name" maxlength="31" placeholder="e.g. Family"></div></div>
   <div class="help">MeshHound makes a random secret key. Afterwards you'll see it once, to add the same channel on your family's phones.</div>
   <div class="actions"><button class="primary">Create channel</button></div>

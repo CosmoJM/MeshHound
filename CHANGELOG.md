@@ -30,6 +30,8 @@
   summaries stay.
 
 ### Fixed
+- The Radio page now reads every channel slot the radio has (MeshCore builds have 8 to 40), not just slots 0 to 7,
+  and shows the board, firmware and slot count. Creating a private channel offers only free slots, up to the last one.
 - Changing the monitor type while adding or editing a monitor no longer reloads the page and loses what you typed.
   Each type keeps its own values, and a shared field such as the host carries over (for example from Ping to TCP port).
 - Stopping or restarting MeshHound no longer loses alerts still waiting to be grouped: they are sent before it stops
