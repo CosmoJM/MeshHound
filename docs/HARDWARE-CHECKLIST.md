@@ -163,3 +163,19 @@ CI drives Chromium only. Note the device, OS and browser version.
 - [ ] Stop the server with the Status page open: within 10 s the "can't reach MeshHound" note appears and its minutes
   count up; start it again and the note goes. Reload while it's stopped: the offline page lists the last status.
 - [ ] Upgrade MeshHound: after a reload the new style sheet and script are used (the old cache is replaced).
+
+## Left from the last tasks (T-307, T-308, T-505)
+- [ ] Nodes pages and map in a real browser, on a phone and a desktop: the SVG map fits, the scale bar reads right, the
+      neighbour lines and the tile note are legible, and **Every node heard** with 50+ nodes stays quick. (Only CI's
+      screenshots have seen them.)
+- [ ] Radio page menus (T-308) on a phone: each contact's action menu opens, stays on screen and closes with Escape;
+      every confirmation that transmits shows its airtime text before anything is sent.
+- [ ] A real advert, path discovery and trace each count once in the hourly mesh budget (Alerts → Rules shows what is
+      left), and nothing is sent once it is used up.
+- [ ] TX power: on a board whose region allows less than its chip can do, the page offers only what the radio reports
+      as allowed, and the radio keeps the value after a reboot.
+- [ ] Outage demo (T-505): look through `outage-demo.gif` from the CI `screenshots` artifact (the captions read well,
+      the chat frames show the `MH DOWN` and `MH UP` messages, the file is small enough for the README) before it is
+      committed to `docs/screenshots/`.
+- [ ] README badges on GitHub after the merge: CI and Docker image check show main's state, and the license badge links
+      to `LICENSE`.

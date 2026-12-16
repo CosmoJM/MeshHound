@@ -130,3 +130,36 @@ in the M3 summary. T-307 and T-308 are done below; T-306 (public status page) st
 | T-307 Mesh network insight | pushed | `feat/T-307-mesh-insight`, from `main` at c1e3a47 | Migration 17: `mesh_heard` (one row a minute per node at most, kept like single check results), `mesh_heard_hourly` (sums for the charts, kept with the history), `lat`/`lon` on `mesh_nodes`, `mesh_neighbours`. Positions come only from the node's own advert (RX-log advert flag 0x10, or the contact's advertised position); 0,0 counts as none. New `web/nodes.py`: **Every node heard** (`/nodes`, 7-day SNR sparkline from 6-hour averages), a page per node (SNR and RSSI charts, the last 20 times heard, neighbours), and `/nodes/map`: an offline SVG map in Web Mercator fitted to the nodes (zoom capped at 16, scale bar, neighbour lines). Online tiles are an admin choice (off, OpenStreetMap, or an https template), off by default, with a note on what viewers' browsers send; tiles load with `referrerpolicy="origin"`. **Ask for its neighbours** (admin, repeaters only): confirmation text on the airtime, refused when the hourly budget is used, logs in with a repeater health monitor's password if one matches, counted in the budget as a `mesh_messages` row of kind `radio` that chat doesn't show. `req_neighbours_sync` added to the commands the radio needs. Fake radio: RX-log advert push with SNR, RSSI, hops and position, and neighbour answers. Measured: 50 nodes heard every minute for 7 days (504k log rows, an extreme) made a per-request scan take 0.7 s here, which is why the charts read the hourly table (200 nodes over 90 days: about 0.1 s here). Tests use made-up positions in open prairie. About 1,160 changed lines, 270 of them the regenerated `.pot` and 340 tests. |
 | T-308 Radio management page | pushed | `feat/T-308-radio-management`, stacked on `feat/T-307-mesh-insight` (not merged yet) | New `radio/admin.py` (mixed into `RadioManager`) and `web/radio_manage.py`. Admin only, with CSRF: name (31 bytes), TX power (1 to the `max_tx_power` the radio reports; refused when it reports none), advertised position with a note that adverts make it public (empty or **Stop sharing** sends 0,0), automatic or manual contact adding, **Add** for nodes waiting in manual mode, remove, forget the route, **Find a route** (path discovery) and **Trace** (along the stored route and back, SNR per hop; 3-byte path hashes refused since the trace packet can't carry them), zero-hop and flood adverts. The three that transmit go through `Hub.radio_transmit`: a confirmation that explains the airtime, refused once the hourly budget is used, counted whether or not an answer comes, and logged. Clock: read on every connect and set only when more than 10 minutes off and this computer's clock is after 2026-01-01 (a Pi without RTC or network time at boot is left alone). Counters (core, radio, packets) are read with the battery and hidden when the radio doesn't answer them. Every new library call is in `compat.NEEDED_COMMANDS`. The fake radio answers all of it. About 590 changed lines plus the `.pot`. |
 | T-505 README polish | pushed | `feat/T-505-readme-polish`, stacked on `feat/T-308-radio-management` (neither merged yet) | Badges row under the logo: CI and Docker image check (GitHub's own workflow badges for `ci.yml` and `docker-check.yml`, branch main) and MIT (a static shields.io badge). **How it compares**: a short table against Uptime Kuma and MeshMonitor (the best known Meshtastic-based dashboard, which also speaks MeshCore), worded as "as far as we know (December 2026)" with corrections welcome, and saying plainly that Uptime Kuma is the more complete monitor if you don't need the radio. Outage demo: `tests/test_demo_gif.py` (browser job only, needs `DEMO_GIF`) runs a real server on a seeded database with the fake radio and a web stub, fails the NAS (Plex depends on it), and takes five 960×600 frames with a caption bar: all up, NAS and Plex down, the `MH DOWN` message in the Family channel chat, all up, the `MH UP` message. `tests/gif.py` reads the PNGs and writes a looping GIF in pure Python (256-colour palette, LZW), so no new dependency; `tests/test_gif.py` checks it with a decoder written from the GIF spec. The GIF can't be made here (no Chromium download), so the README carries the image line inside an HTML comment: the maintainer takes `outage-demo.gif` from this branch's CI `screenshots` artifact, commits it to `docs/screenshots/`, and uncomments the line. About 430 changed lines, 230 of them tests. |
+
+## Final summary (2026-12-16)
+
+**Done.** Every milestone task of the plan is merged up to #66 (M1 test bed, M2 hardening, M3 and M4 features and
+compatibility, M5 docs and the rest), except the ones listed as not done below. The last three tasks are pushed as
+branches, each stacked on the one before, so they are best opened and merged in this order: `feat/T-307-mesh-insight`
+(from `main` at c1e3a47), `feat/T-308-radio-management`, `feat/T-505-readme-polish`. On the last branch, the full
+suite gives 1,883 passed and 13 skipped (the browser tests and the outage demo, which only run in CI here); ruff,
+bandit and `node --check` are clean. Every change has a CHANGELOG entry under **Unreleased**, which is ready to become
+1.0.0 when the maintainer tags it.
+
+**Not done, on purpose.** T-306 (public status page) and T-501 (docs site) are on hold. T-317 translations have their
+scaffold but no language yet. T-318 (several radios) is a design note for after 1.0. None of the §6 nice-to-haves are
+started. T-504's video material is not in the repo: it is a 5 to 8 minute outline (the problem, the hardware, the
+install, unplugging the internet, the family's phones getting the alert), a shot list and a thumbnail idea made from
+the brand assets, and is written up for the maintainer outside the repo.
+
+**Not checked on real hardware.** Nothing has been tried on a real radio, mesh, board or phone; the fake radio stands
+in for all of it. `docs/HARDWARE-CHECKLIST.md` lists what to try, with a new section for the last three tasks.
+
+**Open questions for the maintainer.**
+1. The outage demo GIF: take `outage-demo.gif` from the `screenshots` artifact of T-505's CI run, commit it as
+   `docs/screenshots/outage-demo.gif`, and swap the HTML comment under the dashboard screenshot in the README for the
+   image line it holds. Its size isn't known until CI makes it; if it is large, the README can link to it instead.
+2. The comparison table in the README describes Uptime Kuma and MeshMonitor from their own READMEs as of late 2026.
+   MeshMonitor changes quickly, so it is worth a look before the release.
+3. Clock sync (T-308) sets the radio only when it is more than 10 minutes off and this computer's clock is after
+   2026-01-01. Is 10 minutes the right line?
+4. The small things listed under "Anything else unfinished" above are still open: `synchronous=FULL` in WAL mode, no
+   CSRF token on the login form, the webhook token accepted as `?token=`, daily snapshots turned on for upgraded
+   installs, and monitor names in `/metrics` in the API's open mode.
+5. A 1.0.0 tag and release, and a published Docker image (the image workflow builds only on tags), are left to the
+   maintainer.
