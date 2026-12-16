@@ -1,0 +1,277 @@
+"""Monitor types. Each check is `async def check(cfg, timeout, ctx) -> Result`.
+
+FIELDS describes each type's settings, so the web form and the Uptime Kuma importer stay generic.
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+import shutil
+import ssl
+import time
+from dataclasses import dataclass
+from typing import Any, Awaitable, Callable
+
+import httpx
+
+
+@dataclass
+class Result:
+    ok: bool
+    ms: float | None = None
+    msg: str = ""
+
+
+@dataclass
+class Field:
+    name: str
+    label: str
+    kind: str = "text"        # text | int | bool | select | textarea
+    default: Any = ""
+    help: str = ""
+    options: tuple = ()
+    required: bool = False
+
+
+class Ctx:
+    """What checks may read from the running app (filled in by the scheduler)."""
+    def __init__(self, last_push: Callable[[int], float | None] = lambda _id: None,
+                 radio_contacts: Callable[[], dict] = lambda: {}, monitor_id: int = 0, interval: int = 60):
+        self.last_push = last_push
+        self.radio_contacts = radio_contacts
+        self.monitor_id = monitor_id
+        self.interval = interval
+
+
+def _ms(t0: float) -> float:
+    return round((time.monotonic() - t0) * 1000, 1)
+
+
+# --- ping ---------------------------------------------------------------------
+_PING_TIME = re.compile(r"time[=<]([\d.]+)\s*ms")
+
+
+async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    host = cfg["host"].strip()
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-:]*", host):
+        return Result(False, None, "invalid host")
+    ping = shutil.which("ping")
+    if not ping:
+        return Result(False, None, "ping not installed (install iputils-ping)")
+    wait = max(1, int(timeout))
+    t0 = time.monotonic()
+    proc = await asyncio.create_subprocess_exec(ping, "-c", "1", "-W", str(wait), "-n", "--", host,
+                                                stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout + 2)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return Result(False, None, "timeout")
+    text = out.decode(errors="replace")
+    if proc.returncode == 0:
+        m = _PING_TIME.search(text)
+        return Result(True, float(m.group(1)) if m else _ms(t0), "reply")
+    last = text.strip().splitlines()[-1] if text.strip() else "no reply"
+    return Result(False, None, "no reply" if "100% packet loss" in text or "0 received" in text else last[:120])
+
+
+# --- tcp ------------------------------------------------------------------------
+async def check_tcp(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    t0 = time.monotonic()
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(cfg["host"].strip(), int(cfg["port"])), timeout)
+        w.close()
+        try:
+            await w.wait_closed()
+        except Exception:
+            pass
+        return Result(True, _ms(t0), "port open")
+    except asyncio.TimeoutError:
+        return Result(False, None, "timeout")
+    except OSError as e:
+        return Result(False, None, (e.strerror or type(e).__name__)[:120])
+
+
+# --- http -----------------------------------------------------------------------
+def _status_ok(code: int, spec: str) -> bool:
+    for part in (spec or "200-399").split(","):
+        part = part.strip()
+        if "-" in part:
+            lo, hi = part.split("-", 1)
+            if int(lo) <= code <= int(hi):
+                return True
+        elif part and int(part) == code:
+            return True
+    return False
+
+
+async def check_http(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    url = cfg["url"].strip()
+    verify = not cfg.get("ignore_tls")
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(verify=verify, timeout=timeout, follow_redirects=True,
+                                     headers={"User-Agent": "MeshHound"}) as c:
+            r = await c.request(cfg.get("method") or "GET", url)
+    except httpx.TimeoutException:
+        return Result(False, None, "timeout")
+    except httpx.HTTPError as e:
+        msg = str(e) or type(e).__name__
+        return Result(False, None, msg[:120])
+    ms = _ms(t0)
+    if not _status_ok(r.status_code, cfg.get("status_codes", "")):
+        return Result(False, ms, f"HTTP {r.status_code}")
+    kw = (cfg.get("keyword") or "").strip()
+    if kw:
+        found = kw in r.text
+        if found == bool(cfg.get("keyword_invert")):
+            return Result(False, ms, f"keyword {'found' if found else 'missing'}")
+    days = int(cfg.get("tls_expiry_days") or 0)
+    if days and url.startswith("https://") and verify:
+        left = await _tls_days_left(url, timeout)
+        if left is not None and left < days:
+            return Result(False, ms, f"TLS cert expires in {left} days")
+    return Result(True, ms, f"HTTP {r.status_code}")
+
+
+async def _tls_days_left(url: str, timeout: float) -> int | None:
+    host = httpx.URL(url).host
+    port = httpx.URL(url).port or 443
+    try:
+        _, w = await asyncio.wait_for(asyncio.open_connection(host, port, ssl=ssl.create_default_context(),
+                                                              server_hostname=host), timeout)
+        cert = w.get_extra_info("peercert")
+        w.close()
+        exp = ssl.cert_time_to_seconds(cert["notAfter"])
+        return int((exp - time.time()) // 86400)
+    except Exception:
+        return None
+
+
+# --- dns ------------------------------------------------------------------------
+async def check_dns(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    import dns.asyncresolver
+    import dns.exception
+    res = dns.asyncresolver.Resolver(configure=not cfg.get("server"))
+    if cfg.get("server"):
+        res.nameservers = [s.strip() for s in cfg["server"].split(",") if s.strip()]
+    res.lifetime = timeout
+    t0 = time.monotonic()
+    try:
+        ans = await res.resolve(cfg["hostname"].strip(), cfg.get("record") or "A")
+    except dns.exception.DNSException as e:
+        return Result(False, None, (type(e).__name__)[:120])
+    values = sorted(a.to_text() for a in ans)
+    expect = (cfg.get("expect") or "").strip()
+    if expect and expect not in values:
+        return Result(False, _ms(t0), f"got {', '.join(values)[:80]}")
+    return Result(True, _ms(t0), ", ".join(values)[:120])
+
+
+# --- internet -------------------------------------------------------------------
+DEFAULT_ANCHORS = "1.1.1.1:53, 8.8.8.8:53, 9.9.9.9:53"
+
+
+async def check_internet(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    anchors = []
+    for a in (cfg.get("anchors") or DEFAULT_ANCHORS).split(","):
+        a = a.strip()
+        if a:
+            host, _, port = a.rpartition(":")
+            anchors.append((host or a, int(port) if host else 53))
+    need = max(1, int(cfg.get("min_ok") or 1))
+    results = await asyncio.gather(*(check_tcp({"host": h, "port": p}, timeout, ctx) for h, p in anchors))
+    good = [r for r in results if r.ok]
+    if len(good) >= need:
+        return Result(True, min(r.ms for r in good), f"{len(good)}/{len(anchors)} anchors reachable")
+    return Result(False, None, f"only {len(good)}/{len(anchors)} anchors reachable")
+
+
+# --- push / heartbeat -----------------------------------------------------------
+async def check_push(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    last = ctx.last_push(ctx.monitor_id)
+    grace = int(cfg.get("grace") or ctx.interval)
+    if last is None:
+        return Result(False, None, "no check-in yet")
+    age = time.time() - last
+    if age <= grace:
+        return Result(True, None, f"checked in {int(age)} s ago")
+    return Result(False, None, f"no check-in for {int(age // 60)} min")
+
+
+# --- MeshCore node last heard ---------------------------------------------------
+async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    key = (cfg.get("node") or "").strip().lower()
+    contacts = ctx.radio_contacts()
+    if not contacts:
+        return Result(False, None, "radio not connected")
+    match = None
+    for pk, c in contacts.items():
+        if pk.lower().startswith(key) or (c.get("adv_name") or "").lower() == key:
+            match = c
+            break
+    if match is None:
+        return Result(False, None, "node not in radio's contacts")
+    heard = match.get("last_advert") or 0
+    age_min = (time.time() - heard) / 60 if heard else None
+    limit = int(cfg.get("max_minutes") or 180)
+    if age_min is not None and age_min <= limit:
+        return Result(True, None, f"heard {int(age_min)} min ago")
+    return Result(False, None, "never heard" if age_min is None else f"last heard {int(age_min)} min ago")
+
+
+TYPES: dict[str, dict] = {
+    "ping": {"label": "Ping (ICMP)", "check": check_ping, "fields": [
+        Field("host", "Host or IP", required=True)]},
+    "tcp": {"label": "TCP port", "check": check_tcp, "fields": [
+        Field("host", "Host or IP", required=True), Field("port", "Port", "int", 443, required=True)]},
+    "http": {"label": "Website / HTTP(S)", "check": check_http, "fields": [
+        Field("url", "URL", required=True, default="https://"),
+        Field("method", "Method", "select", "GET", options=("GET", "HEAD")),
+        Field("status_codes", "Accepted status codes", default="200-399"),
+        Field("keyword", "Keyword (optional)", help="Page must contain this text"),
+        Field("keyword_invert", "Alert if keyword IS found", "bool", False),
+        Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
+        Field("tls_expiry_days", "Alert when certificate expires within (days, 0 = off)", "int", 14)]},
+    "dns": {"label": "DNS record", "check": check_dns, "fields": [
+        Field("hostname", "Hostname to look up", required=True), Field("record", "Record type", "select", "A",
+                                                     options=("A", "AAAA", "CNAME", "MX", "TXT", "NS")),
+        Field("server", "DNS server (optional)", help="e.g. 1.1.1.1; blank = system resolver"),
+        Field("expect", "Expected value (optional)")]},
+    "internet": {"label": "Internet reachable", "check": check_internet, "fields": [
+        Field("anchors", "Anchors (host:port, comma separated)", default=DEFAULT_ANCHORS),
+        Field("min_ok", "How many must answer", "int", 1)]},
+    "push": {"label": "Push / heartbeat", "check": check_push, "fields": [
+        Field("grace", "Down if no check-in for (seconds, blank = interval)", "int", "")]},
+    "mesh_node": {"label": "MeshCore node last heard", "check": check_mesh_node, "fields": [
+        Field("node", "Node name or public-key prefix", required=True),
+        Field("max_minutes", "Down if not heard for (minutes)", "int", 180)]},
+}
+
+CHECKS: dict[str, Callable[[dict, float, Ctx], Awaitable[Result]]] = {k: v["check"] for k, v in TYPES.items()}
+
+
+def clean_config(mtype: str, form: dict) -> dict:
+    """Coerce form values to the field kinds; raise ValueError for missing required fields."""
+    out = {}
+    for f in TYPES[mtype]["fields"]:
+        raw = form.get(f.name, "")
+        if f.kind == "bool":
+            out[f.name] = raw in (True, "1", "on", "true", "yes")
+            continue
+        raw = str(raw).strip() if raw is not None else ""
+        if f.required and not raw:
+            raise ValueError(f"{f.label} is required")
+        if f.kind == "int":
+            if raw == "":
+                out[f.name] = f.default if f.default != "" else None
+            else:
+                try:
+                    out[f.name] = int(raw)
+                except ValueError:
+                    raise ValueError(f"{f.label} must be a whole number")
+        elif f.kind == "select" and raw and f.options and raw not in f.options:
+            raise ValueError(f"{f.label}: pick one of {', '.join(f.options)}")
+        else:
+            out[f.name] = raw or (f.default if not f.required else raw)
+    return out

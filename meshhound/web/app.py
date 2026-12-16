@@ -1,0 +1,779 @@
+"""Web GUI + JSON API (FastAPI, server-rendered Jinja pages, a little vanilla JS)."""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import time
+from contextlib import asynccontextmanager
+from typing import Any
+
+import yaml
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from .. import __version__
+from .. import auth
+from ..core import CRIT_ORDER, Hub, human_duration
+from ..db import DB, DEFAULT_SETTINGS, loads
+from ..kuma import import_backup
+from ..monitors import TYPES, clean_config
+from ..radio.manager import RADIO_TYPES
+
+HERE = os.path.dirname(__file__)
+COOKIE = "mh_session"
+TARGET_KINDS = {"mesh_channel": "MeshCore channel", "mesh_dm": "MeshCore direct message",
+                "apprise": "Regular notification (Apprise URL)"}
+TARGET_MODES = {"always": "Always", "outage_only": "Only while the internet is down"}
+
+
+class Redirect(Exception):
+    def __init__(self, url: str):
+        self.url = url
+
+
+def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True) -> FastAPI:
+    data_dir = data_dir or os.path.dirname(os.path.abspath(db_path))
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        db = DB(db_path)
+        await db.open()
+        hub = Hub(db, data_dir)
+        app.state.db, app.state.hub = db, hub
+        if start_hub:
+            await hub.start()
+        yield
+        if start_hub:
+            await hub.stop()
+        await db.close()
+
+    app = FastAPI(title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
+    tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
+    tpl.env.globals.update(version=__version__, TYPES=TYPES, TARGET_KINDS=TARGET_KINDS, TARGET_MODES=TARGET_MODES,
+                           RADIO_TYPES=RADIO_TYPES, human_duration=human_duration)
+    tpl.env.filters["ago"] = lambda ts: "never" if not ts else human_duration(max(0, time.time() - ts)) + " ago"
+    tpl.env.filters["clock"] = lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)) if ts else ""
+
+    @app.exception_handler(Redirect)
+    async def _redir(request: Request, exc: Redirect):
+        return RedirectResponse(exc.url, status_code=303)
+
+    # --- helpers ------------------------------------------------------------------------------------
+    def db_(request: Request) -> DB:
+        return request.app.state.db
+
+    def hub_(request: Request) -> Hub:
+        return request.app.state.hub
+
+    async def user(request: Request, role: str = "user", chat: bool = False) -> dict:
+        db = db_(request)
+        u = await auth.session_user(db, request.cookies.get(COOKIE))
+        if u is None:
+            if not await db.one("SELECT id FROM users LIMIT 1"):
+                raise Redirect("/setup")
+            raise Redirect("/login?next=" + request.url.path)
+        if role == "admin" and u["role"] != "admin":
+            raise HTTPException(403, "Admins only")
+        if chat and not (u["can_chat"] or u["role"] == "admin"):
+            raise HTTPException(403, "Chat isn't enabled for your account")
+        return u
+
+    async def form(request: Request, u: dict | None) -> dict[str, Any]:
+        f = await request.form()
+        data = {k: (v if not hasattr(v, "read") else v) for k, v in f.multi_items()}
+        if u is not None and not secrets.compare_digest(str(data.get("csrf", "")), u["csrf"]):
+            raise HTTPException(400, "Form expired: reload the page and try again")
+        return data
+
+    def page(request: Request, name: str, u: dict | None, **ctx) -> HTMLResponse:
+        flash = request.cookies.get("mh_flash")
+        resp = tpl.TemplateResponse(request, name, {"user": u, "flash": flash, "path": request.url.path, **ctx})
+        if flash:
+            resp.delete_cookie("mh_flash")
+        return resp
+
+    def go(url: str, msg: str | None = None) -> RedirectResponse:
+        r = RedirectResponse(url, status_code=303)
+        if msg:
+            r.set_cookie("mh_flash", msg[:300], max_age=30, httponly=True, samesite="lax")
+        return r
+
+    # --- setup / login --------------------------------------------------------------------------------
+    @app.get("/setup", response_class=HTMLResponse)
+    async def setup_page(request: Request):
+        if await db_(request).one("SELECT id FROM users LIMIT 1"):
+            return go("/login")
+        return page(request, "setup.html", None)
+
+    @app.post("/setup")
+    async def setup_post(request: Request):
+        db = db_(request)
+        if await db.one("SELECT id FROM users LIMIT 1"):
+            return go("/login")
+        f = await form(request, None)
+        if f.get("password") != f.get("password2"):
+            return page(request, "setup.html", None, error="The passwords don't match.", username=f.get("username"))
+        try:
+            uid = await auth.create_user(db, f.get("username", ""), f.get("password", ""), "admin")
+        except ValueError as e:
+            return page(request, "setup.html", None, error=str(e), username=f.get("username"))
+        await db.log("auth", f"admin account '{f.get('username')}' created")
+        r = go("/radio", "Welcome! Next: connect your MeshCore radio.")
+        r.set_cookie(COOKIE, await auth.new_session(db, uid), max_age=auth.SESSION_DAYS * 86400, httponly=True,
+                     samesite="lax", secure=request.url.scheme == "https")
+        return r
+
+    @app.get("/login", response_class=HTMLResponse)
+    async def login_page(request: Request):
+        if not await db_(request).one("SELECT id FROM users LIMIT 1"):
+            return go("/setup")
+        return page(request, "login.html", None, next=request.query_params.get("next", "/"))
+
+    failures: dict[str, list[float]] = {}
+
+    @app.post("/login")
+    async def login_post(request: Request):
+        db = db_(request)
+        f = await form(request, None)
+        ip = request.client.host if request.client else "?"
+        now = time.time()
+        recent = [t for t in failures.get(ip, []) if now - t < 300]
+        failures[ip] = recent
+        if len(recent) >= 8:
+            return page(request, "login.html", None, error="Too many wrong passwords: wait 5 minutes.",
+                        next="/")
+        u = await auth.authenticate(db, f.get("username", ""), f.get("password", ""))
+        if u is None:
+            recent.append(now)
+            if len(failures) > 1000:
+                failures.clear()
+        nxt = f.get("next") or "/"
+        if not nxt.startswith("/") or nxt.startswith("//"):
+            nxt = "/"
+        if u is None:
+            await db.log("auth", f"failed login for '{str(f.get('username', ''))[:40]}'", "warn")
+            return page(request, "login.html", None, error="Wrong username or password.", next=nxt)
+        r = go(nxt)
+        r.set_cookie(COOKIE, await auth.new_session(db, u["id"]), max_age=auth.SESSION_DAYS * 86400, httponly=True,
+                     samesite="lax", secure=request.url.scheme == "https")
+        return r
+
+    @app.post("/logout")
+    async def logout(request: Request):
+        u = await user(request)
+        await form(request, u)
+        await auth.end_session(db_(request), u["token"])
+        r = go("/login")
+        r.delete_cookie(COOKIE)
+        return r
+
+    # --- dashboard ------------------------------------------------------------------------------------
+    @app.get("/", response_class=HTMLResponse)
+    async def dashboard(request: Request):
+        u = await user(request)
+        hub = hub_(request)
+        return page(request, "dashboard.html", u, monitors=await hub.dashboard(), radio=hub.radio.status(),
+                    outage=await hub.internet_down())
+
+    @app.get("/api/status")
+    async def api_status(request: Request):
+        await user(request)
+        hub = hub_(request)
+        mons = await hub.dashboard()
+        return {"version": __version__, "outage": await hub.internet_down(), "radio": hub.radio.status(),
+                "monitors": [{k: m[k] for k in ("id", "name", "type", "status", "since", "last_check", "last_ms",
+                                                "last_msg", "uptime24", "avg_ms", "bars", "criticality", "paused")}
+                             for m in mons]}
+
+    # --- monitors -------------------------------------------------------------------------------------
+    async def monitor_form_ctx(request, u, m=None, mtype=None, error=None, values=None):
+        others = await db_(request).all("SELECT id, name FROM monitors ORDER BY name COLLATE NOCASE")
+        if m:
+            others = [o for o in others if o["id"] != m["id"]]
+        return page(request, "monitor_edit.html", u, m=m, mtype=mtype or (m or {}).get("type") or "http",
+                    others=others, error=error, values=values or (loads(m["config"]) if m else {}))
+
+    @app.get("/monitors/new", response_class=HTMLResponse)
+    async def monitor_new(request: Request):
+        u = await user(request, "admin")
+        mtype = request.query_params.get("type", "http")
+        if mtype not in TYPES:
+            mtype = "http"
+        return await monitor_form_ctx(request, u, mtype=mtype)
+
+    async def save_monitor(request: Request, u: dict, mid: int | None):
+        db = db_(request)
+        f = await form(request, u)
+        mtype = f.get("type", "")
+        m = await db.one("SELECT * FROM monitors WHERE id=?", (mid,)) if mid else None
+        if mtype not in TYPES:
+            raise HTTPException(400, "Unknown monitor type")
+        try:
+            name = (f.get("name") or "").strip()
+            if not name:
+                raise ValueError("Name is required")
+            cfg = clean_config(mtype, f)
+            interval = max(20, min(86400, int(f.get("interval") or 60)))
+            retries = max(0, min(20, int(f.get("retries") or 0)))
+            timeout = max(1.0, min(120.0, float(f.get("timeout") or 10)))
+            dep = int(f["depends_on"]) if f.get("depends_on") else None
+            if dep is not None and dep == mid:
+                raise ValueError("A monitor can't depend on itself")
+        except ValueError as e:
+            return await monitor_form_ctx(request, u, m=m, mtype=mtype, error=str(e), values=dict(f))
+        crit = f.get("criticality") if f.get("criticality") in CRIT_ORDER else "normal"
+        tags = ",".join(t.strip() for t in (f.get("tags") or "").split(",") if t.strip())
+        if mid:
+            token = m["push_token"] or (secrets.token_urlsafe(16) if mtype == "push" else None)
+            await db.execute("UPDATE monitors SET name=?, type=?, config=?, interval=?, retries=?, timeout=?, "
+                             "criticality=?, tags=?, depends_on=?, push_token=? WHERE id=?",
+                             (name, mtype, json.dumps(cfg), interval, retries, timeout, crit, tags, dep, token, mid))
+            await db.log("admin", f"{u['username']} edited monitor '{name}'")
+        else:
+            mid = await db.execute(
+                "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, depends_on, "
+                "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (name, mtype, json.dumps(cfg), interval, retries, timeout, crit, tags, dep,
+                 secrets.token_urlsafe(16) if mtype == "push" else None, time.time()))
+            await db.log("admin", f"{u['username']} added monitor '{name}'")
+        await hub_(request).reload_monitor(mid)
+        return go(f"/monitors/{mid}", "Saved.")
+
+    @app.post("/monitors/new")
+    async def monitor_create(request: Request):
+        return await save_monitor(request, await user(request, "admin"), None)
+
+    @app.get("/monitors/{mid}", response_class=HTMLResponse)
+    async def monitor_detail(request: Request, mid: int):
+        u = await user(request)
+        db = db_(request)
+        m = await db.one("SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg FROM monitors m "
+                         "LEFT JOIN monitor_state s ON s.monitor_id=m.id WHERE m.id=?", (mid,))
+        if not m:
+            raise HTTPException(404)
+        results = await db.all("SELECT * FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 60", (mid,))
+        incidents = await db.all("SELECT * FROM incidents WHERE monitor_id=? ORDER BY started DESC LIMIT 20", (mid,))
+        dep = await db.one("SELECT id, name FROM monitors WHERE id=?", (m["depends_on"],)) if m["depends_on"] else None
+        base = str(request.base_url).rstrip("/")
+        return page(request, "monitor.html", u, m=m, cfg=loads(m["config"]), results=results, incidents=incidents,
+                    dep=dep, push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] else None)
+
+    @app.get("/monitors/{mid}/edit", response_class=HTMLResponse)
+    async def monitor_edit(request: Request, mid: int):
+        u = await user(request, "admin")
+        m = await db_(request).one("SELECT * FROM monitors WHERE id=?", (mid,))
+        if not m:
+            raise HTTPException(404)
+        mtype = request.query_params.get("type")
+        return await monitor_form_ctx(request, u, m=m, mtype=mtype if mtype in TYPES else None)
+
+    @app.post("/monitors/{mid}/edit")
+    async def monitor_update(request: Request, mid: int):
+        u = await user(request, "admin")
+        if not await db_(request).one("SELECT id FROM monitors WHERE id=?", (mid,)):
+            raise HTTPException(404)
+        return await save_monitor(request, u, mid)
+
+    @app.post("/monitors/{mid}/{action}")
+    async def monitor_action(request: Request, mid: int, action: str):
+        u = await user(request, "admin")
+        await form(request, u)
+        db, hub = db_(request), hub_(request)
+        m = await db.one("SELECT * FROM monitors WHERE id=?", (mid,))
+        if not m:
+            raise HTTPException(404)
+        if action == "delete":
+            await db.execute("DELETE FROM monitors WHERE id=?", (mid,))
+            await hub.reload_monitor(mid)
+            await db.log("admin", f"{u['username']} deleted monitor '{m['name']}'")
+            return go("/", f"Deleted {m['name']}.")
+        if action in ("pause", "resume"):
+            await db.execute("UPDATE monitors SET paused=? WHERE id=?", (int(action == "pause"), mid))
+            await hub.reload_monitor(mid)
+            await db.log("admin", f"{u['username']} {action}d monitor '{m['name']}'")
+            return go(f"/monitors/{mid}", "Paused." if action == "pause" else "Resumed.")
+        if action == "check":
+            hub.check_now(mid)
+            return go(f"/monitors/{mid}", "Checking now…")
+        raise HTTPException(404)
+
+    # --- push + webhook API (token auth, no session) -------------------------------------------------
+    @app.api_route("/api/push/{token}", methods=["GET", "POST"])
+    async def api_push(request: Request, token: str):
+        db, hub = db_(request), hub_(request)
+        m = await db.one("SELECT * FROM monitors WHERE push_token=? AND type='push'", (token,))
+        if not m:
+            return JSONResponse({"ok": False, "msg": "unknown push token"}, 404)
+        status = request.query_params.get("status", "up").lower()
+        if status == "down":
+            from ..monitors import Result
+            await hub.record(m, Result(False, None, (request.query_params.get("msg") or "reported down")[:120]))
+        else:
+            hub.push(m["id"])
+        return {"ok": True}
+
+    @app.post("/api/notify")
+    async def api_notify(request: Request):
+        db = db_(request)
+        token = request.headers.get("x-meshhound-token") or request.query_params.get("token") or ""
+        want = await db.get_setting("webhook_token") or ""
+        if not want or not secrets.compare_digest(token, want):
+            return JSONResponse({"ok": False, "msg": "bad token"}, 401)
+        ctype = request.headers.get("content-type", "")
+        try:
+            if "json" in ctype:
+                body = await request.json()
+                if not isinstance(body, dict):
+                    raise ValueError
+            elif "form" in ctype:
+                body = dict(await request.form())
+            else:
+                body = {"text": (await request.body()).decode("utf-8", "replace")}
+            text = str(body.get("text") or body.get("message") or body.get("msg") or "").strip()
+            target = int(body["target"]) if body.get("target") not in (None, "") else None
+        except (ValueError, TypeError):
+            return JSONResponse({"ok": False, "msg": "send JSON like {\"text\": \"...\"}"}, 400)
+        if not text:
+            return JSONResponse({"ok": False, "msg": "no text"}, 400)
+        n = await hub_(request).webhook_message(text[:1000], target)
+        await db.log("webhook", f"message queued for {n} target(s)")
+        return {"ok": True, "targets": n}
+
+    # --- alerts: targets + settings -------------------------------------------------------------------
+    @app.get("/alerts", response_class=HTMLResponse)
+    async def alerts_page(request: Request):
+        u = await user(request, "admin")
+        db = db_(request)
+        targets = await db.all("SELECT * FROM targets ORDER BY id")
+        for t in targets:
+            t["cfg"] = loads(t["config"])
+        outbox = await db.all("SELECT o.*, t.name tname FROM outbox o LEFT JOIN targets t ON t.id=o.target_id "
+                              "ORDER BY o.id DESC LIMIT 30")
+        return page(request, "alerts.html", u, targets=targets, outbox=outbox, s=await db.settings(),
+                    channels=hub_(request).radio.status()["channels"], contacts=contact_list(request))
+
+    def contact_list(request: Request) -> list[dict]:
+        return sorted(({"key": pk, "name": c.get("adv_name") or pk[:12], "type": c.get("type")}
+                       for pk, c in hub_(request).radio.contacts().items()), key=lambda c: c["name"].lower())
+
+    @app.post("/alerts/settings")
+    async def alerts_settings(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        try:
+            await db.set_setting("batch_seconds", max(0, min(600, int(f.get("batch_seconds") or 0))))
+            await db.set_setting("mesh_budget_per_hour", max(1, min(60, int(f.get("mesh_budget_per_hour") or 10))))
+            await db.set_setting("mesh_max_bytes", max(40, min(150, int(f.get("mesh_max_bytes") or 130))))
+        except ValueError:
+            return go("/alerts", "Numbers only, please.")
+        q = (f.get("quiet_hours") or "").strip()
+        if q:
+            from ..core import in_quiet_hours
+            import datetime as dt
+            try:
+                a, b = q.split("-", 1)
+                dt.time.fromisoformat(a.strip()), dt.time.fromisoformat(b.strip())
+            except ValueError:
+                return go("/alerts", "Quiet hours look like 22:00-07:00.")
+        await db.set_setting("quiet_hours", q)
+        await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
+        await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
+        await db.set_setting("mesh_command_contacts",
+                             [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()])
+        await db.log("admin", f"{u['username']} changed alert settings")
+        return go("/alerts", "Alert settings saved.")
+
+    async def save_target(request: Request, u: dict, tid: int | None):
+        f = await form(request, u)
+        db = db_(request)
+        kind = f.get("kind")
+        if kind not in TARGET_KINDS:
+            raise HTTPException(400, "Unknown target kind")
+        name = (f.get("name") or "").strip() or TARGET_KINDS[kind]
+        if kind == "mesh_channel":
+            try:
+                cfg = {"channel_idx": int(f.get("channel_idx") or 0)}
+            except ValueError:
+                return go("/alerts", "Pick a channel.")
+        elif kind == "mesh_dm":
+            c = (f.get("contact") or "").strip().lower()
+            if len(c) < 12:
+                return go("/alerts", "Pick a contact (or paste at least 12 characters of its public key).")
+            cfg = {"contact": c}
+        else:
+            url = (f.get("url") or "").strip()
+            import apprise
+            if not apprise.Apprise().add(url):
+                return go("/alerts", "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
+            cfg = {"url": url}
+        crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
+        mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
+        if tid:
+            await db.execute("UPDATE targets SET name=?, kind=?, config=?, min_criticality=?, mode=?, enabled=? "
+                             "WHERE id=?", (name, kind, json.dumps(cfg), crit, mode, int(f.get("enabled") == "on"), tid))
+        else:
+            await db.execute("INSERT INTO targets(name, kind, config, min_criticality, mode, created) "
+                             "VALUES(?,?,?,?,?,?)", (name, kind, json.dumps(cfg), crit, mode, time.time()))
+        await db.log("admin", f"{u['username']} saved alert target '{name}'")
+        return go("/alerts", "Target saved. Use Test to try it.")
+
+    @app.post("/targets/new")
+    async def target_new(request: Request):
+        return await save_target(request, await user(request, "admin"), None)
+
+    @app.post("/targets/{tid}/{action}")
+    async def target_action(request: Request, tid: int, action: str):
+        u = await user(request, "admin")
+        db = db_(request)
+        t = await db.one("SELECT * FROM targets WHERE id=?", (tid,))
+        if not t:
+            raise HTTPException(404)
+        if action == "edit":
+            return await save_target(request, u, tid)
+        await form(request, u)
+        if action == "delete":
+            await db.execute("DELETE FROM targets WHERE id=?", (tid,))
+            await db.log("admin", f"{u['username']} deleted alert target '{t['name']}'")
+            return go("/alerts", "Deleted.")
+        if action == "test":
+            await hub_(request).send_test(tid)
+            return go("/alerts", "Test queued: watch the delivery list below.")
+        raise HTTPException(404)
+
+    # --- radio ----------------------------------------------------------------------------------------
+    @app.get("/radio", response_class=HTMLResponse)
+    async def radio_page(request: Request):
+        u = await user(request)
+        cfg = dict(await db_(request).get_setting("radio") or {})
+        cfg.pop("pin", None)
+        return page(request, "radio.html", u, radio=hub_(request).radio.status(), cfg=cfg,
+                    contacts=contact_list(request), new_channel=request.query_params.get("secret"))
+
+    @app.post("/radio/settings")
+    async def radio_settings(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        t = f.get("type", "none")
+        if t not in RADIO_TYPES:
+            raise HTTPException(400)
+        old = dict(await db.get_setting("radio") or {})
+        cfg: dict[str, Any] = {"type": t}
+        if t in ("ble", "bumble"):
+            cfg["address"] = (f.get("address") or "").strip()
+            pin = (f.get("pin") or "").strip()
+            if pin and not (pin.isdigit() and len(pin) == 6):
+                return go("/radio", "The Bluetooth PIN is 6 digits.")
+            cfg["pin"] = pin or old.get("pin", "")
+            if t == "bumble":
+                cfg["transport"] = (f.get("transport") or "usb:0").strip()
+        elif t == "tcp":
+            cfg["host"] = (f.get("host") or "").strip()
+            cfg["port"] = int(f.get("port") or 5000)
+            if not cfg["host"]:
+                return go("/radio", "Enter the radio's IP address.")
+        elif t == "serial":
+            cfg["serial_port"] = (f.get("serial_port") or "").strip()
+            cfg["baud"] = int(f.get("baud") or 115200)
+            if not cfg["serial_port"]:
+                return go("/radio", "Enter the serial port, e.g. /dev/ttyUSB0.")
+        await db.set_setting("radio", cfg)
+        await db.log("admin", f"{u['username']} changed the radio connection ({t})")
+        await hub_(request).apply_radio_settings()
+        return go("/radio", "Saved. Connecting…" if t != "none" else "Radio disabled.")
+
+    @app.post("/radio/{action}")
+    async def radio_action(request: Request, action: str):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        radio = hub_(request).radio
+        if action == "advert":
+            ok = await radio.send_advert(flood=f.get("flood") == "1")
+            return go("/radio", "Advert sent." if ok else "Couldn't send: is the radio connected?")
+        if action == "refresh":
+            await radio.refresh()
+            return go("/radio", "Refreshed.")
+        if action == "channel":
+            name = (f.get("name") or "").strip()
+            try:
+                idx = int(f.get("idx") or -1)
+            except ValueError:
+                idx = -1
+            if not name or name.startswith("#") or len(name.encode()) > 31 or not 1 <= idx <= 7:
+                return go("/radio", "Pick a slot 1-7 and a name (no leading #; # channels are public).")
+            secret = secrets.token_bytes(16)
+            ok, info = await radio.set_channel(idx, name, secret)
+            if not ok:
+                return go("/radio", f"Couldn't create the channel: {info}")
+            await db_(request).log("admin", f"{u['username']} created private channel '{name}' in slot {idx}")
+            return page(request, "channel_created.html", u, name=name, idx=idx, secret=secret.hex())
+        raise HTTPException(404)
+
+    # --- chat -----------------------------------------------------------------------------------------
+    def conv_key(m: dict) -> str:
+        return f"chan:{m['channel_idx']}" if m["kind"] == "chan" else f"dm:{m['peer'] or ''}"
+
+    @app.get("/chat", response_class=HTMLResponse)
+    async def chat_page(request: Request):
+        u = await user(request, chat=True)
+        radio = hub_(request).radio
+        convs = [{"key": f"chan:{c['idx']}", "name": c["name"]} for c in radio.status()["channels"]]
+        convs += [{"key": f"dm:{c['key'][:12]}", "name": "@ " + c["name"]} for c in contact_list(request)
+                  if c.get("type") == 1]
+        cur = request.query_params.get("c") or (convs[0]["key"] if convs else "chan:0")
+        return page(request, "chat.html", u, convs=convs, cur=cur, messages=await chat_messages(request, cur, 0),
+                    radio=radio.status())
+
+    async def chat_messages(request: Request, key: str, since: int) -> list[dict]:
+        db = db_(request)
+        kind, _, val = key.partition(":")
+        if kind == "chan" and not val.isdigit():
+            return []
+        if kind == "chan":
+            rows = await db.all("SELECT * FROM mesh_messages WHERE kind='chan' AND channel_idx=? AND id>? "
+                                "ORDER BY id DESC LIMIT 200", (int(val or 0), since))
+        else:
+            rows = await db.all("SELECT * FROM mesh_messages WHERE kind='dm' AND peer LIKE ? AND id>? "
+                                "ORDER BY id DESC LIMIT 200", (val[:12] + "%", since))
+        return list(reversed(rows))
+
+    @app.get("/api/chat")
+    async def api_chat(request: Request):
+        await user(request, chat=True)
+        since = int(request.query_params.get("since") or 0)
+        rows = await chat_messages(request, request.query_params.get("c", "chan:0"), since)
+        return {"messages": [{k: r[k] for k in ("id", "ts", "direction", "sender", "text", "snr", "status")}
+                             for r in rows]}
+
+    @app.post("/chat/send")
+    async def chat_send(request: Request):
+        u = await user(request, chat=True)
+        f = await form(request, u)
+        key, text = f.get("c", ""), (f.get("text") or "").strip()
+        if not text:
+            return go(f"/chat?c={key}")
+        if len(text.encode()) > 150:
+            return go(f"/chat?c={key}", "Too long for the mesh (150 bytes max).")
+        radio, db = hub_(request).radio, db_(request)
+        kind, _, val = key.partition(":")
+        if (kind == "chan" and not val.isdigit()) or kind not in ("chan", "dm"):
+            raise HTTPException(400, "Unknown conversation")
+        if kind == "chan":
+            ok, info = await radio.send_channel(int(val or 0), text)
+        else:
+            ok, info = await radio.send_dm(val, text)
+        await db.execute("INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status) "
+                         "VALUES(?,?,?,?,?,?,?,?)", (time.time(), "out", "chan" if kind == "chan" else "dm",
+                                                     int(val or 0) if kind == "chan" else None,
+                                                     val if kind != "chan" else None, u["username"], text,
+                                                     info if ok else "failed: " + info))
+        return go(f"/chat?c={key}", None if ok else f"Not sent: {info}")
+
+    # --- events ---------------------------------------------------------------------------------------
+    @app.get("/events", response_class=HTMLResponse)
+    async def events_page(request: Request):
+        u = await user(request, "admin")
+        return page(request, "events.html", u,
+                    events=await db_(request).all("SELECT * FROM events ORDER BY id DESC LIMIT 300"))
+
+    # --- users + account ------------------------------------------------------------------------------
+    @app.get("/users", response_class=HTMLResponse)
+    async def users_page(request: Request):
+        u = await user(request, "admin")
+        return page(request, "users.html", u, users=await db_(request).all(
+            "SELECT id, username, role, can_chat, created FROM users ORDER BY username COLLATE NOCASE"))
+
+    @app.post("/users/new")
+    async def users_new(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        try:
+            await auth.create_user(db_(request), f.get("username", ""), f.get("password", ""),
+                                   f.get("role", "user"), f.get("can_chat") == "on")
+        except ValueError as e:
+            return go("/users", str(e))
+        await db_(request).log("admin", f"{u['username']} added user '{f.get('username')}'")
+        return go("/users", "User added.")
+
+    @app.post("/users/{uid}/{action}")
+    async def users_action(request: Request, uid: int, action: str):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        target = await db.one("SELECT * FROM users WHERE id=?", (uid,))
+        if not target:
+            raise HTTPException(404)
+        if action == "delete":
+            if target["role"] == "admin" and (await db.one("SELECT COUNT(*) n FROM users WHERE role='admin'"))["n"] <= 1:
+                return go("/users", "You can't delete the last admin.")
+            await db.execute("DELETE FROM users WHERE id=?", (uid,))
+            await db.log("admin", f"{u['username']} deleted user '{target['username']}'")
+            return go("/users", "User deleted.")
+        if action == "password":
+            try:
+                await auth.set_password(db, uid, f.get("password", ""))
+            except ValueError as e:
+                return go("/users", str(e))
+            await db.log("admin", f"{u['username']} reset the password of '{target['username']}'")
+            return go("/users" if uid != u["id"] else "/login", "Password changed.")
+        raise HTTPException(404)
+
+    @app.get("/account", response_class=HTMLResponse)
+    async def account_page(request: Request):
+        return page(request, "account.html", await user(request))
+
+    @app.post("/account")
+    async def account_post(request: Request):
+        u = await user(request)
+        f = await form(request, u)
+        db = db_(request)
+        full = await db.one("SELECT * FROM users WHERE id=?", (u["id"],))
+        if not await auth.authenticate(db, full["username"], f.get("current", "")):
+            return go("/account", "Your current password is wrong.")
+        if f.get("password") != f.get("password2"):
+            return go("/account", "The new passwords don't match.")
+        try:
+            await auth.set_password(db, u["id"], f.get("password", ""))
+        except ValueError as e:
+            return go("/account", str(e))
+        r = go("/login", "Password changed. Please log in again.")
+        r.delete_cookie(COOKIE)
+        return r
+
+    # --- settings: import/export ----------------------------------------------------------------------
+    @app.get("/settings", response_class=HTMLResponse)
+    async def settings_page(request: Request):
+        u = await user(request, "admin")
+        s = await db_(request).settings()
+        base = str(request.base_url).rstrip("/")
+        return page(request, "settings.html", u, s=s, notify_url=f"{base}/api/notify")
+
+    @app.post("/settings/general")
+    async def settings_general(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        await db.set_setting("instance_name", (f.get("instance_name") or "MeshHound").strip()[:40])
+        try:
+            await db.set_setting("retention_days", max(1, min(3650, int(f.get("retention_days") or 30))))
+        except ValueError:
+            return go("/settings", "Retention must be a number of days.")
+        return go("/settings", "Saved.")
+
+    @app.post("/settings/webhook-token")
+    async def settings_token(request: Request):
+        u = await user(request, "admin")
+        await form(request, u)
+        await db_(request).set_setting("webhook_token", secrets.token_urlsafe(24))
+        await db_(request).log("admin", f"{u['username']} regenerated the webhook token")
+        return go("/settings", "New webhook token made. Update anything that sends to MeshHound.")
+
+    @app.post("/settings/import-kuma")
+    async def settings_kuma(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        up = f.get("file")
+        if up is None or not hasattr(up, "read"):
+            return go("/settings", "Choose your Uptime Kuma backup file first.")
+        raw = await up.read()
+        if len(raw) > 20_000_000:
+            return go("/settings", "That file is too big.")
+        try:
+            res = await import_backup(db_(request), raw)
+        except ValueError as e:
+            return go("/settings", str(e))
+        hub = hub_(request)
+        for m in await db_(request).all("SELECT id, type FROM monitors"):
+            if m["id"] not in hub._tasks:
+                await hub.reload_monitor(m["id"])
+        await db_(request).log("admin", f"{u['username']} imported {len(res['added'])} monitor(s) from Uptime Kuma")
+        return page(request, "import_result.html", u, res=res)
+
+    @app.get("/settings/export")
+    async def settings_export(request: Request):
+        await user(request, "admin")
+        db = db_(request)
+        s = await db.settings()
+        s.pop("webhook_token", None)
+        if isinstance(s.get("radio"), dict):
+            s["radio"] = {k: v for k, v in s["radio"].items() if k != "pin"}
+        mons = await db.all("SELECT id, name, type, config, interval, retries, timeout, criticality, tags, paused, "
+                            "depends_on FROM monitors ORDER BY id")
+        for m in mons:
+            m["config"] = loads(m["config"])
+        targets = await db.all("SELECT name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
+        for t in targets:
+            t["config"] = loads(t["config"])
+        doc = {"meshhound": __version__, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"), "settings": s,
+               "monitors": mons, "targets": targets}
+        return Response(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), media_type="application/x-yaml",
+                        headers={"Content-Disposition": 'attachment; filename="meshhound-config.yaml"'})
+
+    @app.post("/settings/import")
+    async def settings_import(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        up = f.get("file")
+        if up is None or not hasattr(up, "read"):
+            return go("/settings", "Choose a MeshHound config file first.")
+        try:
+            doc = yaml.safe_load(await up.read())
+            assert isinstance(doc, dict) and "monitors" in doc
+        except Exception:
+            return go("/settings", "That isn't a MeshHound config export.")
+        try:
+            return await _import_config(request, u, doc)
+        except (KeyError, TypeError, ValueError, AttributeError) as e:
+            return go("/settings", f"Couldn't read that config file ({type(e).__name__}). Nothing after the error was imported.")
+
+    async def _import_config(request: Request, u: dict, doc: dict):
+        db, hub = db_(request), hub_(request)
+        existing = {r["name"] for r in await db.all("SELECT name FROM monitors")}
+        idmap, added = {}, 0
+        for m in doc.get("monitors") or []:
+            if m.get("type") not in TYPES or m.get("name") in existing:
+                continue
+            new_id = await db.execute(
+                "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
+                "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (m["name"], m["type"], json.dumps(m.get("config") or {}), int(m.get("interval") or 60),
+                 int(m.get("retries") or 0), float(m.get("timeout") or 10), m.get("criticality") or "normal",
+                 m.get("tags") or "", int(m.get("paused") or 0),
+                 secrets.token_urlsafe(16) if m["type"] == "push" else None, time.time()))
+            idmap[m.get("id")] = (new_id, m.get("depends_on"))
+            added += 1
+        for new_id, old_dep in idmap.values():
+            if old_dep in idmap:
+                await db.execute("UPDATE monitors SET depends_on=? WHERE id=?", (idmap[old_dep][0], new_id))
+        for t in doc.get("targets") or []:
+            if t.get("kind") in TARGET_KINDS:
+                await db.execute("INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) "
+                                 "VALUES(?,?,?,?,?,?,?)", (t.get("name") or t["kind"], t["kind"],
+                                                           json.dumps(t.get("config") or {}), int(t.get("enabled", 1)),
+                                                           t.get("min_criticality") or "normal",
+                                                           t.get("mode") or "always", time.time()))
+        for k, v in (doc.get("settings") or {}).items():
+            if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token"):
+                await db.set_setting(k, v)
+        for new_id, _ in idmap.values():
+            await hub.reload_monitor(new_id)
+        await db.log("admin", f"{u['username']} imported a config file ({added} monitors)")
+        return go("/settings", f"Imported {added} monitor(s). Radio settings are not imported; set them on the Radio page.")
+
+    @app.get("/healthz", response_class=PlainTextResponse)
+    async def healthz():
+        return "ok"
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        return JSONResponse({"name": "MeshHound", "short_name": "MeshHound", "start_url": "/", "display": "standalone",
+                             "background_color": "#091A23", "theme_color": "#0C1F28",
+                             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
+                            media_type="application/manifest+json")
+
+    return app

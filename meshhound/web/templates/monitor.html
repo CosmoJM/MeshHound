@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% block title %}{{ m.name }} · MeshHound{% endblock %}
+{% block content %}
+<h1>{{ m.name }} <span class="pill {{ m.status or 'pending' }}">{{ m.status or 'pending' }}</span></h1>
+<div class="card">
+  <div class="row">
+    <div><div class="muted">Type</div>{{ TYPES[m.type].label }}</div>
+    <div><div class="muted">Every</div>{{ m.interval }} s · {{ m.retries }} retr{{ 'y' if m.retries == 1 else 'ies' }}</div>
+    <div><div class="muted">Importance</div>{{ m.criticality }}</div>
+    <div><div class="muted">State since</div>{{ m.since|ago }}</div>
+  </div>
+  <p class="muted">{{ m.last_msg or '' }}</p>
+  {% if dep %}<p>Depends on <a href="/monitors/{{ dep.id }}">{{ dep.name }}</a>: while that is down, this one won't alert on its own.</p>{% endif %}
+  {% if push_url %}<label>Push URL</label><div class="mono">{{ push_url }}</div>
+  <div class="help">Have your job call this URL (GET or POST) every run. Add <code>?status=down&amp;msg=…</code> to report a failure.</div>{% endif %}
+  {% if user.role == 'admin' %}
+  <div class="actions">
+    <a class="btn" href="/monitors/{{ m.id }}/edit">Edit</a>
+    <form method="post" action="/monitors/{{ m.id }}/check"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Check now</button></form>
+    <form method="post" action="/monitors/{{ m.id }}/{{ 'resume' if m.paused else 'pause' }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ 'Resume' if m.paused else 'Pause' }}</button></form>
+    <form method="post" action="/monitors/{{ m.id }}/delete" data-confirm="Delete {{ m.name }} and its history?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete</button></form>
+  </div>
+  {% endif %}
+</div>
+<h2>Incidents</h2>
+<div class="card">{% if incidents %}<table><tr><th>Started</th><th>Lasted</th><th>Cause</th></tr>
+{% for i in incidents %}<tr><td>{{ i.started|clock }}</td><td>{{ human_duration(i.ended - i.started) if i.ended else 'ongoing' }}</td><td>{{ i.cause }}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted">None recorded.</p>{% endif %}</div>
+<h2>Recent checks</h2>
+<div class="card"><table><tr><th>Time</th><th>Result</th><th>ms</th><th>Detail</th></tr>
+{% for r in results %}<tr><td>{{ r.ts|clock }}</td><td><span class="pill {{ 'up' if r.ok else 'down' }}">{{ 'ok' if r.ok else 'fail' }}</span></td><td>{{ r.ms|round|int if r.ms is not none else '' }}</td><td>{{ r.msg }}</td></tr>{% endfor %}
+</table></div>
+{% endblock %}

@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meshhound"
+dynamic = ["version"]
+description = "Off-grid monitoring & alerts over MeshCore LoRa: an Uptime-Kuma-style watchdog that still reaches you when the internet is down."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "CosmoJM" }]
+keywords = ["meshcore", "lora", "monitoring", "uptime", "alerts", "off-grid", "homelab"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Operating System :: POSIX :: Linux",
+  "Topic :: System :: Monitoring",
+  "Framework :: FastAPI",
+]
+dependencies = [
+  "meshcore>=2.3.25,<3",
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "jinja2>=3.1",
+  "python-multipart>=0.0.9",
+  "aiosqlite>=0.20",
+  "argon2-cffi>=23.1",
+  "apprise>=1.8",
+  "httpx>=0.27",
+  "dnspython>=2.6",
+  "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+bumble = ["bumble>=0.0.200"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+
+[project.scripts]
+meshhound = "meshhound.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/CosmoJM/meshhound"
+
+[tool.setuptools.dynamic]
+version = { attr = "meshhound.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["meshhound*"]
+
+[tool.setuptools.package-data]
+meshhound = ["web/templates/*.html", "web/static/*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

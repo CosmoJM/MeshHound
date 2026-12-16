@@ -1,0 +1,143 @@
+"""SQLite storage: one aiosqlite connection, WAL mode, numbered migrations."""
+from __future__ import annotations
+
+import json
+import os
+import time
+from typing import Any, Iterable
+
+import aiosqlite
+
+MIGRATIONS: list[str] = [
+    # 1: initial schema
+    """
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE users (
+        id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, pw_hash TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'user', can_chat INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL);
+    CREATE TABLE sessions (
+        token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        csrf TEXT NOT NULL, created REAL NOT NULL, expires REAL NOT NULL);
+    CREATE TABLE monitors (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
+        interval INTEGER NOT NULL DEFAULT 60, retries INTEGER NOT NULL DEFAULT 2, timeout REAL NOT NULL DEFAULT 10,
+        criticality TEXT NOT NULL DEFAULT 'normal', tags TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0,
+        depends_on INTEGER REFERENCES monitors(id) ON DELETE SET NULL, push_token TEXT, created REAL NOT NULL);
+    CREATE TABLE monitor_state (
+        monitor_id INTEGER PRIMARY KEY REFERENCES monitors(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'pending', since REAL, fails INTEGER NOT NULL DEFAULT 0,
+        last_check REAL, last_ms REAL, last_msg TEXT);
+    CREATE TABLE results (
+        id INTEGER PRIMARY KEY, monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+        ts REAL NOT NULL, ok INTEGER NOT NULL, ms REAL, msg TEXT);
+    CREATE INDEX results_mon_ts ON results(monitor_id, ts);
+    CREATE TABLE incidents (
+        id INTEGER PRIMARY KEY, monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+        started REAL NOT NULL, ended REAL, cause TEXT);
+    CREATE TABLE targets (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL, config TEXT NOT NULL DEFAULT '{}',
+        enabled INTEGER NOT NULL DEFAULT 1, min_criticality TEXT NOT NULL DEFAULT 'normal',
+        mode TEXT NOT NULL DEFAULT 'always', created REAL NOT NULL);
+    CREATE TABLE outbox (
+        id INTEGER PRIMARY KEY, target_id INTEGER REFERENCES targets(id) ON DELETE CASCADE, created REAL NOT NULL,
+        title TEXT, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0,
+        next_try REAL NOT NULL, last_error TEXT, sent_at REAL);
+    CREATE INDEX outbox_status ON outbox(status, next_try);
+    CREATE TABLE mesh_messages (
+        id INTEGER PRIMARY KEY, ts REAL NOT NULL, direction TEXT NOT NULL, kind TEXT NOT NULL,
+        channel_idx INTEGER, peer TEXT, sender TEXT, text TEXT NOT NULL, snr REAL, status TEXT);
+    CREATE INDEX mesh_ts ON mesh_messages(ts);
+    CREATE TABLE events (
+        id INTEGER PRIMARY KEY, ts REAL NOT NULL, level TEXT NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL);
+    CREATE INDEX events_ts ON events(ts);
+    """,
+]
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "instance_name": "MeshHound",
+    "batch_seconds": 20,            # collect state changes this long, then send one message per target
+    "mesh_budget_per_hour": 10,     # max mesh messages per hour (airtime etiquette)
+    "mesh_max_bytes": 130,
+    "quiet_hours": "",              # e.g. "22:00-07:00": only critical alerts during this window
+    "retention_days": 30,
+    "radio": {"type": "none"},      # see radio/manager.py
+    "mesh_commands": False,         # answer !status from allowed contacts
+    "mesh_command_contacts": [],    # public-key prefixes allowed to send commands
+    "webhook_token": "",
+}
+
+
+class DB:
+    def __init__(self, path: str):
+        self.path = path
+        self.conn: aiosqlite.Connection | None = None
+
+    async def open(self) -> None:
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
+        new = not os.path.exists(self.path)
+        self.conn = await aiosqlite.connect(self.path)
+        if new:
+            os.chmod(self.path, 0o600)
+        self.conn.row_factory = aiosqlite.Row
+        await self.conn.execute("PRAGMA journal_mode=WAL")
+        await self.conn.execute("PRAGMA foreign_keys=ON")
+        await self.migrate()
+
+    async def close(self) -> None:
+        if self.conn:
+            await self.conn.close()
+            self.conn = None
+
+    async def migrate(self) -> None:
+        (ver,) = await (await self.conn.execute("PRAGMA user_version")).fetchone()
+        for i, sql in enumerate(MIGRATIONS[ver:], start=ver + 1):
+            await self.conn.executescript(sql)
+            await self.conn.execute(f"PRAGMA user_version={i}")
+        await self.conn.commit()
+
+    # --- helpers -------------------------------------------------------------
+    async def execute(self, sql: str, params: Iterable = ()) -> int:
+        cur = await self.conn.execute(sql, tuple(params))
+        await self.conn.commit()
+        return cur.lastrowid
+
+    async def all(self, sql: str, params: Iterable = ()) -> list[dict]:
+        rows = await (await self.conn.execute(sql, tuple(params))).fetchall()
+        return [dict(r) for r in rows]
+
+    async def one(self, sql: str, params: Iterable = ()) -> dict | None:
+        row = await (await self.conn.execute(sql, tuple(params))).fetchone()
+        return dict(row) if row else None
+
+    # --- settings ------------------------------------------------------------
+    async def get_setting(self, key: str) -> Any:
+        row = await self.one("SELECT value FROM settings WHERE key=?", (key,))
+        if row is None:
+            return DEFAULT_SETTINGS.get(key)
+        return json.loads(row["value"])
+
+    async def set_setting(self, key: str, value: Any) -> None:
+        await self.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                           (key, json.dumps(value)))
+
+    async def settings(self) -> dict[str, Any]:
+        out = dict(DEFAULT_SETTINGS)
+        for r in await self.all("SELECT key, value FROM settings"):
+            out[r["key"]] = json.loads(r["value"])
+        return out
+
+    # --- events log ----------------------------------------------------------
+    async def log(self, source: str, text: str, level: str = "info") -> None:
+        await self.execute("INSERT INTO events(ts,level,source,text) VALUES(?,?,?,?)", (time.time(), level, source, text))
+
+    async def prune(self, days: int) -> None:
+        cut = time.time() - days * 86400
+        for table, col in (("results", "ts"), ("events", "ts"), ("mesh_messages", "ts")):
+            await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))
+        await self.conn.execute("DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped') AND created < ?", (cut,))
+        await self.conn.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+        await self.conn.commit()
+
+
+def loads(s: str | None) -> dict:
+    return json.loads(s) if s else {}

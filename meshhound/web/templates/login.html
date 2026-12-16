@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Log in · MeshHound{% endblock %}
+{% block content %}
+<div class="auth">
+  <div class="logo"><img src="/static/icon-192.png" alt="MeshHound"></div>
+  <div class="card">
+    <form method="post">
+      <input type="hidden" name="next" value="{{ next }}">
+      <label>Username</label><input name="username" required autofocus autocomplete="username">
+      <label>Password</label><input name="password" type="password" required autocomplete="current-password">
+      <div class="actions"><button class="primary">Log in</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

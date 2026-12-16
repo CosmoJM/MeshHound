@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Users · MeshHound{% endblock %}
+{% block content %}
+<h1>Users</h1>
+<p class="muted">One admin runs MeshHound; users can see the status page and (if allowed) use mesh chat.</p>
+<div class="card"><table><tr><th>User</th><th>Role</th><th>Chat</th><th></th></tr>
+{% for x in users %}<tr><td>{{ x.username }}</td><td>{{ x.role }}</td><td>{{ 'yes' if x.can_chat or x.role == 'admin' else 'no' }}</td>
+<td><details><summary>Manage</summary>
+<form method="post" action="/users/{{ x.id }}/password"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input name="password" type="password" minlength="10" placeholder="new password" required><button class="ghost" style="margin-top:.4rem">Set password</button></form>
+{% if x.id != user.id %}<form method="post" action="/users/{{ x.id }}/delete" data-confirm="Delete {{ x.username }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" style="margin-top:.4rem">Delete</button></form>{% endif %}
+</details></td></tr>{% endfor %}</table></div>
+<h2>Add a user</h2>
+<form method="post" action="/users/new" class="card">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <div class="row"><div><label>Username</label><input name="username" required></div><div><label>Password</label><input name="password" type="password" minlength="10" required></div></div>
+  <label>Role</label><select name="role"><option value="user">User (view + chat)</option><option value="admin">Admin (everything)</option></select>
+  <label><input type="checkbox" name="can_chat" checked>Can use mesh chat</label>
+  <div class="actions"><button class="primary">Add user</button></div>
+</form>
+{% endblock %}

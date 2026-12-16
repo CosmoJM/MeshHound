@@ -1,0 +1,82 @@
+<p align="center"><img src="assets/brand/logo.png" alt="MeshHound: off-grid monitoring & alerts" width="520"></p>
+
+**MeshHound** watches your home lab like Uptime Kuma does, and it can still reach you when the internet or the power is
+out. Alerts go out over **[MeshCore](https://meshcore.io/) LoRa** radio as well as regular notifications. While things are
+up, you can also use your home MeshCore node from your phone's browser.
+
+<p align="center"><img src="docs/screenshots/dashboard-desktop.png" alt="MeshHound dashboard" width="720"></p>
+
+## What it does
+- **Watches anything:** ping, TCP ports, websites (status code, keyword, certificate expiry), DNS records,
+  "is the internet up?", push/heartbeat URLs for cron jobs and backups, and **MeshCore nodes going quiet** (e.g. your
+  solar repeater).
+- **Alerts over the mesh:** to a **private channel** (your family's phones running the MeshCore app) or as **direct
+  messages** with delivery ACKs and retries. Messages are short (≤ 130 bytes) and grouped:
+  `MH DOWN: Router+3, NAS | UP: Plex`.
+- **Regular notifications too:** ntfy, Pushover, Telegram, Discord, email, Home Assistant and
+  [100+ more via Apprise](https://github.com/caronc/apprise/wiki).
+- **Outage mode:** when the internet is down, alerts go over LoRa and regular notifications wait until it's back.
+- **Polite on the air:** only state changes are sent (never heartbeats), changes are batched, messages have an hourly cap,
+  and nothing goes to public channels unless you choose it.
+- **Smart grouping:** "the NAS depends on the router", so one router outage means one alert, not ten.
+- **Use your node remotely:** a web chat for channels and DMs, a contacts list, and radio status and adverts.
+- **For the whole family:** one admin plus view/chat users; works well on phones and can be installed as a home-screen app.
+- **Bring your Uptime Kuma monitors:** import a Kuma backup in one click. Any app can also send a mesh message through
+  MeshHound's webhook.
+- **Small:** about 60 MB of RAM. Runs on a Raspberry Pi, an old PC, a VM, a NAS container, or even a
+  [UniFi Cloud Key Gen1](docs/HARDWARE.md) rescued from the e-waste pile.
+
+<p align="center"><img src="docs/screenshots/dashboard-phone.png" alt="On a phone" width="260"> &nbsp; <img src="docs/screenshots/alerts-phone.png" alt="Alert targets" width="260"></p>
+
+## What you need
+- A **MeshCore companion radio** (Heltec V3/T114, RAK WisBlock, Seeed WIO Tracker L1, T-Deck, …) running companion
+  firmware. MeshHound connects to it over **Bluetooth**, **USB serial** or **Wi-Fi (TCP)**.
+- A Linux box to run MeshHound on, ideally on a UPS or battery together with your router, so it keeps running during
+  an outage.
+- People to alert: their phones with the MeshCore app, in range of your mesh.
+
+## Install
+**One line** (Debian, Ubuntu, Raspberry Pi OS; x86_64, arm64 or armv7):
+```bash
+curl -fsSL https://raw.githubusercontent.com/CosmoJM/meshhound/main/install.sh | sudo bash
+```
+It asks two questions, installs into `/opt/meshhound` with its own Python, and starts a service. Then open
+`http://<that-box>:8787/` and the first-run page walks you through it: create the admin account, connect the radio, add
+an alert target, add monitors.
+
+**Docker:** see [docs/INSTALL.md](docs/INSTALL.md#docker). Everything else (upgrades, Bluetooth notes, reverse proxy,
+uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
+
+## Quick tour
+1. **Radio** → choose how the radio is connected → **Save & connect**. Then **Create a private channel** and share
+   its key with your family's MeshCore apps.
+2. **Alerts** → add the channel (and/or your ntfy/Telegram/… URL) as a target → **Send test**.
+3. **Status** → **+ Add monitor**. Good first ones: *Internet reachable*, your router (ping), your NAS, Home Assistant.
+   Mark the router as **critical**, and make the other monitors **depend on** it.
+4. Optional: set **quiet hours**, add family members under **Settings → Users**, and import your Uptime Kuma backup.
+
+## Sending your own messages to the mesh
+```bash
+curl -X POST http://meshhound.lan:8787/api/notify \
+  -H 'X-MeshHound-Token: <token from Settings>' -H 'Content-Type: application/json' \
+  -d '{"text":"Freezer temperature high"}'
+```
+Push monitors work like Kuma's: `GET http://meshhound.lan:8787/api/push/<token>` (add `?status=down&msg=…` to report a
+failure).
+
+## Project status
+**v0.1: the first public release.** Its Bluetooth link has been tested with a Seeed WIO Tracker L1, but it has not yet seen
+in long-term use. Planned next: repeater telemetry thresholds (e.g. battery voltage), a public status page, MQTT for
+Home Assistant, a UPS/NUT monitor and a map of heard nodes. See [docs/DESIGN.md](docs/DESIGN.md) and the
+[changelog](CHANGELOG.md).
+
+Ideas, bug reports and pull requests are welcome. Please read [SECURITY.md](SECURITY.md) before reporting a security issue.
+
+## Credits
+- [meshcore_py](https://github.com/meshcore-dev/meshcore_py) by the MeshCore developers: the radio protocol.
+- [Apprise](https://github.com/caronc/apprise): regular notifications.
+- [Google Bumble](https://github.com/google/bumble): Bluetooth on old kernels.
+- [msutara/uck-gen1](https://github.com/msutara/uck-gen1): Debian 11 for the Cloud Key Gen1.
+- Inspired by [Uptime Kuma](https://github.com/louislam/uptime-kuma).
+
+MIT License. MeshHound isn't affiliated with the MeshCore project.

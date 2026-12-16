@@ -1,0 +1,24 @@
+# MeshHound with Docker Compose.  Start: docker compose up -d   Then open http://<this-box>:8787/
+services:
+  meshhound:
+    image: ghcr.io/cosmojm/meshhound:latest
+    container_name: meshhound
+    restart: unless-stopped
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./data:/data
+    environment:
+      - TZ=America/New_York          # your time zone (used for quiet hours and the log)
+
+    # --- Wi-Fi (TCP) radios need nothing extra. ---
+    # --- USB serial radio: uncomment and point at your device ---
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    # group_add: ["dialout"]
+    # --- Bluetooth via the host's BlueZ: uncomment these ---
+    # network_mode: host               # (then remove the ports: section)
+    # user: "0"                        # BlueZ's D-Bus policy only lets root / the bluetooth group talk to it
+    # volumes:
+    #   - ./data:/data
+    #   - /run/dbus:/run/dbus:ro

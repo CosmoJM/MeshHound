@@ -1,0 +1,244 @@
+"""Owns the single MeshCore companion-radio connection: connect, reconnect with backoff, send, receive."""
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import time
+from typing import Any, Awaitable, Callable
+
+log = logging.getLogger("meshhound.radio")
+
+RADIO_TYPES = {
+    "none": "No radio (mesh alerts disabled)",
+    "ble": "Bluetooth (BlueZ, most Linux boxes)",
+    "bumble": "Bluetooth direct over USB (old kernels, e.g. Cloud Key Gen1)",
+    "tcp": "Wi-Fi companion (TCP)",
+    "serial": "USB serial companion",
+}
+
+
+class RadioManager:
+    BACKOFF = (5, 10, 30, 60, 120, 300)
+
+    def __init__(self, on_message: Callable[[dict], Awaitable[None]] | None = None,
+                 on_status: Callable[[str, str], Awaitable[None]] | None = None):
+        self.cfg: dict = {"type": "none"}
+        self.on_message = on_message
+        self.on_status = on_status
+        self.mc = None
+        self._cx = None               # reused across reconnects for bumble (keeps USB transport)
+        self._task: asyncio.Task | None = None
+        self._lost = asyncio.Event()
+        self._send_lock = asyncio.Lock()
+        self.connected = False
+        self.state = "off"
+        self.last_error = ""
+        self.since: float | None = None
+        self.self_info: dict = {}
+        self.battery_mv: int | None = None
+        self.channels: list[dict] = []
+
+    # --- lifecycle ---------------------------------------------------------
+    async def configure(self, cfg: dict) -> None:
+        await self.stop()
+        self.cfg = dict(cfg or {"type": "none"})
+        if self.cfg.get("type", "none") != "none":
+            self._task = asyncio.create_task(self._run(), name="radio")
+
+    async def stop(self) -> None:
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except (asyncio.CancelledError, Exception):
+                pass
+            self._task = None
+        await self._teardown()
+        if self._cx is not None and hasattr(self._cx, "close"):
+            try:
+                await self._cx.close()
+            except Exception:
+                pass
+        self._cx = None
+        self.state = "off"
+
+    def _make_connection(self):
+        from meshcore import BLEConnection, SerialConnection, TCPConnection
+        c, t = self.cfg, self.cfg.get("type")
+        if t == "tcp":
+            return TCPConnection(c["host"], int(c.get("port") or 5000))
+        if t == "serial":
+            return SerialConnection(c["serial_port"], int(c.get("baud") or 115200))
+        if t == "ble":
+            return BLEConnection(address=c.get("address") or None, pin=c.get("pin") or None)
+        if t == "bumble":
+            if self._cx is None:
+                from .bumble_cx import BumbleConnection
+                self._cx = BumbleConnection(c.get("transport") or "usb:0", address=c.get("address") or None,
+                                            pin=c.get("pin") or None,
+                                            keystore=os.path.join(c.get("data_dir", "."), "bumble-keys.json"))
+            return self._cx
+        raise ValueError(f"unknown radio type {t!r}")
+
+    async def _set_state(self, state: str, detail: str = "") -> None:
+        changed = state != self.state
+        self.state = state
+        if detail:
+            self.last_error = detail if state != "connected" else ""
+        if changed and self.on_status:
+            await self.on_status(state, detail)
+
+    async def _run(self) -> None:
+        from meshcore import EventType, MeshCore
+        attempt = 0
+        while True:
+            await self._set_state("connecting")
+            self._lost.clear()
+            try:
+                cx = self._make_connection()
+                mc = MeshCore(cx, default_timeout=10)
+                res = await mc.connect()
+                if res is None:
+                    raise ConnectionError("radio did not answer")
+                self.mc = mc
+                mc.subscribe(EventType.DISCONNECTED, self._on_disconnect)
+                mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_rx)
+                mc.subscribe(EventType.CONTACT_MSG_RECV, self._on_rx)
+                await mc.start_auto_message_fetching()
+                self.self_info = dict(mc.self_info or {})
+                await self.refresh()
+                self.connected, self.since, attempt = True, time.time(), 0
+                await self._set_state("connected", f"{self.self_info.get('name', '?')}")
+                await self._lost.wait()
+                raise ConnectionError("link lost")
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001 - any failure means retry
+                self.connected = False
+                await self._teardown()
+                wait = self.BACKOFF[min(attempt, len(self.BACKOFF) - 1)]
+                attempt += 1
+                await self._set_state("waiting", f"{type(e).__name__}: {e}"[:200])
+                log.warning("radio: %s; retry in %ss", e, wait)
+                await asyncio.sleep(wait)
+
+    async def _teardown(self) -> None:
+        mc, self.mc = self.mc, None
+        self.connected = False
+        if mc is not None:
+            try:
+                await asyncio.wait_for(mc.disconnect(), 15)
+            except Exception:
+                pass
+
+    async def _on_disconnect(self, ev) -> None:
+        self._lost.set()
+
+    async def _on_rx(self, ev) -> None:
+        p = dict(ev.payload or {})
+        text = p.get("text", "")
+        msg = {"ts": time.time(), "direction": "in", "snr": p.get("SNR")}
+        if p.get("type") == "CHAN" or "channel_idx" in p:
+            sender, sep, body = text.partition(": ")
+            msg.update(kind="chan", channel_idx=p.get("channel_idx"), sender=sender if sep else "",
+                       text=body if sep else text, peer=None)
+        else:
+            prefix = p.get("pubkey_prefix", "")
+            c = self.contact_by_prefix(prefix)
+            msg.update(kind="dm", channel_idx=None, peer=prefix,
+                       sender=(c or {}).get("adv_name", prefix), text=text)
+        if self.on_message:
+            await self.on_message(msg)
+
+    # --- info --------------------------------------------------------------
+    async def refresh(self) -> None:
+        """Re-read battery, contacts and channels from the radio."""
+        mc = self.mc
+        if mc is None:
+            return
+        try:
+            r = await mc.commands.get_bat()
+            if r and isinstance(r.payload, dict):
+                self.battery_mv = r.payload.get("level")
+            await mc.commands.get_contacts()
+            chans = []
+            for i in range(8):
+                r = await mc.commands.get_channel(i)
+                p = getattr(r, "payload", None) or {}
+                if isinstance(p, dict) and p.get("channel_name"):
+                    chans.append({"idx": i, "name": p["channel_name"]})
+            self.channels = chans
+        except Exception as e:  # keep the link; info is best-effort
+            log.info("radio refresh failed: %s", e)
+
+    def contacts(self) -> dict:
+        mc = self.mc
+        return dict(mc.contacts) if mc is not None else {}
+
+    def contact_by_prefix(self, prefix: str) -> dict | None:
+        prefix = (prefix or "").lower()
+        if not prefix:
+            return None
+        for pk, c in self.contacts().items():
+            if pk.lower().startswith(prefix):
+                return c
+        return None
+
+    def status(self) -> dict[str, Any]:
+        return {"type": self.cfg.get("type", "none"), "state": self.state, "connected": self.connected,
+                "since": self.since, "error": self.last_error, "name": self.self_info.get("name"),
+                "public_key": self.self_info.get("public_key"), "freq": self.self_info.get("radio_freq"),
+                "bw": self.self_info.get("radio_bw"), "sf": self.self_info.get("radio_sf"),
+                "tx_power": self.self_info.get("tx_power"), "battery_mv": self.battery_mv,
+                "channels": self.channels, "contacts": len(self.contacts())}
+
+    # --- sending -----------------------------------------------------------
+    async def send_channel(self, idx: int, text: str) -> tuple[bool, str]:
+        from meshcore import EventType
+        mc = self.mc
+        if mc is None:
+            return False, "radio not connected"
+        async with self._send_lock:
+            try:
+                r = await mc.commands.send_chan_msg(int(idx), text)
+            except Exception as e:
+                return False, f"{type(e).__name__}: {e}"
+        if r is None or r.type == EventType.ERROR:
+            return False, f"radio refused: {getattr(r, 'payload', None)}"
+        return True, "sent"
+
+    async def send_dm(self, pubkey: str, text: str) -> tuple[bool, str]:
+        """Direct message with the library's retry + flood fallback. Returns (ok, 'acked'|'error')."""
+        mc = self.mc
+        if mc is None:
+            return False, "radio not connected"
+        contact = self.contact_by_prefix(pubkey)
+        if contact is None:
+            return False, "contact not on radio"
+        async with self._send_lock:
+            try:
+                r = await mc.commands.send_msg_with_retry(contact, text, max_attempts=3)
+            except Exception as e:
+                return False, f"{type(e).__name__}: {e}"
+        return (True, "acked") if r is not None else (False, "no ack")
+
+    async def send_advert(self, flood: bool = False) -> bool:
+        mc = self.mc
+        if mc is None:
+            return False
+        async with self._send_lock:
+            r = await mc.commands.send_advert(flood=flood)
+        return r is not None
+
+    async def set_channel(self, idx: int, name: str, secret: bytes) -> tuple[bool, str]:
+        from meshcore import EventType
+        mc = self.mc
+        if mc is None:
+            return False, "radio not connected"
+        async with self._send_lock:
+            r = await mc.commands.set_channel(int(idx), name, secret)
+        if r is None or r.type == EventType.ERROR:
+            return False, f"radio refused: {getattr(r, 'payload', None)}"
+        await self.refresh()
+        return True, "ok"

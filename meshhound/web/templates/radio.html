@@ -1,0 +1,56 @@
+{% extends "base.html" %}{% block title %}Radio · MeshHound{% endblock %}
+{% block content %}
+<h1>Radio <span class="pill {{ radio.state }}">{{ radio.state }}</span></h1>
+<div class="card">
+  {% if radio.connected %}
+  <div class="row">
+    <div><div class="muted">Node</div><b>{{ radio.name }}</b></div>
+    <div><div class="muted">Radio</div>{{ radio.freq }} MHz · BW {{ radio.bw }} · SF {{ radio.sf }} · {{ radio.tx_power }} dBm</div>
+    <div><div class="muted">Battery</div>{{ '%.2f V'|format(radio.battery_mv / 1000) if radio.battery_mv else '–' }}</div>
+    <div><div class="muted">Connected</div>{{ radio.since|ago }}</div>
+  </div>
+  <div class="help mono">{{ radio.public_key }}</div>
+  {% elif radio.type == 'none' %}<p>No radio set up yet. Pick how MeshHound talks to your MeshCore companion radio below.</p>
+  {% else %}<p>Not connected{% if radio.error %}: <span class="muted">{{ radio.error }}</span>{% endif %}. MeshHound keeps retrying on its own.</p>{% endif %}
+  {% if user.role == 'admin' and radio.connected %}
+  <div class="actions">
+    <form method="post" action="/radio/advert"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Send advert (zero hop)</button></form>
+    <form method="post" action="/radio/refresh"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Refresh</button></form>
+  </div>{% endif %}
+</div>
+
+{% if radio.connected %}
+<h2>Channels</h2>
+<div class="card"><table><tr><th>Slot</th><th>Name</th></tr>{% for c in radio.channels %}<tr><td>{{ c.idx }}</td><td>{{ c.name }}</td></tr>{% endfor %}</table>
+{% if user.role == 'admin' %}
+<details style="margin-top:.8rem"><summary><b>+ Create a private channel</b> (recommended for alerts)</summary>
+<form method="post" action="/radio/channel">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <div class="row"><div><label>Slot</label><select name="idx">{% for i in range(1, 8) %}<option {{ 'disabled' if i in radio.channels|map(attribute='idx')|list }}>{{ i }}</option>{% endfor %}</select></div>
+  <div><label>Name</label><input name="name" maxlength="31" placeholder="e.g. Family"></div></div>
+  <div class="help">MeshHound makes a random secret key. Afterwards you'll see it once, to add the same channel on your family's phones.</div>
+  <div class="actions"><button class="primary">Create channel</button></div>
+</form></details>{% endif %}
+</div>
+<h2>Contacts ({{ contacts|length }})</h2>
+<div class="card"><table><tr><th>Name</th><th>Type</th><th>Key</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:'companion',2:'repeater',3:'room',4:'sensor'}.get(c.type, c.type) }}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table></div>
+{% endif %}
+
+{% if user.role == 'admin' %}
+<h2>Connection</h2>
+<form method="post" action="/radio/settings" class="card">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <label>How is the radio connected?</label>
+  <select name="type" data-radio-type>{% for k, v in RADIO_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.get('type', 'none') }}>{{ v }}</option>{% endfor %}</select>
+  <div data-for="ble bumble">
+    <label>Bluetooth address (optional)</label><input name="address" value="{{ cfg.get('address', '') }}" placeholder="blank = first radio named MeshCore-…">
+    <label>Bluetooth PIN</label><input name="pin" inputmode="numeric" maxlength="6" placeholder="{{ 'saved: leave blank to keep' if cfg.get('type') in ('ble','bumble') else '6 digits, shown on the radio or set in its app' }}">
+    <div class="help">Disconnect the radio from your phone app first: it only takes one Bluetooth connection at a time.</div>
+  </div>
+  <div data-for="bumble"><label>USB transport</label><input name="transport" value="{{ cfg.get('transport', 'usb:0') }}"><div class="help">Bumble transport, e.g. <code>usb:0</code> or <code>usb:0CF3:3004</code>. MeshHound takes the adapter over from the kernel while it runs.</div></div>
+  <div data-for="tcp"><div class="row"><div><label>Radio IP</label><input name="host" value="{{ cfg.get('host', '') }}"></div><div><label>Port</label><input name="port" value="{{ cfg.get('port', 5000) }}"></div></div></div>
+  <div data-for="serial"><div class="row"><div><label>Serial port</label><input name="serial_port" value="{{ cfg.get('serial_port', '/dev/ttyUSB0') }}"></div><div><label>Baud</label><input name="baud" value="{{ cfg.get('baud', 115200) }}"></div></div></div>
+  <div class="actions"><button class="primary">Save &amp; connect</button></div>
+</form>
+{% endif %}
+{% endblock %}

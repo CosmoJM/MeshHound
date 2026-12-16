@@ -1,0 +1,546 @@
+"""The running MeshHound instance: scheduler, alert engine, delivery queue (outbox) and the radio."""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+import logging
+import secrets
+import time
+from dataclasses import dataclass, field, replace as dc_replace
+
+from .db import DB, loads
+from .monitors import CHECKS, Ctx, Result
+from .radio.manager import RadioManager
+
+log = logging.getLogger("meshhound")
+
+CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
+MESH_KINDS = ("mesh_channel", "mesh_dm")
+
+
+# ----------------------------------------------------------------------------- formatting
+def fit_bytes(text: str, limit: int) -> str:
+    raw = text.encode("utf-8")
+    if len(raw) <= limit:
+        return text
+    cut = raw[: max(0, limit - 1)].decode("utf-8", errors="ignore")
+    return cut.rstrip() + "…" if len("…".encode()) + len(cut.encode()) <= limit else cut
+
+
+def _name_list(names: list[str], room: int) -> str:
+    """'A, B, C (+2)' fitting in `room` bytes."""
+    out = ""
+    for i, n in enumerate(names):
+        rest = len(names) - i - 1
+        cand = (out + ", " if out else "") + n
+        tail = f" (+{rest})" if rest else ""
+        if len((cand + tail).encode()) > room:
+            more = len(names) - i
+            return (out + f" (+{more})") if out else fit_bytes(n, room - 6) + f" (+{more - 1})" * (more > 1)
+        out = cand
+    return out
+
+
+def mesh_text(changes: list["Change"], prefix: str, limit: int) -> str:
+    downs = [c.name + (f"+{c.dependents}" if c.dependents else "") for c in changes if c.new == "down"]
+    ups = [c.name for c in changes if c.new == "up"]
+    parts = []
+    head = f"{prefix} " if prefix else ""
+    budget = limit - len(head.encode())
+    if downs and ups:
+        up_part = "UP: " + _name_list(ups, budget // 3 - 4)
+        parts.append("DOWN: " + _name_list(downs, budget - len(up_part.encode()) - 3 - 6))
+        parts.append(up_part)
+    elif downs:
+        parts.append("DOWN: " + _name_list(downs, budget - 6))
+    else:
+        parts.append("UP: " + _name_list(ups, budget - 4))
+    return fit_bytes(head + " | ".join(parts), limit)
+
+
+def long_text(changes: list["Change"]) -> tuple[str, str]:
+    downs = sum(c.new == "down" for c in changes)
+    ups = sum(c.new == "up" for c in changes)
+    title = ", ".join(p for p in (f"{downs} down" if downs else "", f"{ups} back up" if ups else "") if p)
+    lines = []
+    for c in changes:
+        if c.new == "down":
+            extra = f" (+{c.dependents} dependent)" if c.dependents else ""
+            lines.append(f"DOWN  {c.name}: {c.msg}{extra}")
+        else:
+            took = f" after {human_duration(c.duration)}" if c.duration else ""
+            lines.append(f"UP    {c.name}{took}")
+    return title, "\n".join(lines)
+
+
+def human_duration(s: float) -> str:
+    s = int(s)
+    if s < 90:
+        return f"{s}s"
+    if s < 5400:
+        return f"{s // 60}m"
+    if s < 172800:
+        return f"{s // 3600}h{(s % 3600) // 60:02d}m"
+    return f"{s // 86400}d"
+
+
+def in_quiet_hours(spec: str, now: dt.datetime | None = None) -> bool:
+    if not spec or "-" not in spec:
+        return False
+    now = now or dt.datetime.now()
+    try:
+        a, b = (dt.time.fromisoformat(x.strip()) for x in spec.split("-", 1))
+    except ValueError:
+        return False
+    t = now.time()
+    return (a <= t < b) if a < b else (t >= a or t < b)
+
+
+@dataclass
+class Change:
+    monitor_id: int
+    name: str
+    old: str
+    new: str
+    msg: str
+    criticality: str
+    is_internet: bool
+    duration: float | None = None
+    dependents: int = 0
+    ts: float = field(default_factory=time.time)
+
+
+# ----------------------------------------------------------------------------- hub
+class Hub:
+    def __init__(self, db: DB, data_dir: str = "."):
+        self.db = db
+        self.data_dir = data_dir
+        self.radio = RadioManager(on_message=self._on_mesh_message, on_status=self._on_radio_status)
+        self._tasks: dict[int, asyncio.Task] = {}
+        self._bg: list[asyncio.Task] = []
+        self._pending: list[Change] = []
+        self._flush_task: asyncio.Task | None = None
+        self._outbox_wake = asyncio.Event()
+        self._outbox_lock = asyncio.Lock()
+        self.last_push: dict[int, float] = {}
+        self._check_now: dict[int, asyncio.Event] = {}
+        self.started = time.time()
+
+    # --- lifecycle -----------------------------------------------------------
+    async def start(self) -> None:
+        if not await self.db.get_setting("webhook_token"):
+            await self.db.set_setting("webhook_token", secrets.token_urlsafe(24))
+        await self.apply_radio_settings()
+        for m in await self.db.all("SELECT * FROM monitors"):
+            self._start_monitor(m)
+        self._bg.append(asyncio.create_task(self._outbox_loop(), name="outbox"))
+        self._bg.append(asyncio.create_task(self._housekeeping(), name="housekeeping"))
+        await self.db.log("system", "MeshHound started")
+
+    async def stop(self) -> None:
+        tasks = list(self._tasks.values()) + self._bg + ([self._flush_task] if self._flush_task else [])
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        self._tasks.clear()
+        self._bg.clear()
+        await self.radio.stop()
+
+    async def apply_radio_settings(self) -> None:
+        cfg = dict(await self.db.get_setting("radio") or {"type": "none"})
+        cfg["data_dir"] = self.data_dir
+        await self.radio.configure(cfg)
+
+    # --- monitors ------------------------------------------------------------
+    def _start_monitor(self, m: dict) -> None:
+        if not m["paused"]:
+            self._check_now[m["id"]] = asyncio.Event()
+            self._tasks[m["id"]] = asyncio.create_task(self._monitor_loop(m["id"]), name=f"mon{m['id']}")
+
+    async def reload_monitor(self, mid: int) -> None:
+        old = self._tasks.pop(mid, None)
+        if old:
+            old.cancel()
+            await asyncio.gather(old, return_exceptions=True)
+        m = await self.db.one("SELECT * FROM monitors WHERE id=?", (mid,))
+        if m is None:
+            return
+        if m["paused"]:
+            await self._upsert_state(mid, status="paused", fails=0)
+        elif (await self._state(mid)).get("status") == "paused":
+            await self._upsert_state(mid, status="pending", fails=0)
+        self._start_monitor(m)
+
+    def check_now(self, mid: int) -> None:
+        ev = self._check_now.get(mid)
+        if ev:
+            ev.set()
+
+    def push(self, mid: int) -> None:
+        self.last_push[mid] = time.time()
+        self.check_now(mid)
+
+    async def _state(self, mid: int) -> dict:
+        return await self.db.one("SELECT * FROM monitor_state WHERE monitor_id=?", (mid,)) or {}
+
+    async def _upsert_state(self, mid: int, **kw) -> None:
+        cols = ", ".join(kw)
+        await self.db.execute(
+            f"INSERT INTO monitor_state(monitor_id, {cols}) VALUES(?, {', '.join('?' * len(kw))}) "
+            f"ON CONFLICT(monitor_id) DO UPDATE SET {', '.join(f'{k}=excluded.{k}' for k in kw)}",
+            (mid, *kw.values()))
+
+    async def run_check(self, m: dict) -> Result:
+        ctx = Ctx(last_push=self.last_push.get, radio_contacts=self.radio.contacts,
+                  monitor_id=m["id"], interval=m["interval"])
+        try:
+            return await asyncio.wait_for(CHECKS[m["type"]](loads(m["config"]), float(m["timeout"]), ctx),
+                                          float(m["timeout"]) + 5)
+        except asyncio.TimeoutError:
+            return Result(False, None, "timeout")
+        except Exception as e:  # noqa: BLE001 - a broken check must not kill the loop
+            return Result(False, None, f"check error: {type(e).__name__}: {e}"[:150])
+
+    async def _monitor_loop(self, mid: int) -> None:
+        await asyncio.sleep(secrets.randbelow(3000) / 1000)   # spread start-up load
+        first_done = False
+        while True:
+            m = await self.db.one("SELECT * FROM monitors WHERE id=?", (mid,))
+            if m is None or m["paused"]:
+                return
+            if m["type"] == "push" and not first_done:
+                first_done = True
+                # after a (re)start, give the job one full window to check in before judging it
+                if self.last_push.get(mid) is None:
+                    grace = int(loads(m["config"]).get("grace") or m["interval"])
+                    try:
+                        await asyncio.wait_for(self._check_now.setdefault(mid, asyncio.Event()).wait(), grace)
+                    except asyncio.TimeoutError:
+                        pass
+                    self._check_now[mid].clear()
+                    continue
+            res = await self.run_check(m)
+            retrying = await asyncio.shield(self.record(m, res))
+            wait = min(m["interval"], 20) if retrying else m["interval"]
+            ev = self._check_now.setdefault(mid, asyncio.Event())
+            try:
+                await asyncio.wait_for(ev.wait(), wait)
+            except asyncio.TimeoutError:
+                pass
+            ev.clear()
+
+    async def record(self, m: dict, res: Result) -> bool:
+        """Store a result and apply the state machine. Returns True while retrying a failure."""
+        now = time.time()
+        mid = m["id"]
+        await self.db.conn.execute("INSERT INTO results(monitor_id, ts, ok, ms, msg) VALUES(?,?,?,?,?)",
+                                   (mid, now, int(res.ok), res.ms, res.msg))
+        await self.db.conn.commit()
+        st = await self._state(mid)
+        status, fails, since = st.get("status", "pending"), st.get("fails", 0), st.get("since")
+        new, retrying = status, False
+        if res.ok:
+            fails = 0
+            new = "up"
+        else:
+            fails += 1
+            if fails > m["retries"]:
+                new = "down"
+            else:
+                retrying = status != "down"
+                new = status if status in ("up", "down") else "pending"
+        if new != status:
+            since = now
+        await self._upsert_state(mid, status=new, fails=fails, since=since, last_check=now,
+                                 last_ms=res.ms, last_msg=res.msg)
+        if new != status and new in ("up", "down"):
+            await self._transition(m, status, new, res.msg, now)
+        return retrying
+
+    async def _transition(self, m: dict, old: str, new: str, msg: str, now: float) -> None:
+        mid = m["id"]
+        duration = None
+        if new == "down":
+            await self.db.execute("INSERT INTO incidents(monitor_id, started, cause) VALUES(?,?,?)", (mid, now, msg))
+        else:
+            inc = await self.db.one("SELECT * FROM incidents WHERE monitor_id=? AND ended IS NULL "
+                                    "ORDER BY id DESC LIMIT 1", (mid,))
+            if inc:
+                await self.db.execute("UPDATE incidents SET ended=? WHERE id=?", (now, inc["id"]))
+                duration = now - inc["started"]
+        await self.db.log("monitor", f"{m['name']}: {old} → {new} ({msg})", "warn" if new == "down" else "info")
+        if old == "pending" and new == "up":
+            return                                                # first good check: nothing to report
+        self._pending.append(Change(mid, m["name"], old, new, msg, m["criticality"], m["type"] == "internet",
+                                    duration))
+        if self._flush_task is None or self._flush_task.done():
+            self._flush_task = asyncio.create_task(self._flush_later(), name="alert-batch")
+
+    # --- alert engine --------------------------------------------------------
+    async def _flush_later(self) -> None:
+        while self._pending:
+            await asyncio.sleep(float(await self.db.get_setting("batch_seconds") or 0))
+            await self.flush_alerts()
+
+    async def internet_down(self) -> bool:
+        row = await self.db.one("SELECT COUNT(*) n FROM monitors m JOIN monitor_state s ON s.monitor_id=m.id "
+                                "WHERE m.type='internet' AND m.paused=0 AND s.status='down'")
+        return bool(row and row["n"])
+
+    async def flush_alerts(self) -> None:
+        changes, self._pending = self._pending, []
+        if not changes:
+            return
+        # keep only the latest change per monitor; drop flaps that ended where they started
+        latest: dict[int, Change] = {}
+        first_old: dict[int, str] = {}
+        for c in changes:
+            first_old.setdefault(c.monitor_id, c.old)
+            latest[c.monitor_id] = c
+        changes = [c for mid, c in latest.items()
+                   if not (first_old[mid] == c.new or (first_old[mid] == "pending" and c.new == "up"))]
+        outage = await self.internet_down()
+        if not outage:
+            await self.release_held()
+        if not changes:
+            return
+        # dependency grouping: a DOWN child whose parent is also down is folded into the parent
+        states = {r["id"]: r for r in await self.db.all(
+            "SELECT m.id, m.depends_on, s.status FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id")}
+
+        def root_down(mid: int, seen=()) -> int | None:
+            p = states.get(mid, {}).get("depends_on")
+            if p and p not in seen and states.get(p, {}).get("status") == "down":
+                return root_down(p, seen + (mid,)) or p
+            return None
+
+        roots = {c.monitor_id: root_down(c.monitor_id) for c in changes if c.new == "down"}
+
+        def fold(sel: list[Change]) -> list[Change]:
+            ids = {c.monitor_id for c in sel if c.new == "down"}
+            out = {c.monitor_id: dc_replace(c, dependents=0) for c in sel}
+            for c in sel:
+                r = roots.get(c.monitor_id)
+                if r is not None and r in ids:
+                    out[r].dependents += 1
+                    del out[c.monitor_id]
+            return [c for c in out.values()]
+
+        s = await self.db.settings()
+        quiet = in_quiet_hours(s.get("quiet_hours", ""))
+        internet_change = any(c.is_internet for c in changes)
+        for t in await self.db.all("SELECT * FROM targets WHERE enabled=1"):
+            sel = [c for c in changes if CRIT_ORDER.get(c.criticality, 1) >= CRIT_ORDER.get(t["min_criticality"], 1)]
+            if quiet:
+                sel = [c for c in sel if c.criticality == "critical"]
+            sel = fold(sel)
+            if not sel:
+                continue
+            if t["kind"] in MESH_KINDS:
+                if t["mode"] == "outage_only" and not (outage or internet_change):
+                    continue
+                body = mesh_text(sel, (await self.db.get_setting("mesh_prefix")) or "MH", int(s["mesh_max_bytes"]))
+                await self.enqueue(t["id"], body)
+            else:
+                title, body = long_text(sel)
+                await self.enqueue(t["id"], body, title=f"{s['instance_name']}: {title}",
+                                   status="held" if outage else "queued")
+
+    async def enqueue(self, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
+        oid = await self.db.execute("INSERT INTO outbox(target_id, created, title, body, status, next_try) "
+                                    "VALUES(?,?,?,?,?,?)", (target_id, time.time(), title, body, status, time.time()))
+        self._outbox_wake.set()
+        return oid
+
+    async def release_held(self) -> None:
+        n = await self.db.one("SELECT COUNT(*) n FROM outbox WHERE status='held'")
+        if n and n["n"]:
+            await self.db.execute("UPDATE outbox SET status='queued', next_try=? WHERE status='held'", (time.time(),))
+            await self.db.log("alerts", f"internet back: releasing {n['n']} held notification(s)")
+            self._outbox_wake.set()
+
+    async def send_test(self, target_id: int) -> None:
+        await self.enqueue(target_id, "MeshHound test message", title="MeshHound test")
+
+    async def webhook_message(self, text: str, target_id: int | None = None) -> int:
+        """Inbound webhook → mesh targets (or one given target)."""
+        limit = int(await self.db.get_setting("mesh_max_bytes"))
+        if target_id:
+            targets = await self.db.all("SELECT * FROM targets WHERE id=? AND enabled=1", (target_id,))
+        else:
+            targets = await self.db.all("SELECT * FROM targets WHERE enabled=1 AND kind IN ('mesh_channel','mesh_dm')")
+        for t in targets:
+            await self.enqueue(t["id"], fit_bytes(text, limit) if t["kind"] in MESH_KINDS else text)
+        return len(targets)
+
+    # --- outbox worker -------------------------------------------------------
+    async def _mesh_sent_last_hour(self) -> tuple[int, float | None]:
+        row = await self.db.one("SELECT COUNT(*) n, MIN(ts) first FROM mesh_messages WHERE direction='out' "
+                                "AND sender='MeshHound' AND ts > ?", (time.time() - 3600,))
+        return row["n"], row["first"]
+
+    async def _log_tx(self, kind: str, cfg: dict, text: str, status: str) -> None:
+        await self.db.execute(
+            "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status) VALUES(?,?,?,?,?,?,?,?)",
+            (time.time(), "out", kind, cfg.get("channel_idx") if kind == "chan" else None,
+             cfg.get("contact") if kind == "dm" else None, "MeshHound", text, status))
+
+    async def _outbox_loop(self) -> None:
+        while True:
+            try:
+                await self.process_outbox()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("outbox error")
+            try:
+                await asyncio.wait_for(self._outbox_wake.wait(), 5)
+            except asyncio.TimeoutError:
+                pass
+            self._outbox_wake.clear()
+
+    async def process_outbox(self) -> None:
+        async with self._outbox_lock:
+            await self._process_outbox()
+
+    async def _process_outbox(self) -> None:
+        now = time.time()
+        outage = await self.internet_down()
+        if outage:
+            await self.db.execute("UPDATE outbox SET status='held' WHERE status='queued' AND target_id IN "
+                                  "(SELECT id FROM targets WHERE kind='apprise')")
+        else:
+            await self.release_held()
+        rows = await self.db.all(
+            "SELECT o.*, t.kind, t.config tconfig, t.name tname FROM outbox o JOIN targets t ON t.id=o.target_id "
+            "WHERE o.status='queued' AND o.next_try<=? ORDER BY o.id LIMIT 20", (now,))
+        budget = int(await self.db.get_setting("mesh_budget_per_hour") or 10)
+        for o in rows:
+            cfg = loads(o["tconfig"])
+            if o["kind"] in MESH_KINDS:
+                if now - o["created"] > 12 * 3600:
+                    await self._finish(o, "dropped", "older than 12 h")
+                    continue
+                if not self.radio.connected:
+                    await self.db.execute("UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
+                                          (now + 15, "radio not connected", o["id"]))
+                    continue
+                n, first = await self._mesh_sent_last_hour()
+                if n >= budget:
+                    await self.db.execute("UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
+                                          ((first or now) + 3601, "hourly mesh budget used", o["id"]))
+                    continue
+                if o["kind"] == "mesh_channel":
+                    ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
+                else:
+                    ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"])
+                await self._log_tx("chan" if o["kind"] == "mesh_channel" else "dm", cfg, o["body"],
+                                   info if ok else "failed: " + info)
+                if ok:
+                    await self._finish(o, "acked" if info == "acked" else "sent")
+                else:
+                    await self._retry(o, info)
+            elif o["kind"] == "apprise":
+                ok, info = await self._apprise(cfg.get("url", ""), o["title"] or "MeshHound", o["body"])
+                if ok:
+                    await self._finish(o, "sent")
+                else:
+                    await self._retry(o, info)
+            else:
+                await self._finish(o, "failed", f"unknown target kind {o['kind']}")
+
+    async def _finish(self, o: dict, status: str, err: str | None = None) -> None:
+        await self.db.execute("UPDATE outbox SET status=?, sent_at=?, last_error=?, attempts=attempts+1 WHERE id=?",
+                              (status, time.time(), err, o["id"]))
+        if status in ("failed", "dropped"):
+            await self.db.log("delivery", f"{o['tname']}: {status} ({err})", "warn")
+
+    async def _retry(self, o: dict, err: str) -> None:
+        attempts = o["attempts"] + 1
+        if attempts >= 5:
+            await self._finish(o, "failed", err)
+            return
+        await self.db.execute("UPDATE outbox SET attempts=?, next_try=?, last_error=? WHERE id=?",
+                              (attempts, time.time() + 30 * 2 ** attempts, err, o["id"]))
+
+    @staticmethod
+    async def _apprise(url: str, title: str, body: str) -> tuple[bool, str]:
+        import apprise
+
+        def go() -> bool:
+            a = apprise.Apprise()
+            if not a.add(url):
+                raise ValueError("Apprise doesn't understand that URL")
+            return bool(a.notify(body=body, title=title))
+        try:
+            ok = await asyncio.to_thread(go)
+            return ok, "sent" if ok else "service refused the message"
+        except Exception as e:
+            return False, f"{type(e).__name__}: {e}"[:200]
+
+    # --- radio events --------------------------------------------------------
+    async def _on_radio_status(self, state: str, detail: str) -> None:
+        if state in ("connected", "waiting"):
+            await self.db.log("radio", f"{state}{': ' + detail if detail else ''}",
+                              "info" if state == "connected" else "warn")
+        if state == "connected":
+            self._outbox_wake.set()
+
+    async def _on_mesh_message(self, msg: dict) -> None:
+        await self.db.execute(
+            "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, snr) VALUES(?,?,?,?,?,?,?,?)",
+            (msg["ts"], "in", msg["kind"], msg.get("channel_idx"), msg.get("peer"), msg.get("sender"), msg["text"],
+             msg.get("snr")))
+        if msg["kind"] == "dm" and msg["text"].strip().lower() in ("!status", "status?"):
+            s = await self.db.settings()
+            allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
+            peer = (msg.get("peer") or "").lower()
+            if s.get("mesh_commands") and any(peer.startswith(a) or a.startswith(peer) for a in allowed if a):
+                n, _ = await self._mesh_sent_last_hour()
+                if n >= int(s.get("mesh_budget_per_hour") or 10):
+                    await self.db.log("mesh", f"!status from {peer[:12]} ignored: hourly mesh budget used", "warn")
+                    return
+                line = await self.status_line(int(s["mesh_max_bytes"]))
+                ok, info = await self.radio.send_dm(peer, line)
+                await self._log_tx("dm", {"contact": peer}, line, info if ok else "failed: " + info)
+
+    async def status_line(self, limit: int = 130) -> str:
+        rows = await self.db.all("SELECT m.name, s.status FROM monitors m LEFT JOIN monitor_state s "
+                                 "ON s.monitor_id=m.id WHERE m.paused=0")
+        down = [r["name"] for r in rows if r["status"] == "down"]
+        up = sum(r["status"] == "up" for r in rows)
+        if not down:
+            return fit_bytes(f"MH: all {up} OK", limit)
+        return fit_bytes(f"MH: {up} OK, DOWN: " + _name_list(down, limit - 20), limit)
+
+    # --- housekeeping --------------------------------------------------------
+    async def _housekeeping(self) -> None:
+        while True:
+            await asyncio.sleep(3600)
+            try:
+                await self.db.prune(int(await self.db.get_setting("retention_days") or 30))
+                await self.radio.refresh()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("housekeeping")
+
+    # --- dashboard data ------------------------------------------------------
+    async def dashboard(self) -> list[dict]:
+        mons = await self.db.all(
+            "SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg FROM monitors m "
+            "LEFT JOIN monitor_state s ON s.monitor_id=m.id ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE")
+        day = time.time() - 86400
+        stats = {r["monitor_id"]: r for r in await self.db.all(
+            "SELECT monitor_id, AVG(ok) up, AVG(ms) ms FROM results WHERE ts>? GROUP BY monitor_id", (day,))}
+        for m in mons:
+            st = stats.get(m["id"], {})
+            m["uptime24"] = None if st.get("up") is None else round(st["up"] * 100, 2)
+            m["avg_ms"] = None if st.get("ms") is None else round(st["ms"])
+            m["bars"] = [r["ok"] for r in await self.db.all(
+                "SELECT ok FROM (SELECT ok, ts FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 30) ORDER BY ts",
+                (m["id"],))]
+            m["status"] = m["status"] or ("paused" if m["paused"] else "pending")
+            m["config"] = json.loads(m["config"])
+        return mons
