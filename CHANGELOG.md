@@ -45,6 +45,11 @@ The big hardening and features release. Highlights:
 - On connect, MeshHound sets the radio's clock only when it is more than 10 minutes off and this computer's clock has
   been set. The radio's own counters (uptime, airtime, noise floor, packets) show on the Radio page.
 
+### Documentation
+- The README has a row of badges (CI, Docker image check, license) and a short comparison with Uptime Kuma and
+  MeshMonitor (T-505). The browser tests in CI now also record an outage demo with the fake radio as a GIF
+  (`tests/test_demo_gif.py`, in the `screenshots` artifact), ready for the README.
+
 ### Fixes
 - MQTT publishing could stop MeshHound from shutting down on Python 3.11 (a cancel lost inside `asyncio.wait_for`).
 - With "reduce motion" turned on, every style change ran as a near-instant transition; transitions are now off.

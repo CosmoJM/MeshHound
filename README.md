@@ -1,10 +1,21 @@
 <p align="center"><img src="assets/brand/logo.png" alt="MeshHound: off-grid monitoring & alerts" width="520"></p>
 
+<p align="center">
+  <a href="https://github.com/CosmoJM/meshhound/actions/workflows/ci.yml"><img src="https://github.com/CosmoJM/meshhound/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/CosmoJM/meshhound/actions/workflows/docker-check.yml"><img src="https://github.com/CosmoJM/meshhound/actions/workflows/docker-check.yml/badge.svg?branch=main" alt="Docker image check"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
 **MeshHound** watches your home lab like Uptime Kuma does, and it can still reach you when the internet or the power is
 out. Alerts go out over **[MeshCore](https://meshcore.io/) LoRa** radio as well as regular notifications. While things are
 up, you can also use your home MeshCore node from your phone's browser.
 
 <p align="center"><img src="docs/screenshots/dashboard-desktop.png" alt="MeshHound dashboard" width="720"></p>
+
+<!-- The outage demo (T-505). CI's browser job makes it from the fake radio (tests/test_demo_gif.py) and puts it in
+the "screenshots" artifact; once it is saved as docs/screenshots/outage-demo.gif, use this line in place of this comment:
+<p align="center"><img src="docs/screenshots/outage-demo.gif" alt="The NAS goes down, one short alert goes out over LoRa, and one more when it is back" width="720"></p>
+-->
 
 ## What it does
 - **Watches anything:** ping, TCP ports, websites (status code, keyword, certificate expiry), DNS records,
@@ -30,6 +41,22 @@ up, you can also use your home MeshCore node from your phone's browser.
   [UniFi Cloud Key Gen1](docs/HARDWARE.md) rescued from the e-waste pile.
 
 <p align="center"><img src="docs/screenshots/dashboard-phone.png" alt="On a phone" width="260"> &nbsp; <img src="docs/screenshots/alerts-phone.png" alt="Alert targets" width="260"></p>
+
+## How it compares
+
+MeshHound owes a lot to [Uptime Kuma](https://github.com/louislam/uptime-kuma), and it can import a Kuma backup. If
+you don't need alerts over the radio, Uptime Kuma is the more complete monitor. [MeshMonitor](https://meshmonitor.org/)
+and similar Meshtastic-based dashboards watch the mesh itself, which MeshHound only does for MeshCore nodes. This is how
+they differ as far as we know (December 2026); corrections are welcome.
+
+| | MeshHound | Uptime Kuma | MeshMonitor |
+|---|---|---|---|
+| Main job | Watch a home lab, alert over LoRa | Watch websites and services | Dashboard for a mesh network |
+| Checks your services (web, ping, DNS, Docker, …) | Yes | Yes, more kinds | No |
+| Sends its alerts over LoRa radio | Yes, over MeshCore | No | Not that we know of |
+| Watches mesh nodes (gone quiet, battery) | MeshCore nodes | No | Yes |
+| Mesh networks | MeshCore | None | Meshtastic, and MeshCore too |
+| Notification services | 100+ through Apprise | 90+ built in | Apprise and Web Push |
 
 ## What you need
 - A **MeshCore companion radio** (Heltec V3/T114, RAK WisBlock, Seeed WIO Tracker L1, T-Deck, …) running companion

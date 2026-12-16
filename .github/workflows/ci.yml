@@ -59,9 +59,10 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev,e2e]"
       - run: python -m playwright install --with-deps chromium
-      - run: pytest tests/test_browser.py tests/test_form_labels.py -v
+      - run: pytest tests/test_browser.py tests/test_form_labels.py tests/test_demo_gif.py -v
         env:
           SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+          DEMO_GIF: ${{ runner.temp }}/screenshots/outage-demo.gif  # the README's demo, from the fake radio
       - uses: actions/upload-artifact@v7
         if: always()
         with:

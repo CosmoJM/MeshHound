@@ -105,6 +105,16 @@ pip install -e ".[dev,e2e]" && python -m playwright install chromium
 SCREENSHOT_DIR=/tmp/shots pytest tests/test_browser.py -v
 ```
 
+The README's outage demo comes from `tests/test_demo_gif.py`. It seeds a home lab (Router, NAS, Plex depending on
+the NAS, Home Assistant) against a local web stub and the fake radio, fails the NAS, and screenshots the Status page
+and the chat as the alert goes out over the private channel and as the NAS comes back. `tests/gif.py` turns the
+screenshots into a looping GIF in pure Python (no Pillow). It runs only when `DEMO_GIF` names the file to write; CI
+sets it, so every run's `screenshots` artifact has `outage-demo.gif`. To make it yourself:
+
+```bash
+DEMO_GIF=docs/screenshots/outage-demo.gif pytest tests/test_demo_gif.py -v
+```
+
 Without Playwright or Chromium the browser tests are skipped. `tests/test_form_labels.py` runs everywhere: it checks
 that every form field on every page has a label (or `aria-label`) and that ids are unique. So does
 `tests/test_accessibility_static.py`, which reads the stylesheet and pages for the rules below.
