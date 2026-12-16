@@ -8,8 +8,8 @@ up, you can also use your home MeshCore node from your phone's browser.
 
 ## What it does
 - **Watches anything:** ping, TCP ports, websites (status code, keyword, certificate expiry), DNS records,
-  "is the internet up?", push/heartbeat URLs for cron jobs and backups, and **MeshCore nodes going quiet** (e.g. your
-  solar repeater).
+  "is the internet up?", push/heartbeat URLs for cron jobs and backups, **MeshCore nodes going quiet** (e.g. your
+  solar repeater), and a **repeater's health** (battery, noise, airtime, restarts) with charts.
 - **Alerts over the mesh:** to a **private channel** (your family's phones running the MeshCore app) or as **direct
   messages** with delivery ACKs and retries. Messages are short (≤ 130 bytes) and grouped:
   `MH DOWN: Router+3, NAS | UP: Plex`.
@@ -76,6 +76,28 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
   rather than sent late.
 - **Sends per mesh DM** (default 3, 1 to 5): how many times one direct message is sent while waiting for its delivery
   ACK. The first two follow the known path; the third and later flood the mesh, so keep this low on a busy mesh.
+
+## Watching a repeater's health
+The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,
+noise floor, how much of the time it transmits (airtime), packets waiting to send, how long it has been running, and
+its last SNR. It goes down when a reading crosses a limit you set, when the repeater has just restarted, or when it
+doesn't answer. The monitor page shows the latest reading and charts of the last 7 days.
+
+Each check is a request and an answer on the air, so it checks every 15 minutes by default, never more often than
+every 5, and spreads checks out a little so several repeaters never ask at once. Leave **Also read its telemetry** off
+unless the node has sensors you want in the history; it costs a second request.
+
+**The password.** Most repeaters answer status requests only after a login. Use the repeater's **admin password** or
+its **guest password**:
+- A new repeater's admin password is `password` until someone changes it. If you set the repeater up, it's the one you
+  chose; if someone else runs it, ask them for the guest password.
+- You can set or change them on the repeater itself: connect it over USB at [config.meshcore.io](https://config.meshcore.io)
+  or in a serial console and use `password <new>` (admin) or `set guest.password <new>` (guest). The MeshCore app's
+  remote admin screen can do it over the air once you're logged in as admin.
+- A repeater with no guest password set may answer without one: leave the field blank.
+
+MeshHound stores the password encrypted, never shows it again (leave the field blank to keep it), and leaves it out of
+the config download unless you tick **Include secrets**.
 
 ## Asking MeshHound from the mesh
 Send `!status` and MeshHound answers with one line, like `MH: 12 OK, DOWN: NAS, Printer`. Turn it on under

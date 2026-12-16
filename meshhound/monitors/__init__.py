@@ -50,6 +50,8 @@ class Ctx:
         interval: int = 60,
         mesh_node: Callable[[str], dict | None] = lambda _pk: None,
         listening_since: float | None = None,
+        node_status: Callable[..., Awaitable[tuple]] | None = None,
+        last_stats: dict | None = None,
     ):
         self.last_push = last_push
         self.radio_contacts = radio_contacts
@@ -57,6 +59,10 @@ class Ctx:
         self.interval = interval
         self.mesh_node = mesh_node  # full public key -> {"last_heard": ..., "snr": ...} from MeshHound's own radio
         self.listening_since = listening_since  # when the radio link came up
+        # (full public key, password, with_telemetry) -> (status, telemetry, why): asks a repeater over the mesh
+        self.node_status = node_status
+        self.last_stats = last_stats  # the previous health reading of this monitor's node, if any
+        self.stats: dict | None = None  # set by a check that read a node's health, for the history
 
 
 def _ms(t0: float) -> float:
@@ -278,13 +284,8 @@ async def check_push(cfg: dict, timeout: float, ctx: Ctx) -> Result:
 
 
 # --- MeshCore node last heard ---------------------------------------------------
-async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
-    """Down when MeshHound hasn't heard the node for `max_minutes` of listening.
-
-    "Heard" is MeshHound's own clock: when its radio received an advert, a path update or a message from the node.
-    The advert's own timestamp comes from the node's clock, which can be wrong or zero. Time when the radio link was
-    down doesn't count, since nothing could be heard then.
-    """
+def find_node(cfg: dict, ctx: Ctx) -> str | Result:
+    """The full public key of the configured node (name or key prefix), or a failed Result saying why not."""
     key = (cfg.get("node") or "").strip().lower()
     contacts = ctx.radio_contacts()
     if not contacts or ctx.listening_since is None:
@@ -293,10 +294,102 @@ async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
         (p for p, c in contacts.items() if p.lower().startswith(key) or (c.get("adv_name") or "").lower() == key),
         None,
     )
-    if pk is None:
-        return Result(False, None, "node not in radio's contacts")
+    return pk.lower() if pk else Result(False, None, "node not in radio's contacts")
+
+
+def human_uptime(secs: int) -> str:
+    if secs >= 86400:
+        return f"{secs // 86400} d"
+    if secs >= 3600:
+        return f"{secs // 3600} h"
+    return f"{secs // 60} min"
+
+
+def airtime_pct(st: dict, last: dict | None) -> float | None:
+    """Share of time the node spent transmitting since the last reading (since it started, on the first reading or
+    after a restart). meshcore_py reports both airtime and uptime in seconds."""
+    up, air = st.get("uptime"), st.get("airtime")
+    if not isinstance(up, int) or not isinstance(air, int) or up <= 0:
+        return None
+    if last and last.get("uptime") is not None and last.get("airtime") is not None and up > last["uptime"]:
+        d_up, d_air = up - last["uptime"], air - last["airtime"]
+        if d_air >= 0:
+            return round(100 * d_air / d_up, 1)
+    return round(100 * air / up, 1)
+
+
+async def check_mesh_repeater(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    """Ask a repeater or room server for its status over the mesh and compare it with the limits.
+
+    Costs one request and one answer of airtime (plus a login after the node restarts), which is why this type
+    checks every 15 minutes by default and never more often than every 5.
+    """
+    pk = find_node(cfg, ctx)
+    if isinstance(pk, Result):
+        return pk
+    if ctx.node_status is None:
+        return Result(False, None, "radio not connected")
+    t0 = time.perf_counter()
+    st, telemetry, why = await ctx.node_status(pk, cfg.get("password") or "", bool(cfg.get("read_telemetry")))
+    ms = _ms(t0)
+    if st is None:
+        heard = (ctx.mesh_node(pk) or {}).get("last_heard")
+        ago = f"; last heard {int((time.time() - heard) / 60)} min ago" if heard else ""
+        return Result(False, None, f"{why}{ago}")
+    stats = {
+        "battery_mv": st.get("bat"),
+        "noise_floor": st.get("noise_floor"),
+        "tx_queue": st.get("tx_queue_len"),
+        "uptime": st.get("uptime"),
+        "airtime": st.get("airtime"),
+        "airtime_pct": airtime_pct(st, ctx.last_stats),
+        "last_snr": st.get("last_snr"),
+        "last_rssi": st.get("last_rssi"),
+        "telemetry": telemetry,
+    }
+    ctx.stats = stats
+    problems = []
+    low = cfg.get("min_battery_mv")
+    if low and stats["battery_mv"] is not None and stats["battery_mv"] < low:
+        problems.append(f"battery {stats['battery_mv'] / 1000:.2f} V")
+    noisy = cfg.get("max_noise_floor")
+    if noisy is not None and stats["noise_floor"] is not None and stats["noise_floor"] > noisy:
+        problems.append(f"noise floor {stats['noise_floor']} dBm")
+    busy = cfg.get("max_airtime_pct")
+    if busy and stats["airtime_pct"] is not None and stats["airtime_pct"] > busy:
+        problems.append(f"airtime {stats['airtime_pct']}%")
+    queue = cfg.get("max_tx_queue")
+    if queue and stats["tx_queue"] is not None and stats["tx_queue"] > queue:
+        problems.append(f"{stats['tx_queue']} packets waiting to send")
+    window = cfg.get("reboot_minutes")
+    if window and stats["uptime"] is not None and stats["uptime"] < window * 60:
+        problems.append(f"restarted {human_uptime(stats['uptime'])} ago")
+    if problems:
+        return Result(False, ms, ", ".join(problems))
+    parts = []
+    if stats["battery_mv"]:
+        parts.append(f"{stats['battery_mv'] / 1000:.2f} V")
+    if stats["noise_floor"] is not None:
+        parts.append(f"noise {stats['noise_floor']} dBm")
+    if stats["airtime_pct"] is not None:
+        parts.append(f"airtime {stats['airtime_pct']}%")
+    if stats["uptime"] is not None:
+        parts.append(f"up {human_uptime(stats['uptime'])}")
+    return Result(True, ms, ", ".join(parts) or "answered")
+
+
+async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    """Down when MeshHound hasn't heard the node for `max_minutes` of listening.
+
+    "Heard" is MeshHound's own clock: when its radio received an advert, a path update or a message from the node.
+    The advert's own timestamp comes from the node's clock, which can be wrong or zero. Time when the radio link was
+    down doesn't count, since nothing could be heard then.
+    """
+    pk = find_node(cfg, ctx)
+    if isinstance(pk, Result):
+        return pk
     now = time.time()
-    heard = (ctx.mesh_node(pk.lower()) or {}).get("last_heard")
+    heard = (ctx.mesh_node(pk) or {}).get("last_heard")
     limit = int(cfg.get("max_minutes") or 180)
     quiet = (now - max(heard or 0, ctx.listening_since)) / 60  # minutes of listening without hearing it
     ago = f"last heard {int((now - heard) / 60)} min ago" if heard else "not heard yet"
@@ -367,6 +460,43 @@ TYPES: dict[str, dict] = {
         "fields": [
             Field("node", "Node name or public-key prefix", required=True),
             Field("max_minutes", "Down if not heard for (minutes)", "int", 180),
+        ],
+    },
+    "mesh_repeater": {
+        "label": "MeshCore repeater health",
+        "check": check_mesh_repeater,
+        # each check is a request and an answer over the air: slow by default, never fast, and a failed check
+        # isn't retried sooner than this either
+        "default_interval": 900,
+        "min_interval": 300,
+        "default_timeout": 60,
+        "min_timeout": 30,  # a login and a status request can each take several seconds over a few hops
+        "fields": [
+            Field("node", "Repeater or room server (name or public-key prefix)", required=True),
+            Field(
+                "password",
+                "Password (blank if it has none)",
+                "secret",
+                help="The repeater's admin or guest password. Stored encrypted; see the guide for how to find it.",
+            ),
+            Field("min_battery_mv", "Down below this battery voltage (mV, 0 = off)", "int", 3500),
+            Field(
+                "max_noise_floor",
+                "Down if the noise floor is above (dBm, blank = off)",
+                "int",
+                "",
+                help="Usually around -110 to -120 dBm. Higher means interference near the repeater.",
+            ),
+            Field("max_airtime_pct", "Down if it transmits more than this share of the time (%, 0 = off)", "int", 0),
+            Field("max_tx_queue", "Down if more packets than this are waiting to send (0 = off)", "int", 0),
+            Field(
+                "reboot_minutes",
+                "Down for this long after it restarts (minutes, 0 = off)",
+                "int",
+                60,
+                help="Keep it longer than (retries + 1) × the check interval, or a restart won't reach an alert.",
+            ),
+            Field("read_telemetry", "Also read its telemetry (sensors) for the history", "bool", False),
         ],
     },
 }

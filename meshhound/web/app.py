@@ -30,6 +30,7 @@ from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
+from .charts import sparkline
 
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
@@ -392,7 +393,9 @@ def create_app(
         mtype = request.query_params.get("type", "http")
         if mtype not in TYPES:
             mtype = "http"
-        return await monitor_form_ctx(request, u, mtype=mtype)
+        spec = TYPES[mtype]
+        start = {k: spec[f"default_{k}"] for k in ("interval", "timeout") if f"default_{k}" in spec}
+        return await monitor_form_ctx(request, u, mtype=mtype, values=start or None)
 
     async def save_monitor(request: Request, u: dict, mid: int | None):
         db = db_(request)
@@ -407,9 +410,10 @@ def create_app(
                 raise ValueError("Name is required")
             cfg = clean_config(mtype, f)
             seal_secrets(db, mtype, cfg, m)
-            interval = max(20, min(86400, int(f.get("interval") or 60)))
+            spec = TYPES[mtype]
+            interval = max(spec.get("min_interval", 20), min(86400, int(f.get("interval") or 60)))
             retries = max(0, min(20, int(f.get("retries") or 0)))
-            timeout = max(1.0, min(120.0, float(f.get("timeout") or 10)))
+            timeout = max(float(spec.get("min_timeout", 1)), min(120.0, float(f.get("timeout") or 10)))
             dep = int(f["depends_on"]) if f.get("depends_on") else None
             if dep is not None and dep == mid:
                 raise ValueError("A monitor can't depend on itself")
@@ -468,6 +472,24 @@ def create_app(
         hub = hub_(request)
         uptime = [(label, (await hub.uptime(days * 86400, mid)).get(mid, (None, None))) for label, days in UPTIME_SPANS]
         dep = await db.one("SELECT id, name FROM monitors WHERE id=?", (m["depends_on"],)) if m["depends_on"] else None
+        health, charts = None, []
+        if m["type"] == "mesh_repeater":
+            rows = await db.all(
+                "SELECT * FROM node_stats WHERE monitor_id=? AND ts > ? ORDER BY ts LIMIT 2000",
+                (mid, time.time() - 7 * 86400),
+            )
+            health = rows[-1] if rows else None
+            if health and health["telemetry"]:
+                health["readings"] = json.loads(health["telemetry"])
+            charts = [
+                c
+                for c in (
+                    sparkline(rows, "battery_mv", "Battery", "V", scale=0.001),
+                    sparkline(rows, "noise_floor", "Noise floor", "dBm"),
+                    sparkline(rows, "airtime_pct", "Airtime", "%"),
+                )
+                if c
+            ]
         base = str(request.base_url).rstrip("/")
         return page(
             request,
@@ -479,6 +501,8 @@ def create_app(
             incidents=incidents,
             uptime=uptime,
             dep=dep,
+            health=health,
+            charts=charts,
             # the push URL holds a write credential: admins only
             push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] and u["role"] == "admin" else None,
         )

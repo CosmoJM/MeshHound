@@ -24,6 +24,26 @@
   </div>
   {% endif %}
 </div>
+{% if m.type == 'mesh_repeater' %}
+<h2>Repeater health</h2>
+<div class="card">{% if health %}
+  <div class="row">
+    <div><div class="muted">Battery</div>{{ '%.2f V' % (health.battery_mv / 1000) if health.battery_mv else '–' }}</div>
+    <div><div class="muted">Noise floor</div>{{ health.noise_floor ~ ' dBm' if health.noise_floor is not none else '–' }}</div>
+    <div><div class="muted">Airtime</div>{{ health.airtime_pct ~ '%' if health.airtime_pct is not none else '–' }}</div>
+    <div><div class="muted">Waiting to send</div>{{ health.tx_queue if health.tx_queue is not none else '–' }}</div>
+    <div><div class="muted">Running for</div>{{ human_duration(health.uptime) if health.uptime is not none else '–' }}</div>
+    <div><div class="muted">Last SNR</div>{{ health.last_snr ~ ' dB' if health.last_snr is not none else '–' }}</div>
+  </div>
+  <p class="muted">Read {{ health.ts|ago }}.</p>
+  {% if health.readings %}<table><tr><th>Telemetry channel</th><th>Reading</th><th>Value</th></tr>
+  {% for r in health.readings %}<tr><td>{{ r.channel }}</td><td>{{ r.type }}</td><td>{{ r.value }}</td></tr>{% endfor %}</table>{% endif %}
+  <div class="sparks">{% for c in charts %}
+    <figure class="spark"><figcaption>{{ c.label }}: {{ c.last }} {{ c.unit }} <span class="muted">(7 days: {{ c.lo }} to {{ c.hi }})</span></figcaption>
+    <svg viewBox="0 0 300 56" role="img" aria-label="{{ c.label }} over the last 7 days, from {{ c.lo }} to {{ c.hi }} {{ c.unit }}, now {{ c.last }}"><polyline points="{{ c.points }}"/></svg></figure>
+  {% endfor %}</div>
+{% else %}<p class="muted">No reading yet. The first one comes with the next check.</p>{% endif %}</div>
+{% endif %}
 <h2>Incidents</h2>
 <div class="card">{% if incidents %}<table><tr><th>Started</th><th>Lasted</th><th>Cause</th></tr>
 {% for i in incidents %}<tr><td>{{ i.started|clock }}</td><td>{{ human_duration(i.ended - i.started) if i.ended else 'ongoing' }}</td><td>{{ i.cause }}</td></tr>{% endfor %}

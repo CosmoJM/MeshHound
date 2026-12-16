@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
 from .db import DB, loads
-from .monitors import CHECKS, Ctx, Result, secret_fields
+from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
 from .radio.manager import RadioManager
 from .tz import get_zone
 from .vault import VaultError
@@ -325,7 +325,36 @@ class Hub:
             interval=m["interval"],
             mesh_node=self.nodes.get,
             listening_since=self.radio.since if self.radio.connected else None,
+            node_status=self.node_status if self.radio.connected else None,
+            last_stats=await self.db.one(
+                "SELECT * FROM node_stats WHERE monitor_id=? ORDER BY ts DESC LIMIT 1", (m["id"],)
+            )
+            if m["type"] == "mesh_repeater"
+            else None,
         )
+        res = await self._run(m, ctx)
+        if ctx.stats is not None:
+            st = ctx.stats
+            await self.db.execute(
+                "INSERT INTO node_stats(monitor_id, ts, battery_mv, noise_floor, airtime, airtime_pct, tx_queue, "
+                "uptime, last_snr, last_rssi, telemetry) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    m["id"],
+                    time.time(),
+                    st["battery_mv"],
+                    st["noise_floor"],
+                    st["airtime"],
+                    st["airtime_pct"],
+                    st["tx_queue"],
+                    st["uptime"],
+                    st["last_snr"],
+                    st["last_rssi"],
+                    json.dumps(st["telemetry"]) if st["telemetry"] else None,
+                ),
+            )
+        return res
+
+    async def _run(self, m: dict, ctx: Ctx) -> Result:
         cfg = loads(m["config"])
         for name in secret_fields(m["type"]):
             try:
@@ -359,7 +388,11 @@ class Hub:
                     continue
             res = await self.run_check(m)
             retrying = await asyncio.shield(self.record(m, res))
-            wait = min(m["interval"], 20) if retrying else m["interval"]
+            spec = TYPES.get(m["type"], {})
+            floor = spec.get("min_interval", 20)  # checks over the air are never retried quickly
+            wait = max(floor, min(m["interval"], 20)) if retrying else m["interval"]
+            if "min_interval" in spec:  # spread checks over the air: ±10 %, so many repeaters never line up
+                wait *= 0.9 + secrets.randbelow(2001) / 10000
             ev = self._check_now.setdefault(mid, asyncio.Event())
             try:
                 await asyncio.wait_for(ev.wait(), wait)
@@ -767,6 +800,29 @@ class Hub:
             "info" if ok else "warn",
         )
         return ok, info
+
+    async def node_status(self, pubkey: str, password: str, telemetry: bool) -> tuple[dict | None, list | None, str]:
+        """A repeater's status (and telemetry), logging in first when this radio isn't logged in to it.
+
+        A node forgets logins when it restarts, so an unanswered request after an earlier login logs in once more."""
+        fresh = False
+        if password and pubkey[:12] not in self.radio.room_logins:
+            ok, why = await self.radio.login(pubkey, password)
+            if not ok:
+                return None, None, f"login: {why}"
+            fresh = True
+        st, why = await self.radio.request_status(pubkey)
+        if st is None and why == "no answer" and password and not fresh:
+            ok, again = await self.radio.login(pubkey, password)
+            if not ok:
+                return None, None, f"login: {again}"
+            st, why = await self.radio.request_status(pubkey)
+        if st is None:
+            return None, None, why
+        readings = None
+        if telemetry:
+            readings, _ = await self.radio.request_telemetry(pubkey)  # optional: the status alone decides
+        return st, readings, "ok"
 
     async def _room_relogin(self) -> None:
         for key, sealed in (await self.db.get_setting("room_passwords") or {}).items():

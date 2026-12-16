@@ -36,6 +36,7 @@ PAGES = (
     "/monitors/1",
     "/monitors/1/edit",
     "/monitors/new?type=http",
+    "/monitors/new?type=mesh_repeater",
     "/alerts",
     "/radio",
     "/chat",
@@ -174,7 +175,7 @@ def open_details(page, summary_text: str):
 
 # ----------------------------------------------------------------------------------------------- the full flow
 @pytest.mark.timeout(300)
-def test_full_flow(browser, lab):
+def test_full_flow(browser, lab, shots):
     """First run to logout, as one admin would do it, against the fake radio."""
     base, radio, capture = lab["base"], lab["radio"], lab["capture"]
     page = new_page(browser)
@@ -317,6 +318,32 @@ def test_full_flow(browser, lab):
         return " ago</td>" in page.content()
 
     wait_for(heard, 20, "repeater heard")
+
+    # repeater health (T-301): log in with its password, read its status twice, see the readings and the charts
+    page.goto(f"{base}/monitors/new?type=mesh_repeater")
+    assert page.locator("input[name=interval]").input_value() == "900"
+    page.fill("input[name=name]", "Hill repeater health")
+    page.fill("[data-type-fields=mesh_repeater] input[name=node]", "Example Repeater")
+    page.fill("[data-type-fields=mesh_repeater] input[name=password]", "hello")
+    page.click("form.card button.primary")
+    page.wait_for_url(re.compile(r"/monitors/\d+$"))
+    health_url = page.url
+
+    def readings(n):
+        def got():
+            page.goto(health_url)
+            return page.locator(".spark").count() >= n if n else "No reading yet" not in page.content()
+
+        return got
+
+    wait_for(readings(0), 30, "first repeater reading")
+    radio.contacts[repeater].status = {"bat": 3980, "noise_floor": -108, "airtime": 900, "uptime": 90000}
+    page.click("button:has-text('Check now')")
+    wait_for(readings(3), 30, "repeater charts")
+    assert "3.98 V" in page.content()
+    page.screenshot(path=shots / "desktop-dark-repeater-health.png", full_page=True)
+    page.goto(health_url + "/edit")
+    assert "hello" not in page.locator("[data-type-fields=mesh_repeater]").inner_html()
 
     # Uptime Kuma import
     kuma = {"monitorList": [{"name": "Printer", "type": "ping", "hostname": "192.168.1.20", "interval": 60}]}

@@ -21,6 +21,10 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **MeshCore repeater health** monitor: battery, noise floor, airtime, TX queue and restarts of a repeater or room
+  server, read over the mesh with its admin or guest password, with limits for each and charts of the last 7 days on
+  the monitor page. It checks every 15 minutes by default (never more often than every 5, with a little jitter), and a
+  failed check isn't retried sooner. See "Watching a repeater's health" in the README.
 - MeshHound can now log in to a repeater as well as a room server, and ask a repeater or sensor for its status
   (battery, noise floor, airtime, TX queue, uptime, SNR) and telemetry. This is the groundwork for repeater health
   monitors.

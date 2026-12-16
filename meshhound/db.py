@@ -83,6 +83,14 @@ MIGRATIONS: list[str] = [
     CREATE TABLE login_failures (key TEXT NOT NULL, ts REAL NOT NULL);
     CREATE INDEX login_failures_key ON login_failures(key, ts);
     """,
+    # 6: repeater health readings (T-301); airtime is the node's own running total, airtime_pct since the last one
+    """
+    CREATE TABLE node_stats (
+        monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE, ts REAL NOT NULL,
+        battery_mv INTEGER, noise_floor INTEGER, airtime INTEGER, airtime_pct REAL, tx_queue INTEGER,
+        uptime INTEGER, last_snr REAL, last_rssi INTEGER, telemetry TEXT);
+    CREATE INDEX node_stats_monitor ON node_stats(monitor_id, ts);
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -192,7 +200,7 @@ class DB:
         cut = now - days * 86400
         await self.conn.execute("DELETE FROM results WHERE ts < ?", (now - min(raw_days or days, days) * 86400,))
         await self.conn.execute("DELETE FROM results_hourly WHERE hour < ?", (cut,))
-        for table, col in (("events", "ts"), ("mesh_messages", "ts")):
+        for table, col in (("events", "ts"), ("mesh_messages", "ts"), ("node_stats", "ts")):
             await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))  # nosec B608  # literal names
         await self.conn.execute(
             "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped','summarized','interrupted') AND created < ?",

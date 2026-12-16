@@ -33,6 +33,8 @@ the firmware version and board.
   password, is enough for a status request, and whether a repeater with no guest password answers without a login.
 - [ ] Status request: the values MeshHound reads (battery in mV, noise floor, airtime, TX queue, uptime, last SNR) match
   what the MeshCore app shows for the same repeater. Note how long a request two or three hops away takes to answer.
+- [ ] Repeater health monitor: battery mV matches the repeater's own reading; airtime % between two checks is close to
+  what the repeater reports; a power-cycled repeater shows "restarted … ago" and MeshHound logs in again by itself.
 - [ ] Telemetry request: a repeater or sensor with telemetry turned on answers with CayenneLPP readings; note which
   firmware versions answer and which permission they need.
 - [ ] Last heard (T-203): a repeater's flood advert updates **Last heard**, SNR, RSSI and hops on the Radio page.
