@@ -94,7 +94,9 @@ use your own certificate instead: `--cert fullchain.pem --key privkey.pem` (or `
 believes the proxy's `X-Forwarded-Proto` and `X-Forwarded-For` headers only from the addresses in
 `--forwarded-allow-ips` (`MESHHOUND_FORWARDED_ALLOW_IPS`), `127.0.0.1` by default. Add the proxy's address if it runs
 on another machine. Then the login cookie is marked secure and logins are counted against the real client address.
-Caddy example: `meshhound.example.com { reverse_proxy 127.0.0.1:8787 }`.
+Caddy example: `meshhound.example.com { reverse_proxy 127.0.0.1:8787 }`. To serve it under a path such as `example.com/meshhound/`, start it
+with `--root-path /meshhound` (`MESHHOUND_ROOT_PATH`). Configs for Caddy, nginx, Traefik and Nginx Proxy Manager:
+[PROXY.md](PROXY.md).
 
 ## Remote access
 MeshHound listens on your LAN. For access away from home, use a VPN (WireGuard, Tailscale), or put a reverse proxy with

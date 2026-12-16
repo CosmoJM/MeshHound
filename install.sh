@@ -6,6 +6,7 @@
 # Re-run it to upgrade. Options (also as env vars):
 #   --version vX.Y.Z   install a release tag (default: latest release, else main)
 #   --port N           web port (default 8787)
+#   --root-path /P     serve under a sub-path behind a reverse proxy, e.g. /meshhound (docs/PROXY.md)
 #   --bumble           add Bluetooth-direct-over-USB support (old kernels, e.g. UniFi Cloud Key Gen1)
 #   --yes              don't ask questions; use defaults/flags
 #   --uninstall        remove the service and program (keeps /var/lib/meshhound)
@@ -23,6 +24,7 @@ VERSION="${MESHHOUND_VERSION:-}"
 BUMBLE="${MESHHOUND_BUMBLE:-0}"
 YES=0; UNINSTALL=0; PURGE=0; SOURCE="${MESHHOUND_SOURCE:-}"; NOSYSTEMD=0
 PORT_GIVEN=0; [ -n "${MESHHOUND_PORT:-}" ] && PORT_GIVEN=1
+ROOT_PATH="${MESHHOUND_ROOT_PATH:-}"; ROOT_GIVEN=0; [ -n "${MESHHOUND_ROOT_PATH+x}" ] && ROOT_GIVEN=1
 
 c_or=$'\e[38;5;208m'; c_gr=$'\e[32m'; c_rd=$'\e[31m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 say()  { printf '%s\n' "${c_or}▸${c_0} $*"; }
@@ -36,6 +38,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift ;;
     --port) PORT="$2"; PORT_GIVEN=1; shift ;;
+    --root-path) ROOT_PATH="$2"; ROOT_GIVEN=1; shift ;;
     --bumble) BUMBLE=1 ;;
     --yes|-y) YES=1 ;;
     --uninstall) UNINSTALL=1 ;;
@@ -84,6 +87,11 @@ if [ -f /etc/systemd/system/$SVC.service ] && [ "$PORT_GIVEN" = 0 ]; then
   OLDPORT=$(sed -n 's/^Environment=MESHHOUND_PORT=//p' /etc/systemd/system/$SVC.service | head -1)
   if [ -n "$OLDPORT" ]; then PORT="$OLDPORT"; PORT_GIVEN=1; fi
 fi
+if [ -f /etc/systemd/system/$SVC.service ] && [ "$ROOT_GIVEN" = 0 ]; then
+  ROOT_PATH=$(sed -n 's/^Environment=MESHHOUND_ROOT_PATH=//p' /etc/systemd/system/$SVC.service | head -1)
+fi
+[[ -z "$ROOT_PATH" || "$ROOT_PATH" =~ ^(/[A-Za-z0-9._~-]+)+$ ]] || die "--root-path looks like /meshhound (no trailing /)"
+ROOT_ENV=""; [ -n "$ROOT_PATH" ] && ROOT_ENV="Environment=MESHHOUND_ROOT_PATH=$ROOT_PATH"
 if [ -x "$PREFIX/venv/bin/python" ] && "$PREFIX/venv/bin/python" -c "import bumble" 2>/dev/null; then
   BUMBLE=1; ok "Keeping Bluetooth-direct (Bumble) support from the earlier install"
 fi
@@ -180,6 +188,7 @@ Wants=network-online.target
 User=meshhound
 Environment=MESHHOUND_DATA=$DATA
 Environment=MESHHOUND_PORT=$PORT
+$ROOT_ENV
 ExecStart=$PREFIX/venv/bin/meshhound serve
 Restart=always
 RestartSec=5
@@ -204,4 +213,4 @@ else
 fi
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
-printf '\n%s\n\n' "  ${c_b}Open ${c_or}http://${IP:-<this-box>}:$PORT/${c_0}${c_b} on your phone or computer to finish setup.${c_0}"
+printf '\n%s\n\n' "  ${c_b}Open ${c_or}http://${IP:-<this-box>}:$PORT$ROOT_PATH/${c_0}${c_b} on your phone or computer to finish setup.${c_0}"

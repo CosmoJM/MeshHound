@@ -21,6 +21,11 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Reverse proxies and sub-paths: `meshhound serve --root-path /meshhound` (or `MESHHOUND_ROOT_PATH`, or the
+  installer's `--root-path`) serves MeshHound under `example.com/meshhound/`. Links, forms, redirects, scripts,
+  cookies (`Path=/meshhound`), the manifest and the push and webhook URLs all keep the prefix, whether or not the
+  proxy strips it. New docs/PROXY.md with configs for Caddy, nginx, Traefik and Nginx Proxy Manager, and what
+  MeshHound does with forwarded headers.
 - Radio compatibility: MeshHound checks the installed meshcore library before it connects: a version outside
   the tested range (2.3.25 to 2.3.x, now also the install pin) gets one warning in the log and on the Radio page; if a
   part of the library MeshHound needs is missing, the Radio page and the event log say what and how to install a

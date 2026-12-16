@@ -1,5 +1,7 @@
 // Local times, plus auto-refresh of the dashboard tiles and the chat without a page reload.
 (function () {
+  // Served under a sub-path behind a proxy (e.g. /meshhound), every URL starts with ROOT; it's "" at the site root.
+  const ROOT = document.documentElement.dataset.root || "";
   // Times arrive as <time data-ts="epoch"> with UTC text; show them in the viewer's own zone.
   const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } })();
   const pad = n => String(n).padStart(2, "0");
@@ -95,7 +97,7 @@
         body.set("csrf", dash.dataset.csrf);
         body.set("ids", tiles().map(t => t.dataset.id).join(","));
         let ok = false;
-        try { ok = (await fetch("/monitors/order", { method: "POST", body, credentials: "same-origin" })).ok; } catch (e) { ok = false; }
+        try { ok = (await fetch(ROOT + "/monitors/order", { method: "POST", body, credentials: "same-origin" })).ok; } catch (e) { ok = false; }
         out.textContent = ok ? "Saved." : "Couldn't save the order: reload the page and try again.";
       }, 400);
     };
@@ -144,7 +146,7 @@
   if (grid) {
     setInterval(async () => {
       try {
-        const r = await fetch("/api/status", { credentials: "same-origin" });
+        const r = await fetch(ROOT + "/api/status", { credentials: "same-origin" });
         if (!r.ok) return;
         const d = await r.json();
         for (const m of d.monitors) {
@@ -179,7 +181,7 @@
     setInterval(async () => {
       const last = chat.dataset.last || 0;
       try {
-        const r = await fetch(`/api/chat?c=${encodeURIComponent(conv)}&since=${last}`, { credentials: "same-origin" });
+        const r = await fetch(`${ROOT}/api/chat?c=${encodeURIComponent(conv)}&since=${last}`, { credentials: "same-origin" });
         if (!r.ok) return;
         const d = await r.json();
         for (const m of d.messages) {

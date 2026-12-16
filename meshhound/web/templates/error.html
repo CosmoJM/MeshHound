@@ -4,6 +4,6 @@
   <p class="muted mono">Error {{ status }}</p>
   <h1>{{ title }}</h1>
   <p>{{ message }}</p>
-  <div class="actions"><a class="btn primary" href="{{ '/' if user else '/login' }}">{{ 'Go to Status' if user else 'Log in' }}</a></div>
+  <div class="actions"><a class="btn primary" href="{{ root }}{{ '/' if user else '/login' }}">{{ 'Go to Status' if user else 'Log in' }}</a></div>
 </div>
 {% endblock %}

@@ -58,6 +58,11 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("MESHHOUND_FORWARDED_ALLOW_IPS", "127.0.0.1"),
         help="reverse proxies whose X-Forwarded-For/-Proto headers are trusted (comma separated; default 127.0.0.1)",
     )
+    s.add_argument(
+        "--root-path",
+        default=os.environ.get("MESHHOUND_ROOT_PATH", ""),
+        help="serve under a sub-path behind a reverse proxy, e.g. /meshhound (default: the site root); see docs/PROXY.md",
+    )
     r = sub.add_parser("reset-password", help="set a user's password (e.g. a forgotten admin password)")
     r.add_argument("username")
     sub.add_parser("check-ble", help="scan for MeshCore radios over Bluetooth and exit")
@@ -68,6 +73,13 @@ def main(argv: list[str] | None = None) -> int:
     db_path = os.path.join(data, "meshhound.db")
 
     if args.cmd in (None, "serve"):
+        from .web.rootpath import clean_root_path
+
+        try:
+            root = clean_root_path(getattr(args, "root_path", os.environ.get("MESHHOUND_ROOT_PATH", "")))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
         import uvicorn
 
         from .web.app import create_app
@@ -95,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
             tls_kw = {"ssl_certfile": cert, "ssl_keyfile": key}
         scheme = "https" if tls_kw else "http"
-        print(f"MeshHound {__version__}: data in {data}; open {scheme}://<this-box>:{port}/", flush=True)
+        print(f"MeshHound {__version__}: data in {data}; open {scheme}://<this-box>:{port}{root}/", flush=True)
         if print_fp:
             print(f"Certificate SHA-256 fingerprint: {print_fp}", flush=True)
         app = create_app(
@@ -103,8 +115,10 @@ def main(argv: list[str] | None = None) -> int:
             data,
             forwarded_allow_ips=getattr(args, "forwarded_allow_ips", "127.0.0.1"),
             tls_fingerprint=print_fp,
+            root_path=root,
         )
-        # proxy headers are handled inside the app (create_app), so the trusted list is tested with it
+        # proxy headers and the root path are handled inside the app (create_app), so both are tested with it; uvicorn's
+        # own root_path would break a proxy that passes the prefix on instead of stripping it
         uvicorn.run(app, host=host, port=port, log_level="warning", proxy_headers=False, **tls_kw)
         return 0
 

@@ -18,8 +18,8 @@
   {% if radio.library_warning %}<p class="help warn">{{ radio.library_warning }}</p>{% endif %}
   {% if user.role == 'admin' and radio.connected %}
   <div class="actions">
-    <form method="post" action="/radio/advert"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Send advert (zero hop)</button></form>
-    <form method="post" action="/radio/refresh"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Refresh</button></form>
+    <form method="post" action="{{ root }}/radio/advert"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Send advert (zero hop)</button></form>
+    <form method="post" action="{{ root }}/radio/refresh"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Refresh</button></form>
   </div>{% endif %}
 </div>
 
@@ -30,7 +30,7 @@
 {% if user.role == 'admin' and not free %}<p class="help">All {{ radio.max_channels }} channel slots on this radio are in use. Remove a channel in the MeshCore app to make room.</p>
 {% elif user.role == 'admin' %}
 <details style="margin-top:.8rem"><summary><b>+ Create a private channel</b> (recommended for alerts)</summary>
-<form method="post" action="/radio/channel">
+<form method="post" action="{{ root }}/radio/channel">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <div class="row"><div><label for="f-idx">Slot</label><select id="f-idx" name="idx">{% for i in free %}<option>{{ i }}</option>{% endfor %}</select></div>
   <div><label for="f-name">Name</label><input id="f-name" name="name" maxlength="31" placeholder="e.g. Family"></div></div>

@@ -2,11 +2,11 @@
 {% block content %}
 <h1>Mesh chat</h1>
 {% if not radio.connected %}<div class="error">The radio isn't connected: you can read history, but sending won't work.</div>{% endif %}
-<div class="convs">{% for c in convs %}<a href="/chat?c={{ c.key }}" class="{{ 'on' if c.key == cur }}">{{ c.name }}</a>{% endfor %}</div>
+<div class="convs">{% for c in convs %}<a href="{{ root }}/chat?c={{ c.key }}" class="{{ 'on' if c.key == cur }}">{{ c.name }}</a>{% endfor %}</div>
 {% if room %}<div class="card">
   {% if room.since %}<p>Logged in to this room {{ room.since|ago }}. It passes on new posts, and up to 32 you missed when you log in.{% if room.saved %} The password is saved, so MeshHound logs in again after the radio reconnects.{% endif %}</p>
   {% else %}<p>Log in to this room server to see its posts and to post. {% if room.saved %}A saved password is used when the radio reconnects.{% else %}Rooms often use the guest password <span class="mono">hello</span>.{% endif %}</p>{% endif %}
-  <form method="post" action="/chat/login" class="sendrow">
+  <form method="post" action="{{ root }}/chat/login" class="sendrow">
     <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="c" value="{{ cur }}">
     <input type="password" name="password" aria-label="Room password" maxlength="15" autocomplete="off" placeholder="Room password">
     <label><input type="checkbox" name="remember" {{ 'checked' if room.saved }}>Remember</label>
@@ -20,7 +20,7 @@
     <div class="meta">{{ m.ts|clock }}{% if m.snr is not none %} · SNR {{ m.snr }}{% endif %}{% if m.status %} · {{ m.status }}{% endif %}</div></div>
   {% else %}<p class="muted empty">No messages here yet.</p>{% endfor %}
   </div>
-  <form method="post" action="/chat/send" class="sendrow">
+  <form method="post" action="{{ root }}/chat/send" class="sendrow">
     <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="c" value="{{ cur }}">
     <input name="text" aria-label="Message" maxlength="150" autocomplete="off" placeholder="Message" required><button class="primary">Send</button>
   </form>

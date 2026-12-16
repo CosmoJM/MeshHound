@@ -1,4 +1,4 @@
-<form method="post" action="/radio/settings" class="card">
+<form method="post" action="{{ root }}/radio/settings" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">{% if back_to %}<input type="hidden" name="next" value="{{ back_to }}">{% endif %}
   <label for="f-type">How is the radio connected?</label>
   <select id="f-type" name="type" data-radio-type>{% for k, v in RADIO_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.get('type', 'none') }}>{{ v }}</option>{% endfor %}</select>

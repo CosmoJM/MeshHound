@@ -9,7 +9,7 @@
 <div class="card">
   <p>MeshHound sends alerts over the mesh through a MeshCore companion radio: by Bluetooth, a USB cable (serial) or your network (TCP/IP). No radio yet? Skip this step: alerts to phone apps still work.</p>
   <p>Radio: <span class="pill {{ radio.state }}">{{ radio.state }}</span>{% if radio.connected %} <b>{{ radio.name }}</b>{% elif radio.error %} <span class="muted">{{ radio.error }}</span>{% endif %}</p>
-  {% if radio.type != 'none' and not radio.connected %}<p class="help">Connecting can take a few seconds: <a href="/setup/radio">reload</a> to check, or carry on and it keeps trying.</p>{% endif %}
+  {% if radio.type != 'none' and not radio.connected %}<p class="help">Connecting can take a few seconds: <a href="{{ root }}/setup/radio">reload</a> to check, or carry on and it keeps trying.</p>{% endif %}
 </div>
 {% include "_radio_connection.html" %}
 
@@ -27,7 +27,7 @@
 {% elif free is none %}
 <div class="card"><p class="muted">All {{ radio.max_channels }} channel slots on this radio are in use. Remove one in the MeshCore app, or pick an existing private channel on the Alerts page.</p></div>
 {% else %}
-<form method="post" action="/setup/channel" class="card">{{ csrf }}<input type="hidden" name="do" value="channel">
+<form method="post" action="{{ root }}/setup/channel" class="card">{{ csrf }}<input type="hidden" name="do" value="channel">
   <p>Everyone in range can read the Public channel. A private channel is encrypted with a random key, so only people you give the key to can read your alerts.</p>
   <label for="w-name">Channel name</label><input id="w-name" name="name" value="MeshHound" maxlength="31">
   <div class="help">It goes in slot {{ free }} on your radio (slot 0 is Public and is never used), and MeshHound sends alerts to it.</div>
@@ -38,14 +38,14 @@
 {% elif step == 'target' %}{% set progress = targets %}
 <div class="card"><p>Get alerts on your phone as well: an Apprise URL (ntfy, Telegram, email and 100+ more) or a direct message over the mesh to one contact. Then send a test.</p></div>
 {% if targets %}<div class="card"><table><tr><th>Target</th><th>Kind</th><th><span class="sr-only">Test</span></th></tr>
-{% for t in targets %}<tr><td>{{ t.name }}</td><td>{{ TARGET_KINDS[t.kind] }}</td><td><form method="post" action="/targets/{{ t.id }}/test">{{ csrf }}<input type="hidden" name="next" value="/setup/target"><button class="ghost">Send test</button></form></td></tr>{% endfor %}</table>
-{% if outbox %}<p class="muted">Latest deliveries (<a href="/setup/target">refresh</a>):</p><table>
+{% for t in targets %}<tr><td>{{ t.name }}</td><td>{{ TARGET_KINDS[t.kind] }}</td><td><form method="post" action="{{ root }}/targets/{{ t.id }}/test">{{ csrf }}<input type="hidden" name="next" value="/setup/target"><button class="ghost">Send test</button></form></td></tr>{% endfor %}</table>
+{% if outbox %}<p class="muted">Latest deliveries (<a href="{{ root }}/setup/target">refresh</a>):</p><table>
 {% for o in outbox %}<tr><td>{{ o.tname }}</td><td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','held':'paused'}.get(o.status, 'pending') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
 </div>{% endif %}
 <details class="card" {{ 'open' if not targets }}><summary><b>+ Add a target</b></summary>{% set kinds = ('apprise', 'mesh_dm') %}{% include "_target_new.html" %}</details>
 
 {% elif step == 'monitors' %}{% set progress = false %}
-<form method="post" action="/setup/monitors" class="card">{{ csrf }}<input type="hidden" name="do" value="monitors">
+<form method="post" action="{{ root }}/setup/monitors" class="card">{{ csrf }}<input type="hidden" name="do" value="monitors">
   <p>Good first monitors. Untick any you don't want; you can change them later.</p>
   {% for o in offers %}
   <label><input type="checkbox" name="{{ o.key }}" {{ 'checked' if o.usable }} {{ 'disabled' if not o.usable }}><b>{{ o.name }}</b>{% if o.about %} <span class="muted">· {{ o.about }}</span>{% endif %}</label>
@@ -62,12 +62,12 @@
     <li>Alert targets: {{ targets|map(attribute='name')|join(', ') or 'none yet' }}</li>
     <li>Monitors: {{ monitors|map(attribute='name')|join(', ') or 'none yet' }}</li>
   </ul>
-  <div class="actions"><a class="btn primary" href="/">Status</a><a class="btn ghost" href="/alerts">Alerts</a><a class="btn ghost" href="/radio">Radio</a></div>
+  <div class="actions"><a class="btn primary" href="{{ root }}/">Status</a><a class="btn ghost" href="{{ root }}/alerts">Alerts</a><a class="btn ghost" href="{{ root }}/radio">Radio</a></div>
 </div>
 {% endif %}
 
 <div class="actions wiz-nav">
-  {% if prev %}<a class="btn ghost" href="/setup/{{ prev }}">Back</a>{% endif %}
-  {% if step != 'done' %}<form method="post" action="/setup/{{ step }}">{{ csrf }}<button class="{{ 'primary' if progress else 'ghost' }}">{{ 'Next' if progress else 'Skip' }}</button></form>{% endif %}
+  {% if prev %}<a class="btn ghost" href="{{ root }}/setup/{{ prev }}">Back</a>{% endif %}
+  {% if step != 'done' %}<form method="post" action="{{ root }}/setup/{{ step }}">{{ csrf }}<button class="{{ 'primary' if progress else 'ghost' }}">{{ 'Next' if progress else 'Skip' }}</button></form>{% endif %}
 </div>
 {% endblock %}

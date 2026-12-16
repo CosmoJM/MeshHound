@@ -5,6 +5,6 @@
   <p>It's in slot {{ idx }} on your radio. To join from a phone, add a <b>private channel</b> in the MeshCore app with the same name and this secret key:</p>
   <p class="mono" style="font-size:1.2rem;background:var(--navy);padding:.8rem;border-radius:10px">{{ secret }}</p>
   <p class="muted">Save it somewhere safe now: MeshHound won't show it again. Anyone with this key can read the channel.</p>
-  <div class="actions"><a class="btn primary" href="/alerts">Send alerts to it →</a><a class="btn ghost" href="/radio">Back to radio</a></div>
+  <div class="actions"><a class="btn primary" href="{{ root }}/alerts">Send alerts to it →</a><a class="btn ghost" href="{{ root }}/radio">Back to radio</a></div>
 </div>
 {% endblock %}

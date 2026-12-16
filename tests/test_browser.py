@@ -427,3 +427,47 @@ def axe_findings(page, path: str) -> list[str]:
             targets = ", ".join(str(n["target"]) for n in v["nodes"][:3])
             out.append(f"{path}: {v['id']} ({v['impact']}, {len(v['nodes'])}x) {v['help']} [{targets}]")
     return out
+
+
+# ------------------------------------------------------------------------------------ under a sub-path (T-406)
+@pytest.mark.timeout(120)
+def test_served_under_a_root_path(browser, tmp_path):
+    """`serve --root-path /meshhound`, as behind a proxy at example.com/meshhound/: setup, a monitor, the stylesheet
+    and the dashboard's live refresh all stay under the prefix."""
+    port = free_port()
+    log = open(tmp_path / "server.log", "w")  # noqa: SIM115  # closed below
+    env = {**os.environ, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
+    cmd = [sys.executable, "-m", "meshhound", "--data", str(tmp_path), "serve", "--host", "127.0.0.1"]
+    proc = subprocess.Popen([*cmd, "--port", str(port), "--root-path", "/meshhound"], stdout=log, stderr=log, env=env)
+    base = f"http://127.0.0.1:{port}/meshhound"
+
+    def healthy():
+        try:
+            return urllib.request.urlopen(base + "/healthz", timeout=1).status == 200
+        except OSError:
+            return False
+
+    try:
+        wait_for(healthy, 30, "server healthy")
+        page = new_page(browser)
+        page.goto(base)
+        page.wait_for_url("**/meshhound/setup")
+        page.fill("input[name=username]", "admin")
+        page.fill("input[name=password]", PASSWORD)
+        page.fill("input[name=password2]", PASSWORD)
+        page.click("text=Create admin")
+        page.wait_for_url("**/meshhound/setup/radio")
+        assert page.evaluate("getComputedStyle(document.body).backgroundColor") != "rgba(0, 0, 0, 0)"  # CSS loaded
+        page.goto(base + "/monitors/new?type=push")
+        page.fill("input[name=name]", "Nightly backup")
+        page.click("form.card button.primary")
+        page.wait_for_url(re.compile(r"/meshhound/monitors/\d+$"))
+        assert f"{base}/api/push/" in page.content()
+        with page.expect_response(lambda r: r.url == base + "/api/status", timeout=20000) as status:
+            page.goto(base + "/")
+        assert status.value.ok
+        page.context.close()
+    finally:
+        proc.terminate()
+        proc.wait(10)
+        log.close()

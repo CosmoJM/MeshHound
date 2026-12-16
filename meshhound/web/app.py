@@ -34,6 +34,7 @@ from ..vault import VaultError, mask_url
 from . import charts, wizard
 from .charts import sparkline
 from .dashboard import group_monitors
+from .rootpath import RootPathMiddleware, app_path, root_of
 
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
@@ -122,9 +123,11 @@ def create_app(
     start_hub: bool = True,
     forwarded_allow_ips: str = "127.0.0.1",
     tls_fingerprint: str | None = None,
+    root_path: str = "",
 ) -> FastAPI:
     """The web app. `forwarded_allow_ips`: reverse proxies whose X-Forwarded-For/-Proto are believed, so the real
-    client address and https show through (secure cookies, login throttling)."""
+    client address and https show through (secure cookies, login throttling). `root_path`: serve under a sub-path
+    such as /meshhound (already checked with rootpath.clean_root_path)."""
     data_dir = data_dir or os.path.dirname(os.path.abspath(db_path))
 
     @asynccontextmanager
@@ -142,6 +145,8 @@ def create_app(
 
     app = FastAPI(title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=forwarded_allow_ips)
+    if root_path:
+        app.add_middleware(RootPathMiddleware, root=root_path)
     app.state.tls_fingerprint = tls_fingerprint
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -162,7 +167,7 @@ def create_app(
 
     # Errors: JSON under /api/ (as before), a page everywhere else.
     async def error_response(request: Request, status: int, detail: Any) -> Response:
-        if request.url.path.startswith("/api/"):
+        if app_path(request.scope).startswith("/api/"):
             return JSONResponse({"detail": detail}, status)
         title, default = ERROR_TEXT.get(status, ("Something went wrong", "MeshHound couldn't do that."))
         message = detail if isinstance(detail, str) and detail and detail != http_phrase(status) else default
@@ -183,7 +188,7 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def _bad_input(request: Request, exc: RequestValidationError):
-        if request.url.path.startswith("/api/"):
+        if app_path(request.scope).startswith("/api/"):
             return JSONResponse({"detail": jsonable_errors(exc)}, 422)
         return await error_response(request, 400, "Part of that address or form isn't valid.")
 
@@ -205,7 +210,7 @@ def create_app(
         if u is None:
             if not await db.one("SELECT id FROM users LIMIT 1"):
                 raise Redirect("/setup")
-            raise Redirect("/login?next=" + request.url.path)
+            raise Redirect("/login?next=" + app_path(request.scope))
         if role == "admin" and u["role"] != "admin":
             raise HTTPException(403, "Admins only")
         if chat and not (u["can_chat"] or u["role"] == "admin"):
@@ -222,7 +227,9 @@ def create_app(
     def page(request: Request, template: str, u: dict | None, /, **ctx) -> HTMLResponse:
         # positional-only, so a template variable can be called "name" (or "template")
         flash = unquote(request.cookies.get("mh_flash") or "") or None
-        resp = tpl.TemplateResponse(request, template, {"user": u, "flash": flash, "path": request.url.path, **ctx})
+        # paths in templates are the app's own ("/monitors/1"); links put `root` (the sub-path, T-406) in front
+        base = {"user": u, "flash": flash, "path": app_path(request.scope), "root": root_of(request.scope)}
+        resp = tpl.TemplateResponse(request, template, {**base, **ctx})
         if flash:
             resp.delete_cookie("mh_flash")
         return resp
@@ -1659,16 +1666,17 @@ def create_app(
         return "ok"
 
     @app.get("/manifest.webmanifest")
-    async def manifest():
+    async def manifest(request: Request):
+        root = root_of(request.scope)
         return JSONResponse(
             {
                 "name": "MeshHound",
                 "short_name": "MeshHound",
-                "start_url": "/",
+                "start_url": root + "/",
                 "display": "standalone",
                 "background_color": "#091A23",
                 "theme_color": "#0C1F28",
-                "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"}],
+                "icons": [{"src": root + "/static/icon-192.png", "sizes": "192x192", "type": "image/png"}],
             },
             media_type="application/manifest+json",
         )

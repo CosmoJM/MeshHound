@@ -1,8 +1,8 @@
 {% extends "base.html" %}{% block title %}Settings · MeshHound{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-<div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="/users">Users</a><a class="btn ghost" href="/setup/radio">Run setup again</a></div>
-<form method="post" action="/settings/general" class="card">
+<div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="{{ root }}/users">Users</a><a class="btn ghost" href="{{ root }}/setup/radio">Run setup again</a></div>
+<form method="post" action="{{ root }}/settings/general" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <div class="row"><div><label for="f-instance_name">Name of this MeshHound</label><input id="f-instance_name" name="instance_name" value="{{ s.instance_name }}"></div>
   <div><label for="f-retention_days">Keep history for (days)</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}" inputmode="numeric">
@@ -23,7 +23,7 @@
   <div class="help">Times on these pages are shown in your browser's zone<span data-browser-zone></span>.</div>
 </div>
 <h2>Import from Uptime Kuma</h2>
-<form method="post" action="/settings/import-kuma" enctype="multipart/form-data" class="card">
+<form method="post" action="{{ root }}/settings/import-kuma" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <p>In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. Monitors of the types MeshHound has come across, and common notifications (ntfy, Telegram, Discord, Pushover, Gotify, Slack, email, webhooks) become Apprise alert targets.</p>
   <input type="file" name="file" accept=".json,application/json" aria-label="Uptime Kuma backup file" required>
@@ -39,17 +39,17 @@
     <button type="button" class="ghost" data-copy="{{ webhook_cmd(s.webhook_token) }}" data-copied="Command copied">Copy command</button>
   </div>
   <div class="help">Anyone with the token can send to your mesh. It's hidden here so it doesn't end up in a screenshot.</div>
-  <form method="post" action="/settings/webhook-token" data-confirm="Make a new token? The old one stops working."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">New token</button></form>
+  <form method="post" action="{{ root }}/settings/webhook-token" data-confirm="Make a new token? The old one stops working."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">New token</button></form>
 </div>
 <h2>Backup</h2>
 <div class="card">
   <p>Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out.</p>
-  <form method="get" action="/settings/export">
+  <form method="get" action="{{ root }}/settings/export">
     <label><input type="checkbox" name="secrets">Include secrets (Apprise URLs and the Bluetooth PIN)</label>
     <div class="help">Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private.</div>
     <div class="actions"><button class="primary">Download config</button></div>
   </form>
-  <form method="post" action="/settings/import" enctype="multipart/form-data" style="margin-top:1rem">
+  <form method="post" action="{{ root }}/settings/import" enctype="multipart/form-data" style="margin-top:1rem">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
     <label for="f-file">Restore from a config file (adds monitors that don't exist yet)</label>
     <input id="f-file" type="file" name="file" accept=".yaml,.yml" required>

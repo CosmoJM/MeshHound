@@ -10,6 +10,9 @@ services:
       - ./data:/data
     environment:
       - TZ=America/New_York          # your time zone (used for quiet hours and the log)
+      # --- behind a reverse proxy (docs/PROXY.md): ---
+      # - MESHHOUND_ROOT_PATH=/meshhound          # only when served under a sub-path, e.g. example.com/meshhound/
+      # - MESHHOUND_FORWARDED_ALLOW_IPS=172.16.0.0/12  # the proxy's address, so its X-Forwarded-* headers count
 
     # --- Wi-Fi (TCP) radios need nothing extra. ---
     # --- USB serial radio: uncomment and point at your device ---

@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Account · MeshHound{% endblock %}
 {% block content %}
 <h1>{{ user.username }}</h1>
-<form method="post" action="/account" class="card">
+<form method="post" action="{{ root }}/account" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <h2 style="margin-top:0">Change password</h2>
   <label for="f-current">Current password</label><input id="f-current" name="current" type="password" required autocomplete="current-password">
@@ -14,9 +14,9 @@
   <table><tr><th>Browser</th><th>From</th><th>Last used</th><th>Since</th><th></th></tr>
   {% for x in sessions %}<tr><td>{{ x.browser }}{% if x.sid == user.sid %} <span class="pill up">this one</span>{% endif %}</td>
   <td class="mono">{{ x.ip or '–' }}</td><td>{{ (x.last_seen or x.created)|ago }}</td><td>{{ x.created|clock }}</td>
-  <td><form method="post" action="/account/sessions"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="{{ x.sid }}"><button class="ghost" aria-label="Log out {{ x.browser }} from {{ x.ip or 'unknown address' }}">Log out</button></form></td></tr>{% endfor %}</table>
-  {% if sessions|length > 1 %}<form method="post" action="/account/sessions" data-confirm="Log out every other browser and phone?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="others"><div class="actions"><button class="primary">Log out all others</button></div></form>{% endif %}
+  <td><form method="post" action="{{ root }}/account/sessions"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="{{ x.sid }}"><button class="ghost" aria-label="Log out {{ x.browser }} from {{ x.ip or 'unknown address' }}">Log out</button></form></td></tr>{% endfor %}</table>
+  {% if sessions|length > 1 %}<form method="post" action="{{ root }}/account/sessions" data-confirm="Log out every other browser and phone?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="others"><div class="actions"><button class="primary">Log out all others</button></div></form>{% endif %}
   <div class="help">Changing your password also logs out everywhere. "Last used" updates every few minutes.</div>
 </div>
-<form method="post" action="/logout" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Log out</button></form>
+<form method="post" action="{{ root }}/logout" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Log out</button></form>
 {% endblock %}

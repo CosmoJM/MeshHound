@@ -7,16 +7,16 @@
 {% for w in windows %}<tr>
   <td>{{ w.name }}{% if w.active %} <span class="pill maintenance">now</span>{% elif w.over %} <span class="pill off">over</span>{% endif %}</td>
   <td>{% if w.starts is not none %}{{ w.starts|clock }} to {{ w.ends|clock }}{% else %}{{ w.when }}{% endif %}</td>
-  <td>{% if w.monitor_id %}<a href="/monitors/{{ w.monitor_id }}">{{ w.monitor_name }}</a>{% elif w.tag %}tag <span class="tag">{{ w.tag }}</span>{% else %}every monitor{% endif %}</td>
+  <td>{% if w.monitor_id %}<a href="{{ root }}/monitors/{{ w.monitor_id }}">{{ w.monitor_name }}</a>{% elif w.tag %}tag <span class="tag">{{ w.tag }}</span>{% else %}every monitor{% endif %}</td>
   <td>{% if user.role == 'admin' %}<div class="actions">
-    {% if w.active and w.starts is not none %}<form method="post" action="/maintenance/{{ w.id }}/end"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">End now</button></form>{% endif %}
-    <form method="post" action="/maintenance/{{ w.id }}/delete" data-confirm="Delete {{ w.name }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete</button></form>
+    {% if w.active and w.starts is not none %}<form method="post" action="{{ root }}/maintenance/{{ w.id }}/end"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">End now</button></form>{% endif %}
+    <form method="post" action="{{ root }}/maintenance/{{ w.id }}/delete" data-confirm="Delete {{ w.name }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete</button></form>
   </div>{% endif %}</td>
 </tr>{% endfor %}
 </table>{% else %}<p class="muted">No maintenance windows.</p>{% endif %}</div>
 {% if user.role == 'admin' %}
 <details class="card" {{ 'open' if not windows }}><summary><b>+ Add a window</b></summary>
-<form method="post" action="/maintenance/new">
+<form method="post" action="{{ root }}/maintenance/new">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <label for="mw-name">Name</label><input id="mw-name" name="name" required placeholder="e.g. Router firmware update, Nightly backup">
   <label for="mw-scope">Covers</label>

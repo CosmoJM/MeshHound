@@ -1,28 +1,28 @@
 <!doctype html>
-<html lang="en" class="auto">
+<html lang="en" class="auto" data-root="{{ root }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0C1F28">
 <title>{% block title %}MeshHound{% endblock %}</title>
-<link rel="icon" href="/static/favicon.png"><link rel="apple-touch-icon" href="/static/icon-192.png">
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/static/style.css?v={{ version }}">
+<link rel="icon" href="{{ root }}/static/favicon.png"><link rel="apple-touch-icon" href="{{ root }}/static/icon-192.png">
+<link rel="manifest" href="{{ root }}/manifest.webmanifest">
+<link rel="stylesheet" href="{{ root }}/static/style.css?v={{ version }}">
 </head>
 <body>
 <header><div class="bar">
-  <a class="brand" href="/"><img src="/static/mark.png" alt=""><span><span class="m">Mesh</span><span class="h">Hound</span></span></a>
+  <a class="brand" href="{{ root }}/"><img src="{{ root }}/static/mark.png" alt=""><span><span class="m">Mesh</span><span class="h">Hound</span></span></a>
   {% if user %}
   <nav>
-    <a href="/" class="{{ 'on' if path == '/' or path.startswith('/monitors') or path.startswith('/maintenance') }}">Status</a>
-    <a href="/incidents" class="{{ 'on' if path.startswith('/incidents') }}">Incidents</a>
-    {% if user.can_chat or user.role == 'admin' %}<a href="/chat" class="{{ 'on' if path.startswith('/chat') }}">Chat</a>{% endif %}
-    <a href="/radio" class="{{ 'on' if path.startswith('/radio') }}">Radio</a>
+    <a href="{{ root }}/" class="{{ 'on' if path == '/' or path.startswith('/monitors') or path.startswith('/maintenance') }}">Status</a>
+    <a href="{{ root }}/incidents" class="{{ 'on' if path.startswith('/incidents') }}">Incidents</a>
+    {% if user.can_chat or user.role == 'admin' %}<a href="{{ root }}/chat" class="{{ 'on' if path.startswith('/chat') }}">Chat</a>{% endif %}
+    <a href="{{ root }}/radio" class="{{ 'on' if path.startswith('/radio') }}">Radio</a>
     {% if user.role == 'admin' %}
-    <a href="/alerts" class="{{ 'on' if path.startswith('/alerts') }}">Alerts</a>
-    <a href="/events" class="{{ 'on' if path.startswith('/events') }}">Log</a>
-    <a href="/settings" class="{{ 'on' if path.startswith('/settings') or path.startswith('/users') }}">Settings</a>
+    <a href="{{ root }}/alerts" class="{{ 'on' if path.startswith('/alerts') }}">Alerts</a>
+    <a href="{{ root }}/events" class="{{ 'on' if path.startswith('/events') }}">Log</a>
+    <a href="{{ root }}/settings" class="{{ 'on' if path.startswith('/settings') or path.startswith('/users') }}">Settings</a>
     {% endif %}
-    <a href="/account" class="{{ 'on' if path.startswith('/account') }}" title="Account">{{ user.username }}</a>
+    <a href="{{ root }}/account" class="{{ 'on' if path.startswith('/account') }}" title="Account">{{ user.username }}</a>
   </nav>
   {% endif %}
 </div></header>
@@ -32,5 +32,5 @@
 {% block content %}{% endblock %}
 </main>
 <footer>MeshHound {{ version }} · off-grid monitoring &amp; alerts</footer>
-<script src="/static/app.js?v={{ version }}"></script>
+<script src="{{ root }}/static/app.js?v={{ version }}"></script>
 </body></html>

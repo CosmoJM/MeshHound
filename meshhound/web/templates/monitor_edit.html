@@ -39,6 +39,6 @@
   <select id="f-depends_on" name="depends_on"><option value="">Nothing</option>{% for o in others %}<option value="{{ o.id }}" {{ 'selected' if o.id|string == dep }}>{{ o.name }}</option>{% endfor %}</select>
   <div class="help">If the thing it depends on (e.g. the router) is down, this one is folded into that alert instead of sending its own.</div>
   <label for="f-tags">Tags (comma separated)</label><input id="f-tags" name="tags" value="{{ values.get('tags') or (m.tags if m else '') }}">
-  <div class="actions"><button class="primary">Save</button><a class="btn ghost" href="{{ '/monitors/%d' % m.id if m else '/' }}">Cancel</a></div>
+  <div class="actions"><button class="primary">Save</button><a class="btn ghost" href="{{ root }}{{ '/monitors/%d' % m.id if m else '/' }}">Cancel</a></div>
 </form>
 {% endblock %}

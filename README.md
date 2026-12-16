@@ -47,8 +47,8 @@ It asks two questions, installs into `/opt/meshhound` with its own Python, and s
 `http://<that-box>:8787/` and the [setup wizard](#setup-wizard) walks you through it: create the admin account,
 connect the radio, make a private channel, add an alert target, add monitors.
 
-**Docker:** see [docs/INSTALL.md](docs/INSTALL.md#docker). Everything else (upgrades, Bluetooth notes, reverse proxy,
-uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
+**Docker:** see [docs/INSTALL.md](docs/INSTALL.md#docker). Everything else (upgrades, Bluetooth notes, uninstall) is
+in [docs/INSTALL.md](docs/INSTALL.md) too; reverse proxies are in [docs/PROXY.md](docs/PROXY.md).
 
 **Other systems:** [docs/PLATFORMS.md](docs/PLATFORMS.md) has notes for the Raspberry Pi (including the 512 MB Pi Zero
 2 W), Armbian, DietPi, Proxmox containers and VMs, TrueNAS SCALE, Unraid, Synology, QNAP, a Home Assistant add-on,
@@ -279,6 +279,13 @@ The contacts you list can also send these as direct messages (never on a channel
 
 A name can be any case, or the start of one monitor's name (`!mute nas` for "NAS backup"). The same buttons are on each
 monitor's page.
+
+## Behind a reverse proxy
+You can put MeshHound behind Caddy, nginx, Traefik or Nginx Proxy Manager, with its own name
+(`meshhound.example.com`) or under a path on a site you already have (`example.com/meshhound/`). For a path, start
+it with `--root-path /meshhound` (or `MESHHOUND_ROOT_PATH=/meshhound`); every link, cookie and push URL then stays
+under that path. [docs/PROXY.md](docs/PROXY.md) has configs for each proxy and explains which forwarded headers
+MeshHound trusts. Don't open it to the internet without a VPN or a second login on the proxy.
 
 ## Project status
 **v0.1: the first public release.** Its Bluetooth link has been tested with a Seeed WIO Tracker L1, but it has not yet seen

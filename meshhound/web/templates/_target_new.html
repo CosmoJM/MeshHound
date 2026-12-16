@@ -1,10 +1,10 @@
-<form method="post" action="/targets/new">
+<form method="post" action="{{ root }}/targets/new">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">{% if back_to %}<input type="hidden" name="next" value="{{ back_to }}">{% endif %}
   <label for="new-kind">Kind</label><select id="new-kind" name="kind" data-target-kind>{% for k in kinds or TARGET_KINDS %}<option value="{{ k }}">{{ TARGET_KINDS[k] }}</option>{% endfor %}</select>
   <label for="new-name">Name</label><input id="new-name" name="name" placeholder="e.g. Family channel, Mom's phone">
   <div data-kind="mesh_channel"><label for="new-channel_idx">Channel</label>
     <select id="new-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}">{{ c.idx }}: {{ c.name }}</option>{% endfor %}</select>
-    <div class="help">{% if not channels %}Connect the radio first. {% endif %}Use a <b>private</b> channel (make one on the <a href="/radio">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them.</div></div>
+    <div class="help">{% if not channels %}Connect the radio first. {% endif %}Use a <b>private</b> channel (make one on the <a href="{{ root }}/radio">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them.</div></div>
   <div data-kind="mesh_dm"><label for="new-contact">Contact</label>
     <select id="new-contact" name="contact">{% for c in contacts if c.type == 1 %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
     <div class="help">Direct messages are acknowledged; MeshHound retries if no ACK comes back.</div></div>
