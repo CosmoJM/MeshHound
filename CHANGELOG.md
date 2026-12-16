@@ -9,6 +9,9 @@
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
 
 ### Fixed
+- Idle memory stays at about 63 MB with an Apprise target set up (it was 85 MB): Apprise now sends from a short-lived
+  helper process, so its plugins are no longer loaded into the server. Adding an Apprise target no longer pauses the
+  server while the URL is checked.
 - HTTP monitors share one TLS setup instead of loading the certificate bundle for every check. With 200 monitors,
   memory use fell from about 190 MB to 95 MB, CPU use by three quarters, and the dashboard's slowest status
   requests from 2 seconds to 65 ms.
