@@ -50,7 +50,11 @@ binary (so the mix had no ping monitors).
 | Checks per minute | 217 (200 expected) | |
 | `/api/status` latency | 58 ms median, 2.0 s at the 95th percentile | |
 | Event-loop lag | 2.1 ms median, 3.7 ms at the 95th percentile, 29 ms at most | |
-| Install size without Bumble | about 90 MB (a fresh virtual environment) | under 250 MB |
+| Install size without Bumble | 191 MB in `/opt/meshhound` (installer tests, Debian 11 and 12) | under 250 MB |
+| Install size with Bumble | 218 MB | |
+
+The install is under the limit, but with less room than it looks: the virtual environment itself is about 90 MB, and
+the rest is the `uv` installer and the Python 3.12 that `uv` downloads, which `install.sh` keeps for upgrades.
 
 Three things miss the targets or would hurt on a Pi Zero 2 W:
 
