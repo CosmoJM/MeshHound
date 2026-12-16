@@ -1,0 +1,49 @@
+# Weekly dependency updates. Minor and patch bumps are grouped into one PR per ecosystem;
+# major bumps arrive as separate PRs because they can need code changes.
+version: 2
+updates:
+  # Runtime and dev dependencies in pyproject.toml.
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    ignore:
+      # ruff is pinned in three places (pyproject.toml, ci.yml, .pre-commit-config.yaml);
+      # bump it by hand in all three so lint stays consistent.
+      - dependency-name: ruff
+    groups:
+      python-minor-patch:
+        update-types: [minor, patch]
+
+  # Pinned tools used by the security workflow.
+  - package-ecosystem: pip
+    directory: /.github/security-tools
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "ci"
+    groups:
+      security-tools:
+        patterns: ["*"]
+
+  # Actions used by the workflows in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions-minor-patch:
+        update-types: [minor, patch]

@@ -19,6 +19,7 @@ log = logging.getLogger("meshhound")
 
 CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
 MESH_KINDS = ("mesh_channel", "mesh_dm")
+STATE_COLS = frozenset({"status", "since", "fails", "last_check", "last_ms", "last_msg"})  # monitor_state columns
 
 
 # ----------------------------------------------------------------------------- formatting
@@ -195,9 +196,11 @@ class Hub:
         return await self.db.one("SELECT * FROM monitor_state WHERE monitor_id=?", (mid,)) or {}
 
     async def _upsert_state(self, mid: int, **kw) -> None:
+        if not kw.keys() <= STATE_COLS:
+            raise ValueError(f"unknown monitor_state column: {sorted(kw.keys() - STATE_COLS)}")
         cols = ", ".join(kw)
         await self.db.execute(
-            f"INSERT INTO monitor_state(monitor_id, {cols}) VALUES(?, {', '.join('?' * len(kw))}) "
+            f"INSERT INTO monitor_state(monitor_id, {cols}) VALUES(?, {', '.join('?' * len(kw))}) "  # nosec B608  # columns checked above
             f"ON CONFLICT(monitor_id) DO UPDATE SET {', '.join(f'{k}=excluded.{k}' for k in kw)}",
             (mid, *kw.values()),
         )

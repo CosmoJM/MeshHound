@@ -387,3 +387,9 @@ async def test_ping_rejects_option_injection():
 
     r = await check_ping({"host": "-f"}, 1, Ctx())
     assert not r.ok and r.msg == "invalid host"
+
+
+async def test_state_upsert_refuses_unknown_columns(hub):
+    """Column names go into the SQL text, so only the known ones are accepted."""
+    with pytest.raises(ValueError):
+        await hub._upsert_state(1, **{"status": "up", "status=1; --": 0})

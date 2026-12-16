@@ -60,3 +60,16 @@ failure seen once is seen every time. To explore more widely while working on th
 ```bash
 MESHHOUND_EXPLORE=1 pytest tests/test_properties.py   # fresh random inputs, ten times as many
 ```
+
+## What CI runs
+| Workflow | When | What |
+|---|---|---|
+| `ci.yml` | every PR and push | ruff lint and format, pytest with coverage on Python 3.11 to 3.13, installer checks |
+| `docker-check.yml` | every PR and push to main; weekly | amd64 image smoke test (healthy, `/healthz`, non-root, ping, writable `/data`, `--version`); weekly amd64, arm64 and armv7 builds |
+| `security.yml` | every PR and push to main; weekly | `pip-audit` on the installed dependencies, `bandit` on `meshhound/` |
+| `codeql.yml` | every PR and push to main; weekly | CodeQL for the Python code and the workflows |
+| `docker.yml` | version tags | builds and publishes the multi-arch image |
+
+To run the security checks locally: `pip install -r .github/security-tools/requirements.txt`, then
+`pip-audit` and `bandit -c pyproject.toml -r meshhound`. A bandit finding that is a false positive gets a
+`# nosec BXXX  # reason` comment on the line, with the reason.

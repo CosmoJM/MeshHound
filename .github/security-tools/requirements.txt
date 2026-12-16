@@ -1,0 +1,4 @@
+# Tools for .github/workflows/security.yml. Pinned so a new tool release can't break CI on its own;
+# Dependabot (pip, /.github/security-tools) proposes updates.
+bandit==1.9.4
+pip-audit==2.10.1

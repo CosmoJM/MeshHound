@@ -13,6 +13,7 @@
 - Uptime Kuma import: a monitor it can't read is listed as skipped with the reason, instead of stopping the import
   partway or crashing. Imported monitors get the same checks and limits as the monitor form (for example a ping
   monitor needs a host; interval, retries and timeout are kept within the form's bounds).
+- Restoring a MeshHound config file checks the file even when Python runs with optimisations (`-O`).
 
 ### Development
 - Lint and format with `ruff` (config in `pyproject.toml`), a `pre-commit` config, and a coverage gate in CI
@@ -27,6 +28,13 @@
   mesh text stays within the byte limit and valid UTF-8 for any names, prefixes and limits; the monitor state machine
   matches a reference model (retries, incidents, alerts, flap filtering); monitor config cleaning and the Uptime Kuma
   import fail only with a clear error on junk input.
+- Docker checks on every pull request: the amd64 image is built and started on a named volume, and CI checks that
+  it becomes healthy, answers `/healthz`, runs as a non-root user, can ping, can write to `/data`, and that
+  `--version` works. A weekly job builds amd64, arm64 and armv7 without publishing.
+- Security scanning on pull requests, on main and weekly: `pip-audit` (any known vulnerability in the installed
+  dependencies fails the build), `bandit` (medium and high findings fail) and CodeQL for the Python code and the
+  workflows. Dependabot opens weekly grouped updates for Python packages and GitHub Actions.
+- Workflows use current action versions (Node 24), least-privilege permissions, and cancel superseded runs.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

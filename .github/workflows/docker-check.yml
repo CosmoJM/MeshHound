@@ -1,0 +1,185 @@
+# Container checks.
+#  - smoke: every pull request and push to main builds the amd64 image, starts it on a named
+#    volume and checks the things users rely on: it becomes healthy, /healthz answers, it runs as
+#    a non-root user, that user can ping (cap_net_raw on /usr/bin/ping) and can write to /data.
+#  - multiarch: once a week (and on demand) builds amd64, arm64 and armv7 under QEMU without
+#    pushing, so a dependency that loses its ARM wheels is caught before the next release tag.
+name: Docker checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * 1" # Mondays 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: meshhound:ci
+
+jobs:
+  smoke:
+    name: Smoke test (linux/amd64)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONTAINER: meshhound-ci
+      VOLUME: meshhound-ci-data
+      PORT: "8787"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build image (amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          provenance: false
+          sbom: false
+          tags: ${{ env.IMAGE }}
+          cache-from: type=gha,scope=smoke-amd64
+          cache-to: type=gha,scope=smoke-amd64,mode=max
+
+      - name: Image runs as a non-root user
+        run: |
+          set -euo pipefail
+          user=$(docker image inspect --format '{{.Config.User}}' "$IMAGE")
+          echo "Image USER: '${user}'"
+          if [ -z "$user" ] || [ "$user" = "root" ] || [ "$user" = "0" ]; then
+            echo "::error::The image must set a non-root USER (got '${user}')"
+            exit 1
+          fi
+          uid=$(timeout 60 docker run --rm --entrypoint id "$IMAGE" -u)
+          echo "uid inside the container: ${uid}"
+          if [ "$uid" = "0" ]; then
+            echo "::error::The app runs as root inside the container"
+            exit 1
+          fi
+
+      - name: "--version prints the package version"
+        run: |
+          set -euo pipefail
+          want=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' meshhound/__init__.py)
+          got=$(timeout 60 docker run --rm "$IMAGE" --version)
+          echo "expected: MeshHound ${want}"
+          echo "got:      ${got}"
+          if [ -z "$want" ] || [ "$got" != "MeshHound ${want}" ]; then
+            echo "::error::'meshhound --version' printed '${got}', expected 'MeshHound ${want}'"
+            exit 1
+          fi
+
+      - name: The app user can ping (cap_net_raw on /usr/bin/ping)
+        run: |
+          set -euo pipefail
+          caps=$(timeout 60 docker run --rm --entrypoint getcap "$IMAGE" /usr/bin/ping)
+          echo "getcap: ${caps}"
+          case "$caps" in
+            *cap_net_raw*) ;;
+            *) echo "::error::/usr/bin/ping is missing cap_net_raw"; exit 1 ;;
+          esac
+          timeout 60 docker run --rm --entrypoint ping "$IMAGE" -c 1 -W 5 127.0.0.1
+
+      - name: Start the container on a named volume
+        run: |
+          set -euo pipefail
+          docker volume create "$VOLUME"
+          # Same HEALTHCHECK command as the image, polled faster so the job doesn't wait 60s.
+          docker run -d --name "$CONTAINER" \
+            -v "$VOLUME:/data" \
+            -p "127.0.0.1:${PORT}:8787" \
+            --health-interval 2s --health-timeout 5s --health-retries 3 \
+            "$IMAGE"
+
+      - name: Wait for HEALTHCHECK healthy and /healthz 200
+        run: |
+          set -euo pipefail
+          deadline=$((SECONDS + 120))
+          health=""
+          code=""
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            running=$(docker inspect --format '{{.State.Running}}' "$CONTAINER")
+            if [ "$running" != "true" ]; then
+              echo "::error::The container exited before becoming healthy"
+              exit 1
+            fi
+            health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER")
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:${PORT}/healthz" || true)
+            echo "health=${health:-none} /healthz=${code}"
+            if [ "$health" = "healthy" ] && [ "$code" = "200" ]; then
+              body=$(curl -fsS --max-time 5 "http://127.0.0.1:${PORT}/healthz")
+              if [ "$body" != "ok" ]; then
+                echo "::error::/healthz answered '${body}', expected 'ok'"
+                exit 1
+              fi
+              echo "Container is healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::Timed out after 120s (health=${health:-none}, /healthz=${code})"
+          exit 1
+
+      - name: The data volume is writable by the app user
+        run: |
+          set -euo pipefail
+          owner=$(docker exec "$CONTAINER" stat -c '%U' /data)
+          echo "/data owner: ${owner}"
+          docker exec "$CONTAINER" test -s /data/meshhound.db
+          docker exec "$CONTAINER" sh -c 'f=/data/.ci-write-test; echo ok > "$f" && [ "$(cat "$f")" = ok ] && rm "$f"'
+          echo "The app created its database and can write to /data."
+
+      - name: Container logs and state on failure
+        if: failure()
+        run: |
+          docker ps -a || true
+          docker inspect --format '{{json .State}}' "$CONTAINER" || true
+          docker logs --timestamps "$CONTAINER" || true
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+          docker volume rm "$VOLUME" >/dev/null 2>&1 || true
+
+  multiarch:
+    name: Build amd64, arm64, armv7 (no push)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # armv7 compiles several wheels under emulation; this is slow on a cold cache.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64,arm
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build all platforms
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64,linux/arm/v7
+          push: false
+          provenance: false
+          sbom: false
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=multiarch
+          cache-to: type=gha,scope=multiarch,mode=max

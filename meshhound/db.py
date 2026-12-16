@@ -140,7 +140,7 @@ class DB:
     async def prune(self, days: int) -> None:
         cut = time.time() - days * 86400
         for table, col in (("results", "ts"), ("events", "ts"), ("mesh_messages", "ts")):
-            await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))
+            await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))  # nosec B608  # literal names
         await self.conn.execute(
             "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped') AND created < ?", (cut,)
         )

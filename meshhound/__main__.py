@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--data", help="data folder (default $MESHHOUND_DATA or ./data)")
     sub = p.add_subparsers(dest="cmd")
     s = sub.add_parser("serve", help="run the web app + monitors (default)")
-    s.add_argument("--host", default=os.environ.get("MESHHOUND_HOST", "0.0.0.0"))
+    s.add_argument("--host", default=os.environ.get("MESHHOUND_HOST", "0.0.0.0"))  # nosec B104  # LAN service
     s.add_argument("--port", type=int, default=int(os.environ.get("MESHHOUND_PORT", "8787")))
     s.add_argument("--log-level", default=os.environ.get("MESHHOUND_LOG", "info"))
     r = sub.add_parser("reset-password", help="set a user's password (e.g. a forgotten admin password)")
@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.basicConfig(level=level.upper(), format="%(asctime)s %(name)s %(levelname)s %(message)s")
         for noisy in ("meshcore", "bumble", "httpx", "aiosqlite"):
             logging.getLogger(noisy).setLevel(logging.WARNING)
-        host = getattr(args, "host", "0.0.0.0")
+        host = getattr(args, "host", "0.0.0.0")  # nosec B104  # LAN service by design; --host narrows it
         port = getattr(args, "port", 8787)
         print(f"MeshHound {__version__}: data in {data}; open http://<this-box>:{port}/", flush=True)
         uvicorn.run(create_app(db_path, data), host=host, port=port, log_level="warning", proxy_headers=True)

@@ -886,7 +886,8 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             return go("/settings", "Choose a MeshHound config file first.")
         try:
             doc = yaml.safe_load(await up.read())
-            assert isinstance(doc, dict) and "monitors" in doc
+            if not isinstance(doc, dict) or "monitors" not in doc:
+                raise ValueError("not a MeshHound config export")
         except Exception:
             return go("/settings", "That isn't a MeshHound config export.")
         try:
