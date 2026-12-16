@@ -403,6 +403,16 @@ from .net import (  # noqa: E402  (these build on Result, Field and Ctx above)
     validate_domain,
     validate_port,
 )
+from .services import (  # noqa: E402
+    DOCKER_SOCKET,
+    HA_URL,
+    check_docker,
+    check_homeassistant,
+    check_nut,
+    validate_docker,
+    validate_homeassistant,
+    validate_nut,
+)
 from .web import (  # noqa: E402
     OPERATORS,
     REQUEST_FIELDS,
@@ -530,6 +540,59 @@ TYPES: dict[str, dict] = {
         "fields": [
             Field("domain", "Domain", required=True, help="The registered name, for example example.com."),
             Field("warn_days", "Down when it expires within (days)", "int", 30),
+        ],
+    },
+    "docker": {
+        "label": "Docker container",
+        "check": check_docker,
+        "validate": validate_docker,
+        "fields": [
+            Field("container", "Container name or ID", required=True),
+            Field(
+                "docker_host",
+                "Docker socket or URL",
+                default=DOCKER_SOCKET,
+                help="The socket mounted into MeshHound, or a TCP address like http://192.168.1.20:2375 (a socket "
+                "proxy). See the guide before you mount the socket.",
+            ),
+            Field("require_healthy", "Down unless its health check says healthy", "bool", True),
+        ],
+    },
+    "homeassistant": {
+        "label": "Home Assistant entity",
+        "check": check_homeassistant,
+        "validate": validate_homeassistant,
+        "fields": [
+            Field("url", "Home Assistant URL", required=True, default=HA_URL),
+            Field(
+                "token",
+                "Long-lived access token",
+                "secret",
+                required=True,
+                help="Make one on your Home Assistant profile page, under Security. Stored encrypted.",
+            ),
+            Field("entity_id", "Entity ID", required=True, help="For example sensor.ups_load or binary_sensor.door."),
+            Field("operator", "Condition", "select", "==", options=OPERATORS),
+            Field(
+                "expected",
+                "Expected state (blank = any state but unavailable)",
+                help="For example on, home, or a number. Numbers compare as numbers.",
+            ),
+            Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
+        ],
+    },
+    "nut": {
+        "label": "UPS (Network UPS Tools)",
+        "check": check_nut,
+        "validate": validate_nut,
+        "fields": [
+            Field("host", "NUT server (upsd) host or IP", required=True),
+            Field("port", "Port", "int", 3493, required=True),
+            Field("ups", "UPS name", default="ups", help="As in upsc ups@host; upsc -l lists them."),
+            Field("username", "Username (optional)", help="Only if your upsd doesn't allow anonymous reads."),
+            Field("password", "Password (optional)", "secret", help="Stored encrypted."),
+            Field("min_runtime", "Down when battery runtime is below (minutes, 0 = off)", "int", 5),
+            Field("on_battery", "Down when it runs on battery", "bool", True),
         ],
     },
     "dns": {

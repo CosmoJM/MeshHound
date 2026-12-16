@@ -16,6 +16,12 @@ services:
     # devices:
     #   - /dev/ttyUSB0:/dev/ttyUSB0
     # group_add: ["dialout"]
+    # --- Docker container monitors: read the README first. The socket gives MeshHound wide access to Docker;
+    #     a socket proxy (tecnativa/docker-socket-proxy with CONTAINERS=1) is the safer choice. ---
+    # volumes:
+    #   - ./data:/data
+    #   - /var/run/docker.sock:/var/run/docker.sock:ro
+    # group_add: ["999"]               # the socket's group id: stat -c %g /var/run/docker.sock
     # --- Bluetooth via the host's BlueZ: uncomment these ---
     # network_mode: host               # (then remove the ports: section)
     # user: "0"                        # BlueZ's D-Bus policy only lets root / the bluetooth group talk to it

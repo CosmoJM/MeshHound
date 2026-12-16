@@ -8,7 +8,7 @@ up, you can also use your home MeshCore node from your phone's browser.
 
 ## What it does
 - **Watches anything:** ping, TCP ports, websites (status code, keyword, certificate expiry), DNS records,
-  "is the internet up?", push/heartbeat URLs for cron jobs and backups, **MeshCore nodes going quiet** (e.g. your
+  Docker containers, Home Assistant entities, a UPS through NUT, "is the internet up?", push/heartbeat URLs for cron jobs and backups, **MeshCore nodes going quiet** (e.g. your
   solar repeater), and a **repeater's health** (battery, noise, airtime, restarts) with charts.
 - **Alerts over the mesh:** to a **private channel** (your family's phones running the MeshCore app) or as **direct
   messages** with delivery ACKs and retries. Messages are short (≤ 130 bytes) and grouped:
@@ -119,6 +119,34 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
 - The Uptime Kuma import brings over Kuma 2's SMTP monitors as mail server monitors. Kuma has no certificate or
   domain monitor types; its HTTP **certificate expiry notification** still becomes the 14-day certificate limit of
   the website monitor.
+
+## Docker, Home Assistant and UPS
+- **Docker container** asks the Docker Engine API about one container. It is up when the container is running and,
+  if it has a health check, when that says healthy (untick **Down unless its health check says healthy** to accept
+  any running container). It shows `running, healthy`, `exited (code 137)`, `unhealthy` or `no container called web`.
+  Point it at a socket path (`/var/run/docker.sock` by default) or a TCP address like `http://192.168.1.20:2375`.
+  - **In Docker**, mount the socket read-only and add its group, as the commented lines in `docker/compose.yml` show:
+    `/var/run/docker.sock:/var/run/docker.sock:ro`. Know what this means: anything that can talk to the Docker socket
+    can control Docker, and so the host, and `:ro` doesn't change that (it only protects the socket file). The safer
+    choice is a socket proxy that only lets container reads through, for example `tecnativa/docker-socket-proxy`
+    with `CONTAINERS=1`; then use `http://<proxy>:2375` as the address. Never open Docker's own TCP port to your
+    network without TLS.
+- **Home Assistant entity** reads one entity's state over Home Assistant's REST API with a long-lived access token
+  (make one on your Home Assistant profile page, under Security; it is stored encrypted). Give the base URL, like
+  `http://homeassistant.local:8123`, and an entity ID, like `sensor.ups_load`. The condition works like the JSON
+  query monitor's (`==`, `<`, `contains` and so on, numbers compare as numbers); leave the expected state blank to
+  be up whenever the entity is available. It shows the state with its unit, like `sensor.ups_load = 23 %`, and is
+  down when the entity is `unavailable`, when it doesn't exist, or with `401: check the token`.
+- **UPS (Network UPS Tools)** talks to `upsd` on port 3493, the server `upsc` uses, and reads the UPS's status,
+  charge, runtime and load: `on mains, battery 100%, runtime 42 min, load 18%`. It goes down on low battery (or a
+  forced shutdown), when the UPS runs on battery (you can turn that off), or when the runtime left is below the
+  minutes you set (5 by default). Most servers let anyone on the allowed networks read a UPS; give a username and
+  password only if yours asks for one (the password is stored encrypted). Your `upsd.conf` must `LISTEN` on an
+  address MeshHound can reach, not only on 127.0.0.1.
+- The Uptime Kuma import brings over Docker container monitors. When the backup lists Kuma's Docker hosts, the socket
+  path or TCP address comes along; otherwise the monitor uses `/var/run/docker.sock` and the import page lists it
+  under **Check these**. Kuma has no NUT monitor, and no Home Assistant one except through HTTP or JSON query
+  monitors, which import as those.
 
 ## Watching a repeater's health
 The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,

@@ -50,3 +50,13 @@ the firmware version and board.
 - [ ] Installer on a real Pi Zero 2 W (RAM headroom with 50 monitors) and on a Pi 5.
 - [ ] Idle memory and memory with 200 monitors on an armv7 board, using `tests/perf/harness.py`.
 - [ ] Each new radio-side feature against real firmware.
+
+## Home-lab services
+- [ ] UPS through NUT (T-304c): against a real `upsd` with a UPS attached, the monitor shows the same charge, runtime
+  and load as `upsc ups@host`; pulling the UPS's mains plug turns it down with "on battery" within one check; a
+  server that needs a login accepts the username and password. Note the UPS model and NUT version.
+- [ ] Docker container (T-304c): in the MeshHound container with the socket mounted read-only (and the socket's group
+  added), and through `tecnativa/docker-socket-proxy` with `CONTAINERS=1`, a stopped container shows "exited (code
+  …)" and a container with a failing health check shows "unhealthy".
+- [ ] Home Assistant entity (T-304c): a real long-lived token reads a sensor with its unit; a revoked token says
+  "401: check the token".

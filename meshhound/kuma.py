@@ -14,7 +14,8 @@ from .db import DB
 from .monitors import clean_config, secret_fields
 from .monitors.web import METHODS, OPERATORS
 
-# Kuma's smtpSecurity -> MeshHound's TLS mode. Kuma has no TLS-certificate or domain-expiry monitor types to import.
+# Kuma's smtpSecurity -> MeshHound's TLS mode. Kuma has no TLS-certificate or domain-expiry monitor types to import,
+# and no Home Assistant (only through an HTTP or JSON query monitor, which import as those) or NUT UPS types.
 SMTP_SECURITY = {"secure": "implicit", "starttls": "starttls", "nostarttls": "none"}
 
 
@@ -31,8 +32,30 @@ def _monitors(data) -> list[dict]:
     raise ValueError("No monitor list found. Use Uptime Kuma → Settings → Backup → Export (JSON).")
 
 
-def convert(km: dict) -> tuple[dict | None, str]:
-    """Kuma monitor → MeshHound monitor dict, or (None, reason)."""
+def _docker_hosts(data) -> dict:
+    """Kuma keeps Docker hosts in their own table: id -> {dockerDaemon, dockerType}, when the backup lists them."""
+    found = {}
+    for key in ("dockerHostList", "dockerHosts", "docker_host", "dockerHost"):
+        v = data.get(key) if isinstance(data, dict) else None
+        for h in v.values() if isinstance(v, dict) else v if isinstance(v, list) else ():
+            if isinstance(h, dict) and h.get("id") is not None:
+                found[str(h["id"])] = h
+    return found
+
+
+def _docker_daemon(km: dict, hosts: dict) -> str | None:
+    """The socket path or http:// URL of a Kuma docker monitor's host, or None when the backup doesn't say."""
+    h = km.get("docker_host")
+    h = h if isinstance(h, dict) else hosts.get(str(h)) if h is not None else None
+    daemon = _text((h or {}).get("dockerDaemon") or (h or {}).get("docker_daemon")).strip()
+    if not daemon:
+        return None
+    return "http://" + daemon[6:] if daemon.startswith("tcp://") else daemon  # Kuma reads tcp:// as http:// too
+
+
+def convert(km: dict, docker_hosts: dict | None = None) -> tuple[dict | None, str]:
+    """Kuma monitor → MeshHound monitor dict, or (None, reason). A monitor that imported with a guess has a "note"."""
+    note = ""
     t = km.get("type")
     name = str(km.get("name") or "").strip()[:80] or "Imported"
     cfg: dict
@@ -99,6 +122,12 @@ def convert(km: dict) -> tuple[dict | None, str]:
         )
     elif t == "push":
         cfg, mtype = {"grace": ""}, "push"
+    elif t == "docker":  # Kuma's up rule matches "require healthy": running, and healthy if it has a health check
+        daemon = _docker_daemon(km, docker_hosts or {})
+        if daemon is None:
+            note = "its Docker host isn't in the backup, so it uses /var/run/docker.sock; check it"
+        cfg = {"container": _text(km.get("docker_container")), "docker_host": daemon or "", "require_healthy": True}
+        mtype = "docker"
     else:
         return None, f"type '{t}' isn't supported yet"
     # the same checks and bounds as the monitor form
@@ -114,6 +143,7 @@ def convert(km: dict) -> tuple[dict | None, str]:
         "tags": ",".join(
             sorted({(tg.get("name") or "") for tg in km.get("tags") or [] if isinstance(tg, dict)} - {""})
         ),
+        **({"note": note} if note else {}),
     }, ""
 
 
@@ -140,7 +170,8 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
         data = json.loads(raw)
     except (ValueError, RecursionError) as e:
         raise ValueError("That file isn't JSON. Use Uptime Kuma → Settings → Backup → Export.") from e
-    added, skipped = [], []
+    added, skipped, notes = [], [], []
+    hosts = _docker_hosts(data)
     existing = {r["name"] for r in await db.all("SELECT name FROM monitors")}
     for km in _monitors(data):
         if not isinstance(km, dict):
@@ -148,7 +179,7 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
         if km.get("type") == "group":
             continue
         try:
-            m, why = convert(km)
+            m, why = convert(km, hosts)
         except ValueError as e:  # the monitor form's own checks, e.g. "Host or IP is required"
             m, why = None, str(e)[:200]
         except (TypeError, AttributeError, OverflowError) as e:  # a field of the wrong kind
@@ -180,4 +211,6 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
         )
         existing.add(m["name"])
         added.append(m["name"])
-    return {"added": added, "skipped": skipped}
+        if m.get("note"):
+            notes.append(f"{m['name']}: {m['note']}")
+    return {"added": added, "skipped": skipped, "notes": notes}

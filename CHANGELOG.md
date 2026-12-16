@@ -21,6 +21,14 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **Docker container** monitor: reads a container's state through the Docker socket or a TCP address (such as a
+  socket proxy); down when it isn't running or, optionally, isn't healthy. The README explains the socket's risks.
+- **Home Assistant entity** monitor: reads an entity's state over the REST API with a long-lived token (stored
+  encrypted) and compares it like the JSON query monitor; shows the value with its unit.
+- **UPS (Network UPS Tools)** monitor: talks to `upsd` directly and goes down on low battery, on battery (optional)
+  or when the runtime left is short; shows status, charge, runtime and load. Optional login, password encrypted.
+- The Uptime Kuma import maps Docker container monitors, with the Docker host when the backup has it; monitors it
+  had to guess at are listed under **Check these** on the import page.
 - **TLS certificate expiry** monitor for any host and port: down when the certificate has expired, isn't trusted or
   expires soon; shows the days left and the issuer. Can ignore trust errors (self-signed) and use STARTTLS on
   SMTP, IMAP and POP3 ports.

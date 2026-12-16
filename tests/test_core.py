@@ -251,13 +251,13 @@ async def test_kuma_import(tmp_path):
             {"name": "SSH", "type": "port", "hostname": "10.0.0.2", "port": 22, "interval": 30, "active": 1},
             {"name": "GW", "type": "ping", "hostname": "10.0.0.1", "interval": 10, "active": False},
             {"name": "Cron", "type": "push", "interval": 300},
-            {"name": "Docker", "type": "docker", "interval": 60},
+            {"name": "Game", "type": "gamedig", "interval": 60},
             {"name": "Group", "type": "group"},
         ],
     }
     res = await import_backup(db, json.dumps(backup))
     assert res["added"] == ["Site", "SSH", "GW", "Cron"]
-    assert len(res["skipped"]) == 1 and "docker" in res["skipped"][0]
+    assert len(res["skipped"]) == 1 and "gamedig" in res["skipped"][0]
     site = await db.one("SELECT * FROM monitors WHERE name='Site'")
     cfg = json.loads(site["config"])
     assert site["type"] == "http" and cfg["keyword"] == "Hi" and site["tags"] == "web"
