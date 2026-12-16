@@ -111,3 +111,18 @@ See [PLATFORMS.md](PLATFORMS.md). Tick each with the system's version.
 - [ ] SNMP value (T-304d): against a real switch, printer or UPS network card, v2c and v1 read sysUpTime
   (1.3.6.1.2.1.1.3.0) and sysName (1.3.6.1.2.1.1.5.0) as `snmpget` shows them; a wrong community says "no answer".
   Note the device model.
+
+## Browsers and phones (T-405)
+CI drives Chromium only. Note the device, OS and browser version.
+- [ ] iPhone, Safari: with **Settings → Accessibility → Display & Text Size → Larger Text** at its largest, the Status,
+  monitor, Alerts and Settings pages need no sideways scrolling; tapping a field doesn't zoom the page; a wide table
+  (Radio → Contacts) scrolls on its own.
+- [ ] iPhone, installed with **Add to Home Screen**, in portrait and on its side: the header and footer keep clear of
+  the notch, Dynamic Island and home bar; Maintenance → **Starts** (date and time) looks like the other fields and
+  opens the picker.
+- [ ] Android, Chrome, at 320 px wide (display size largest) and font size largest: same pages, no sideways scroll.
+- [ ] Firefox desktop: Tab from the address bar gives **Skip to content** first, every stop shows the orange ring in
+  dark and light, and the details triangles (Alerts, Status groups) look right. With "reduce motion" on in the OS,
+  new chat messages jump into view instead of scrolling.
+- [ ] A screen reader (VoiceOver or TalkBack): the skip link, the Status page's Arrange arrows and a sideways-scrolling
+  table (read as "… (scrolls sideways)") are announced.

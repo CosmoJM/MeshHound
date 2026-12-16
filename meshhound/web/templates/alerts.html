@@ -72,8 +72,8 @@
 </form>
 
 <h2>Recent deliveries</h2>
-<div class="card">{% if outbox %}<table><tr><th>When</th><th>To</th><th>Status</th><th>Message</th></tr>
+<div class="card">{% if outbox %}<div class="table-wrap"><table><tr><th>When</th><th>To</th><th>Status</th><th>Message</th></tr>
 {% for o in outbox %}<tr><td>{{ o.created|clock }}</td><td>{{ o.tname or '–' }}</td>
 <td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','queued':'pending','held':'paused','summarized':'paused','sending':'pending','interrupted':'down'}.get(o.status, 'unknown') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td>
-<td>{{ o.body }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">Nothing sent yet.</p>{% endif %}</div>
+<td>{{ o.body }}</td></tr>{% endfor %}</table></div>{% else %}<p class="muted">Nothing sent yet.</p>{% endif %}</div>
 {% endblock %}

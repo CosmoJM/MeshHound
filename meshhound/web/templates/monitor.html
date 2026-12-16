@@ -43,8 +43,8 @@
     <div><div class="muted">Last SNR</div>{{ health.last_snr ~ ' dB' if health.last_snr is not none else '–' }}</div>
   </div>
   <p class="muted">Read {{ health.ts|ago }}.</p>
-  {% if health.readings %}<table><tr><th>Telemetry channel</th><th>Reading</th><th>Value</th></tr>
-  {% for r in health.readings %}<tr><td>{{ r.channel }}</td><td>{{ r.type }}</td><td>{{ r.value }}</td></tr>{% endfor %}</table>{% endif %}
+  {% if health.readings %}<div class="table-wrap"><table><tr><th>Telemetry channel</th><th>Reading</th><th>Value</th></tr>
+  {% for r in health.readings %}<tr><td>{{ r.channel }}</td><td>{{ r.type }}</td><td>{{ r.value }}</td></tr>{% endfor %}</table></div>{% endif %}
   <div class="sparks">{% for c in charts %}
     <figure class="spark"><figcaption>{{ c.label }}: {{ c.last }} {{ c.unit }} <span class="muted">(7 days: {{ c.lo }} to {{ c.hi }})</span></figcaption>
     <svg viewBox="0 0 300 56" role="img" aria-label="{{ c.label }} over the last 7 days, from {{ c.lo }} to {{ c.hi }} {{ c.unit }}, now {{ c.last }}"><polyline points="{{ c.points }}"/></svg></figure>
@@ -52,11 +52,11 @@
 {% else %}<p class="muted">No reading yet. The first one comes with the next check.</p>{% endif %}</div>
 {% endif %}
 <h2>Incidents</h2>
-<div class="card">{% if incidents %}<table><tr><th>Started</th><th>Lasted</th><th>Cause</th></tr>
+<div class="card">{% if incidents %}<div class="table-wrap"><table><tr><th>Started</th><th>Lasted</th><th>Cause</th></tr>
 {% for i in incidents %}<tr><td>{{ i.started|clock }}</td><td>{{ human_duration(i.ended - i.started) if i.ended else 'ongoing' }}</td><td>{{ i.cause }}</td></tr>{% endfor %}
-</table>{% else %}<p class="muted">None recorded.</p>{% endif %}</div>
+</table></div>{% else %}<p class="muted">None recorded.</p>{% endif %}</div>
 <h2>Recent checks</h2>
-<div class="card"><table><tr><th>Time</th><th>Result</th><th>ms</th><th>Detail</th></tr>
+<div class="card"><div class="table-wrap"><table><tr><th>Time</th><th>Result</th><th>ms</th><th>Detail</th></tr>
 {% for r in results %}<tr><td>{{ r.ts|clock }}</td><td><span class="pill {{ 'up' if r.ok else 'down' }}">{{ 'ok' if r.ok else 'fail' }}</span></td><td>{{ r.ms|round|int if r.ms is not none else '' }}</td><td>{{ r.msg }}</td></tr>{% endfor %}
-</table></div>
+</table></div></div>
 {% endblock %}

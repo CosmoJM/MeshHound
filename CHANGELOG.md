@@ -177,6 +177,12 @@
   summaries stay.
 
 ### Fixed
+- Phones, large text and the keyboard: no page scrolls sideways on screens down to 320 px or with text at 200% (wide
+  tables scroll in their own box; long names, URLs and keys wrap; status cards and form rows no longer need 300 px).
+  Text sizes follow the browser's font-size setting, and form fields stay at 16 px or more so iPhones don't zoom in.
+  A **Skip to content** link comes first on every page, everything you can Tab to shows a focus ring in both themes,
+  and Escape leaves Arrange and Select on the Status page. "Reduce motion" turns off any animation and smooth
+  scrolling. On iPhones installed as a home-screen app, the page keeps clear of the notch and home bar.
 - Apprise no longer breaks sends on Python 3.11 and 3.12 when warnings are turned into errors
   (`PYTHONWARNINGS=error`): its `imghdr` import warning is ignored in the notifier. On 3.13 and 3.14, where
   `imghdr` is gone, Apprise works without it.

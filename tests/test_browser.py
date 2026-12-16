@@ -30,7 +30,11 @@ from tests.fakeradio import FakeCompanion  # noqa: E402
 from tests.localservers import HttpStub  # noqa: E402
 
 PASSWORD = "demo-password-1"
-VIEWS = {"phone": {"width": 390, "height": 844}, "desktop": {"width": 1280, "height": 860}}
+VIEWS = {
+    "narrow": {"width": 320, "height": 640},  # the smallest phones (T-405)
+    "phone": {"width": 390, "height": 844},
+    "desktop": {"width": 1280, "height": 860},
+}
 PAGES = (
     "/",
     "/monitors/1",
@@ -159,11 +163,12 @@ def shots() -> Path:
     return out
 
 
-def new_page(browser, view: str = "desktop", scheme: str = "dark"):
+def new_page(browser, view: str = "desktop", scheme: str = "dark", reduced_motion: str = "no-preference"):
     ctx = browser.new_context(
         viewport=VIEWS[view],
-        device_scale_factor=2 if view == "phone" else 1,
+        device_scale_factor=1 if view == "desktop" else 2,
         color_scheme=scheme,
+        reduced_motion=reduced_motion,
         accept_downloads=True,
     )
     page = ctx.new_page()
@@ -402,20 +407,21 @@ def test_full_flow(browser, lab, shots):
 @pytest.mark.parametrize("scheme", ["dark", "light"])
 @pytest.mark.parametrize("view", list(VIEWS))
 def test_pages_screenshots_and_accessibility(browser, lab, shots, view, scheme):
-    """Every main page on phone and desktop, dark and light: a screenshot, and no serious axe findings."""
+    """Every main page at 320 px, on a phone and on desktop, dark and light: a screenshot, no serious axe
+    findings, and no sideways scrolling of the page (a wide table scrolls inside its own box)."""
     base = lab["base"]
     page = new_page(browser, view, scheme)
     page.goto(base + "/login")
     if "/setup" in page.url:
         pytest.skip("needs test_full_flow to set the server up first")
     page.screenshot(path=shots / f"{view}-{scheme}-login.png", full_page=True)
-    findings = axe_findings(page, "/login")
+    findings = axe_findings(page, "/login") + sideways_scroll(page, "/login")
     login(page, base)
     for path in PAGES:
         page.goto(base + path)
         name = path.strip("/").replace("/", "-").replace("?", "_").replace("=", "-") or "status"
         page.screenshot(path=shots / f"{view}-{scheme}-{name}.png", full_page=True)
-        findings += axe_findings(page, path)
+        findings += axe_findings(page, path) + sideways_scroll(page, path)
     page.context.close()
     assert not findings, "accessibility findings:\n" + "\n".join(findings)
 
@@ -428,6 +434,124 @@ def axe_findings(page, path: str) -> list[str]:
             targets = ", ".join(str(n["target"]) for n in v["nodes"][:3])
             out.append(f"{path}: {v['id']} ({v['impact']}, {len(v['nodes'])}x) {v['help']} [{targets}]")
     return out
+
+
+# Elements that reach past the right edge, for the failure message; ones inside a scrolling box are fine.
+OVERFLOW_JS = """() => {
+  const html = document.documentElement, w = html.clientWidth, out = [];
+  for (const el of document.body.querySelectorAll("*")) {
+    if (el.getBoundingClientRect().right <= w + 1 || !el.getClientRects().length) continue;
+    let p = el.parentElement, clipped = false;
+    for (; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") clipped = true;
+    if (!clipped) out.push(el.tagName.toLowerCase() + (el.classList.length ? "." + [...el.classList].join(".") : ""));
+  }
+  return { over: html.scrollWidth - w, culprits: out.slice(0, 6) };
+}"""
+
+
+def sideways_scroll(page, path: str) -> list[str]:
+    got = page.evaluate(OVERFLOW_JS)
+    if got["over"] <= 0:
+        return []
+    return [
+        f"{path}: the page scrolls sideways by {got['over']} px at {page.viewport_size['width']} px [{got['culprits']}]"
+    ]
+
+
+# ------------------------------------------------------------------------------ large text, reduced motion (T-405)
+@pytest.mark.timeout(180)
+def test_large_text_and_reduced_motion(browser, lab, shots):
+    """Text at 200% (as the browser's font-size setting does it) on a phone, with reduced motion asked for: key pages
+    still fit the width, and nothing animates."""
+    base = lab["base"]
+    page = new_page(browser, "phone", reduced_motion="reduce")
+    page.goto(base + "/login")
+    if "/setup" in page.url:
+        pytest.skip("needs test_full_flow to set the server up first")
+    login(page, base)
+    assert page.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+    findings = []
+    for path in ("/", "/monitors/1", "/monitors/new?type=http", "/alerts", "/radio", "/incidents", "/settings"):
+        page.goto(base + path)
+        page.evaluate("document.documentElement.style.fontSize = '200%'")
+        assert page.evaluate("parseFloat(getComputedStyle(document.body).fontSize)") == 32, "body text isn't in rem"
+        name = path.strip("/").replace("/", "-").replace("?", "_").replace("=", "-") or "status"
+        page.screenshot(path=shots / f"phone-200pc-{name}.png", full_page=True)
+        findings += sideways_scroll(page, path)
+        running = page.evaluate("document.getAnimations().filter(a => a.playState === 'running').length")
+        if running:
+            findings.append(f"{path}: {running} animations running with reduced motion on")
+    page.context.close()
+    assert not findings, "\n".join(findings)
+
+
+# ------------------------------------------------------------------------------------------- keyboard (T-405)
+# Where the focus is after a Tab; marks each element so a second visit before the end shows up as a trap.
+FOCUS_JS = """() => {
+  const el = document.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return { end: true };
+  const seen = el.hasAttribute("data-kbd-seen");
+  el.setAttribute("data-kbd-seen", "");
+  const r = el.getBoundingClientRect(), s = getComputedStyle(el), after = getComputedStyle(el, "::after");
+  const d = el.closest("details");
+  const folded = d && !d.open && !(el.tagName === "SUMMARY" && el.parentElement === d);
+  const shown = r.width > 0 && r.height > 0 && s.visibility !== "hidden" && Number(s.opacity) > 0 && !folded
+    && !el.closest("[hidden], [inert], [aria-hidden=true]") && r.right > 0 && r.left < document.documentElement.clientWidth;
+  const ring = (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0) || after.outlineStyle !== "none";
+  return { end: false, seen, skip: el.matches("a.skip"), shown, ring, what: el.outerHTML.slice(0, 120) };
+}"""
+
+
+@pytest.mark.timeout(180)
+def test_keyboard(browser, lab):
+    """Tab from the top: the first stop is the skip link, every stop is visible and has a focus ring, and Tab gets
+    to the end of the page (no trap). On the dashboard, Arrange works from the keyboard and Escape leaves it."""
+    base = lab["base"]
+    page = new_page(browser)
+    page.goto(base + "/login")
+    if "/setup" in page.url:
+        pytest.skip("needs test_full_flow to set the server up first")
+    login(page, base)
+    problems = []
+    for path in ("/", "/monitors/1", "/monitors/new?type=http", "/alerts", "/chat", "/settings", "/users"):
+        page.goto(base + path)
+        page.keyboard.press("Tab")
+        first = page.evaluate(FOCUS_JS)
+        assert first["skip"] and first["shown"], f"{path}: first Tab stop is {first}"
+        page.keyboard.press("Enter")
+        assert page.evaluate("document.activeElement.id") == "main", f"{path}: the skip link didn't move the focus"
+        for _ in range(400):
+            page.keyboard.press("Tab")
+            at = page.evaluate(FOCUS_JS)
+            if at["end"] or at["skip"]:
+                break
+            if at["seen"]:
+                problems.append(f"{path}: Tab came back to {at['what']} before the end of the page")
+                break
+            if not at["shown"]:
+                problems.append(f"{path}: focus on a hidden element {at['what']}")
+            elif not at["ring"]:
+                problems.append(f"{path}: no focus ring on {at['what']}")
+    assert not problems, "\n".join(problems)
+
+    # Arrange: move the first card down and back up with Enter on its arrow buttons, then leave with Escape.
+    page.goto(base + "/")
+    order = "[...document.querySelectorAll('.dash .grid')[0].children].map(t => t.dataset.id)"
+    before = page.evaluate(order)
+    assert len(before) >= 2
+    page.focus("[data-dash-mode=arranging]")
+    page.keyboard.press("Enter")
+    page.focus(f".tile[data-id='{before[0]}'] [data-move='1']")
+    page.keyboard.press("Enter")
+    assert page.evaluate(order)[:2] == [before[1], before[0]]
+    assert page.evaluate("document.activeElement.dataset.move") == "1"  # still on the same arrow
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.press("Enter")
+    assert page.evaluate(order) == before
+    page.keyboard.press("Escape")
+    assert page.get_attribute("[data-dash-mode=arranging]", "aria-pressed") == "false"
+    assert page.evaluate("document.activeElement.dataset.dashMode") == "arranging"
+    page.context.close()
 
 
 # ------------------------------------------------------------------------------------ under a sub-path (T-406)

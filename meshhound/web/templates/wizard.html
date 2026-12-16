@@ -37,10 +37,10 @@
 
 {% elif step == 'target' %}{% set progress = targets %}
 <div class="card"><p>Get alerts on your phone as well: an Apprise URL (ntfy, Telegram, email and 100+ more) or a direct message over the mesh to one contact. Then send a test.</p></div>
-{% if targets %}<div class="card"><table><tr><th>Target</th><th>Kind</th><th><span class="sr-only">Test</span></th></tr>
-{% for t in targets %}<tr><td>{{ t.name }}</td><td>{{ TARGET_KINDS[t.kind] }}</td><td><form method="post" action="{{ root }}/targets/{{ t.id }}/test">{{ csrf }}<input type="hidden" name="next" value="/setup/target"><button class="ghost">Send test</button></form></td></tr>{% endfor %}</table>
-{% if outbox %}<p class="muted">Latest deliveries (<a href="{{ root }}/setup/target">refresh</a>):</p><table>
-{% for o in outbox %}<tr><td>{{ o.tname }}</td><td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','held':'paused'}.get(o.status, 'pending') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td></tr>{% endfor %}</table>{% endif %}
+{% if targets %}<div class="card"><div class="table-wrap"><table><tr><th>Target</th><th>Kind</th><th><span class="sr-only">Test</span></th></tr>
+{% for t in targets %}<tr><td>{{ t.name }}</td><td>{{ TARGET_KINDS[t.kind] }}</td><td><form method="post" action="{{ root }}/targets/{{ t.id }}/test">{{ csrf }}<input type="hidden" name="next" value="/setup/target"><button class="ghost">Send test</button></form></td></tr>{% endfor %}</table></div>
+{% if outbox %}<p class="muted">Latest deliveries (<a href="{{ root }}/setup/target">refresh</a>):</p><div class="table-wrap"><table>
+{% for o in outbox %}<tr><td>{{ o.tname }}</td><td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','held':'paused'}.get(o.status, 'pending') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
 </div>{% endif %}
 <details class="card" {{ 'open' if not targets }}><summary><b>+ Add a target</b></summary>{% set kinds = ('apprise', 'mesh_dm') %}{% include "_target_new.html" %}</details>
 

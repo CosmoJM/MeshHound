@@ -14,10 +14,10 @@
   </svg></div>
   <div class="xax">{{ span[0]|clock }}<span>{{ span[1]|clock }}</span></div>
 </figure>
-<table class="summary"><caption class="sr-only">Response time, last {{ label }}</caption>
+<div class="table-wrap"><table class="summary"><caption class="sr-only">Response time, last {{ label }}</caption>
 <tr><th>Checks</th><th>Failed</th><th>Average</th>{% if p95 is not none %}<th>95% under</th>{% endif %}<th>{{ 'Slowest' if rng == '24h' else 'Slowest hour' }}</th></tr>
 <tr><td>{{ chart.checks }}</td><td>{{ chart.failed }}</td><td>{{ chart.avg ~ ' ms' if chart.avg is not none else '–' }}</td>{% if p95 is not none %}<td>{{ p95 }} ms</td>{% endif %}<td>{{ chart.mx ~ ' ms' if chart.mx is not none else '–' }}</td></tr>
-</table>
+</table></div>
 {% else %}<p class="muted">No checks in the last {{ label }} yet. The chart fills in as checks run.</p>{% endif %}
 <figure class="ub"><figcaption>Uptime per {{ per }}</figcaption>
   <svg viewBox="0 0 {{ bars|length * 10 }} 24" preserveAspectRatio="none" role="img" aria-label="Uptime per {{ per }} over the last {{ label }}: {{ bars|selectattr('cls', 'eq', 'up')|list|length }} all up, {{ bars|selectattr('cls', 'eq', 'some')|list|length }} some down, {{ bars|selectattr('cls', 'eq', 'most')|list|length }} mostly down, {{ bars|selectattr('cls', 'eq', 'none')|list|length }} with no checks">

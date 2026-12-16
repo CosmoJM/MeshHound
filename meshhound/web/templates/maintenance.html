@@ -2,7 +2,7 @@
 {% block content %}
 <h1>Maintenance</h1>
 <p class="muted">During a maintenance window MeshHound keeps checking but sends no alerts for the monitors it covers. If something is still down (or back up) when the window ends, that is alerted then.</p>
-<div class="card">{% if windows %}<table>
+<div class="card">{% if windows %}<div class="table-wrap"><table>
 <tr><th>Name</th><th>When</th><th>Covers</th><th></th></tr>
 {% for w in windows %}<tr>
   <td>{{ w.name }}{% if w.active %} <span class="pill maintenance">now</span>{% elif w.over %} <span class="pill off">over</span>{% endif %}</td>
@@ -13,7 +13,7 @@
     <form method="post" action="{{ root }}/maintenance/{{ w.id }}/delete" data-confirm="Delete {{ w.name }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete</button></form>
   </div>{% endif %}</td>
 </tr>{% endfor %}
-</table>{% else %}<p class="muted">No maintenance windows.</p>{% endif %}</div>
+</table></div>{% else %}<p class="muted">No maintenance windows.</p>{% endif %}</div>
 {% if user.role == 'admin' %}
 <details class="card" {{ 'open' if not windows }}><summary><b>+ Add a window</b></summary>
 <form method="post" action="{{ root }}/maintenance/new">

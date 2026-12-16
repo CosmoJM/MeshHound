@@ -94,9 +94,11 @@ drives it with Chromium (Playwright): first-run setup, radio, a private channel,
 test sends, one monitor of each type, pause, resume and delete, users, chat both ways, Uptime Kuma import, config
 export and restore, and logging out and in. Everything talks to `127.0.0.1` only.
 
-A second test opens every main page on a phone (390 px) and a desktop (1280 px) viewport, in dark and light, saves a
-full-page screenshot of each and runs [axe](https://github.com/dequelabs/axe-core). Serious and critical findings
-fail the build. CI uploads the screenshots as the `screenshots` artifact of the run.
+A second test opens every main page at 320 px (the smallest phones), on a phone (390 px) and on a desktop
+(1280 px), in dark and light, saves a full-page screenshot of each and runs [axe](https://github.com/dequelabs/axe-core).
+Serious and critical findings fail the build, and so does a page that scrolls sideways. CI uploads the screenshots as
+the `screenshots` artifact of the run. Two more check key pages with text at 200% and reduced motion on, and walk
+each page with Tab (see [Browsers and accessibility](DESIGN.md#10-browsers-and-accessibility)).
 
 ```bash
 pip install -e ".[dev,e2e]" && python -m playwright install chromium
@@ -104,7 +106,8 @@ SCREENSHOT_DIR=/tmp/shots pytest tests/test_browser.py -v
 ```
 
 Without Playwright or Chromium the browser tests are skipped. `tests/test_form_labels.py` runs everywhere: it checks
-that every form field on every page has a label (or `aria-label`) and that ids are unique.
+that every form field on every page has a label (or `aria-label`) and that ids are unique. So does
+`tests/test_accessibility_static.py`, which reads the stylesheet and pages for the rules below.
 
 ## Installer tests
 `.github/workflows/installer.yml` boots Debian 11, 12 and 13 and Ubuntu 20.04, 22.04 and 24.04 containers with systemd

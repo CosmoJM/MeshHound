@@ -28,7 +28,7 @@
 
 {% if radio.connected %}
 <h2>Channels</h2>
-<div class="card"><table><tr><th>Slot</th><th>Name</th></tr>{% for c in radio.channels %}<tr><td>{{ c.idx }}</td><td>{{ c.name }}</td></tr>{% endfor %}</table>
+<div class="card"><div class="table-wrap"><table><tr><th>Slot</th><th>Name</th></tr>{% for c in radio.channels %}<tr><td>{{ c.idx }}</td><td>{{ c.name }}</td></tr>{% endfor %}</table></div>
 {% set used = radio.channels|map(attribute='idx')|list %}{% set free = range(1, radio.max_channels)|reject('in', used)|list %}
 {% if user.role == 'admin' and not free %}<p class="help">All {{ radio.max_channels }} channel slots on this radio are in use. Remove a channel in the MeshCore app to make room.</p>
 {% elif user.role == 'admin' %}
@@ -42,7 +42,7 @@
 </form></details>{% endif %}
 </div>
 <h2>Contacts ({{ contacts|length }})</h2>
-<div class="card"><table><tr><th>Name</th><th>Type</th><th>Last heard</th><th>Signal</th><th>Key</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:'companion',2:'repeater',3:'room',4:'sensor'}.get(c.type, c.type) }}</td><td>{{ c.heard.last_heard|ago }}</td><td>{% if c.heard.snr is not none %}SNR {{ c.heard.snr }} dB{% endif %}{% if c.heard.rssi is not none %} · RSSI {{ c.heard.rssi }}{% endif %}{% if c.heard.path_len is not none %} · {{ c.heard.path_len }} hop{{ '' if c.heard.path_len == 1 else 's' }}{% endif %}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table>
+<div class="card"><div class="table-wrap"><table><tr><th>Name</th><th>Type</th><th>Last heard</th><th>Signal</th><th>Key</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:'companion',2:'repeater',3:'room',4:'sensor'}.get(c.type, c.type) }}</td><td>{{ c.heard.last_heard|ago }}</td><td>{% if c.heard.snr is not none %}SNR {{ c.heard.snr }} dB{% endif %}{% if c.heard.rssi is not none %} · RSSI {{ c.heard.rssi }}{% endif %}{% if c.heard.path_len is not none %} · {{ c.heard.path_len }} hop{{ '' if c.heard.path_len == 1 else 's' }}{% endif %}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table></div>
 <p class="help">Last heard is when this MeshHound's radio last received an advert or message from the node.</p></div>
 {% endif %}
 

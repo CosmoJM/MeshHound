@@ -2,13 +2,13 @@
 {% block content %}
 <h1>Users</h1>
 <p class="muted">One admin runs MeshHound; users can see the status page and (if allowed) use mesh chat.</p>
-<div class="card"><table><tr><th>User</th><th>Role</th><th>Chat</th><th>Logged in</th><th></th></tr>
+<div class="card"><div class="table-wrap"><table><tr><th>User</th><th>Role</th><th>Chat</th><th>Logged in</th><th></th></tr>
 {% for x in users %}<tr><td>{{ x.username }}</td><td>{{ x.role }}</td><td>{{ 'yes' if x.can_chat or x.role == 'admin' else 'no' }}</td><td>{{ x.sessions }} {{ 'session' if x.sessions == 1 else 'sessions' }}</td>
 <td><details><summary>Manage</summary>
 <form method="post" action="{{ root }}/users/{{ x.id }}/password"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input name="password" type="password" minlength="10" placeholder="new password" aria-label="New password for {{ x.username }}" autocomplete="new-password" required><button class="ghost" style="margin-top:.4rem">Set password</button></form>
 {% if x.sessions %}<form method="post" action="{{ root }}/users/{{ x.id }}/logout" data-confirm="Log {{ x.username }} out of every browser and phone?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" style="margin-top:.4rem">Log out everywhere</button></form>{% endif %}
 {% if x.id != user.id %}<form method="post" action="{{ root }}/users/{{ x.id }}/delete" data-confirm="Delete {{ x.username }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" style="margin-top:.4rem">Delete</button></form>{% endif %}
-</details></td></tr>{% endfor %}</table></div>
+</details></td></tr>{% endfor %}</table></div></div>
 <h2>Add a user</h2>
 <form method="post" action="{{ root }}/users/new" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">

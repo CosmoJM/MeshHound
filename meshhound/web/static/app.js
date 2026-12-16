@@ -2,6 +2,9 @@
 (function () {
   // Served under a sub-path behind a proxy (e.g. /meshhound), every URL starts with ROOT; it's "" at the site root.
   const ROOT = document.documentElement.dataset.root || "";
+  // Anything the script moves on screen jumps instead of gliding when the viewer asks for less motion.
+  const motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+  const glide = () => (motion.matches ? "auto" : "smooth");
   // Times arrive as <time data-ts="epoch"> with UTC text; show them in the viewer's own zone.
   const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } })();
   const pad = n => String(n).padStart(2, "0");
@@ -88,6 +91,13 @@
       tiles().forEach(t => { t.draggable = arranging; });
       applyDash();
     }));
+    // Escape leaves Arrange or Select, like pressing its button again, and puts the focus back on that button.
+    document.addEventListener("keydown", e => {
+      const on = modes.find(b => b.getAttribute("aria-pressed") === "true");
+      if (e.key !== "Escape" || !on || e.defaultPrevented) return;
+      on.click();
+      on.focus();
+    });
     let saveTimer;
     const saveOrder = () => {
       tiles().forEach((t, i) => { t.dataset.pos = i; });
@@ -107,7 +117,12 @@
       const mv = e.target.closest("[data-move]");
       if (mv) {
         const d = Number(mv.dataset.move), other = d < 0 ? t.previousElementSibling : t.nextElementSibling;
-        if (other) { if (d < 0) other.before(t); else other.after(t); mv.focus(); saveOrder(); }
+        if (other) {
+          if (d < 0) other.before(t); else other.after(t);
+          mv.focus({ preventScroll: true });
+          t.scrollIntoView({ block: "nearest", behavior: glide() });
+          saveOrder();
+        }
       } else if (dash.classList.contains("selecting") && !e.target.matches(".pick")) {
         e.preventDefault();
         const c = t.querySelector(".pick");
@@ -194,7 +209,7 @@
           div.append(who, txt, meta); chat.append(div);
           chat.dataset.last = m.id;
         }
-        if (d.messages.length) chat.scrollTop = chat.scrollHeight;
+        if (d.messages.length) chat.scrollTo({ top: chat.scrollHeight, behavior: glide() });
       } catch (e) {}
     }, 5000);
   }
@@ -222,6 +237,32 @@
       }
     });
   });
+  // A table wider than the screen scrolls sideways inside its .table-wrap. While it does, the wrapper is a named,
+  // focusable region, so it can be scrolled from the keyboard too.
+  const wraps = [...document.querySelectorAll(".table-wrap")];
+  const heading = w => {
+    const cap = w.querySelector("caption");
+    if (cap && cap.textContent.trim()) return cap.textContent.trim();
+    for (let e = w.closest(".card") || w; e; e = e.previousElementSibling) {
+      if (/^H[1-3]$/.test(e.tagName)) return e.textContent.trim();
+    }
+    return "Table";
+  };
+  const markScrollers = () => wraps.forEach(w => {
+    if (w.scrollWidth > w.clientWidth + 1) {
+      if (w.hasAttribute("tabindex")) return;
+      w.tabIndex = 0;
+      w.setAttribute("role", "region");
+      w.setAttribute("aria-label", `${heading(w)} (scrolls sideways)`);
+    } else if (w.hasAttribute("tabindex") && w !== document.activeElement) {
+      ["tabindex", "role", "aria-label"].forEach(a => w.removeAttribute(a));
+    }
+  });
+  if (wraps.length) {
+    markScrollers();
+    let resized;
+    window.addEventListener("resize", () => { clearTimeout(resized); resized = setTimeout(markScrollers, 200); });
+  }
   document.querySelectorAll("form[data-confirm]").forEach(f =>
     f.addEventListener("submit", e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
   const typeSel = document.querySelector("select[data-retype]");

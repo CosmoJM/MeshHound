@@ -108,6 +108,12 @@ from the keyboard; the order is saved for everyone, and a monitor added later go
 box on each card to pause or resume many monitors at once. Without JavaScript the page still lists every monitor, and
 admins get the tick boxes all the time.
 
+### Phones, large text and the keyboard
+Every page works on screens down to 320 px wide and with your phone's or browser's larger text. Wide tables scroll
+sideways on their own instead of the whole page. With a keyboard, the first Tab gives a **Skip to content** link, and
+you can always see where you are. If you've asked your device for less motion, MeshHound doesn't animate anything.
+Tested in Chrome; Safari on iPhone, Chrome on Android and Firefox are supported too (see docs/DESIGN.md).
+
 ## Importing from Uptime Kuma
 **Settings → Import from Uptime Kuma** takes the JSON file from Kuma's **Settings → Backup → Export**. Monitors of the
 types MeshHound has come over; the rest are listed with the reason. The sections below say what each type brings.

@@ -123,3 +123,32 @@ LICENSE (MIT)  README.md  CHANGELOG.md  pyproject.toml
 Done: build-order items 1-3 and most of 4-5 (Kuma import, webhook-in, last-heard monitor, grouping/outage handling,
 installer, Docker, first-run page). Not yet: repeater telemetry thresholds, maintenance windows, TOTP, the multi-step
 first-run wizard (v0.1 has a first-run admin page that leads to Radio → Alerts), secrets encryption at rest.
+
+## 10. Browsers and accessibility
+**Supported:** Safari on iPhone and iPad (also installed as a home-screen app), Chrome on Android, Firefox, and
+Chrome or Edge on the desktop, in their versions of the last two years. Screens down to 320 px wide, the browser's
+large-text settings (up to 200%), keyboard only, and "reduce motion".
+
+**How the pages are built for it** (plain CSS in `style.css`, no framework):
+- Font sizes and text boxes are in `rem`/`em`, so they follow the browser's text size; the only `px` font size is the
+  16 px floor on form fields (iOS Safari zooms in on smaller ones), and it carries a comment saying so. Grid columns
+  use `min(…, 100%)` so a card never needs more than the screen.
+- Wide tables scroll sideways inside their own `.table-wrap` box, never the whole page; while one does, `app.js` makes
+  it a named, focusable region so the keyboard can scroll it. Long names, URLs and keys wrap.
+- A **Skip to content** link is the first Tab stop on every page; everything the keyboard reaches has an orange
+  `:focus-visible` ring (in the header it stays the light orange, since the header is navy in both themes). Escape
+  leaves **Arrange** and **Select** on the Status page; the ↑ ↓ buttons move cards without dragging.
+- `prefers-reduced-motion: reduce` turns transitions and animations off, and `app.js` only scrolls smoothly (new chat
+  messages, a moved card) when it isn't set.
+- iOS: `viewport-fit=cover` with `env(safe-area-inset-*)` padding for the notch and home bar; `dvh` after a `vh`
+  fallback; date and time fields keep their height. Firefox: the details marker is styled with `::marker`;
+  `scrollbar-gutter` stops the page shifting when a scrollbar appears. Newer CSS (`:has()`, nesting, `color-mix()`)
+  isn't used.
+
+**How it's tested:** `tests/test_accessibility_static.py` (runs everywhere) reads `style.css`, `app.js` and the pages:
+the reduced-motion rule and a global focus ring are there, no `px` font size without a comment, every `vh` has a
+`dvh`, no newer CSS, every table is in a `.table-wrap`, and the skip link is the first focusable element. In CI,
+`tests/test_browser.py` (Chromium) also checks that no page scrolls sideways at 320, 390 and 1280 px, that key pages
+still fit with text at 200% and reduced motion on (and nothing animates), and walks each page with Tab: the first stop
+is the skip link, every stop is visible with a focus ring, and Tab reaches the end. Safari, Firefox and real phones
+are checked by hand (docs/HARDWARE-CHECKLIST.md).
