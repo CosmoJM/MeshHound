@@ -125,7 +125,7 @@ HTTPS in front (see above). It is not built to be exposed directly to the intern
   sure the phone app is disconnected and the radio is advertising (most radios advertise only while disconnected).
 - **"Failed to create GATT database" in `bluetoothd`:** the kernel is too old for BlueZ; re-run the installer with
   `--bumble` and pick *Bluetooth direct over USB*.
-- **Ping monitors say "can't ping":** MeshHound pings without root when the system allows ICMP for its group. Most
+- **Ping monitors say "Ping isn't allowed on this system (ICMP blocked)":** MeshHound pings without root when the system allows ICMP for its group. Most
   systemd distributions and Docker already do. Otherwise allow it with
   `echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-meshhound-ping.conf && sudo sysctl --system`.
   As a fallback MeshHound runs the `ping` command, which needs `CAP_NET_RAW` (the installer and the Docker image set

@@ -56,6 +56,9 @@ the firmware version and board.
 ## Small boards
 - [ ] Ping (T-209) on Raspberry Pi OS and on the Cloud Key: unprivileged ICMP works without the `ping` command, and an
   IPv6 ping to the router's link or ULA address answers.
+- [ ] Network edge cases (T-407) on a real dual-stack LAN: IPv4 only and IPv6 only ping, TCP and website monitors to a
+  dual-stack host; `IPv6 only` to an IPv4-only host says it has no IPv6 address; the HTTP 204 check behind a real
+  captive portal (a guest Wi-Fi) goes down; a host whose firewall drops ICMP gets the "ICMP looks blocked" hint.
 - [ ] Installer on a real Pi Zero 2 W (RAM headroom with 50 monitors) and on a Pi 5.
 - [ ] Idle memory and memory with 200 monitors on an armv7 board, using `tests/perf/harness.py`.
 - [ ] Each new radio-side feature against real firmware.

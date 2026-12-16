@@ -6,6 +6,7 @@ FIELDS describes each type's settings, so the web form and the Uptime Kuma impor
 from __future__ import annotations
 
 import asyncio
+import errno
 import re
 import shutil
 import socket
@@ -74,10 +75,22 @@ async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     host = cfg["host"].strip().removeprefix("[").removesuffix("]")
     if not re.fullmatch(r"[A-Za-z0-9:][A-Za-z0-9.\-:%]*", host):
         return Result(False, None, "invalid host")
+    want = family(cfg)
     try:
-        family, addr = await icmp.resolve(host)
+        fam, addr = await icmp.resolve(host, want)
     except OSError:
-        return Result(False, None, "can't resolve host")
+        return Result(False, None, await why_no_address(host, want) or "can't resolve host")
+    r = await _ping(cfg, fam, addr, timeout)
+    if not r.ok and r.msg == "no reply" and (port := await _open_port(addr, min(1.0, timeout))):
+        return Result(
+            False,
+            None,
+            f"no reply to ping, but TCP port {port} answers: ICMP looks blocked. Use a TCP monitor on port {port}.",
+        )
+    return r
+
+
+async def _ping(cfg: dict, family: int, addr: str, timeout: float) -> Result:
     packets = max(1, min(10, int(cfg.get("packets") or 1)))
     if packets > 1:
         return await _ping_many(cfg, family, addr, timeout, packets)
@@ -87,8 +100,42 @@ async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
         r = await _ping_command(addr, family, timeout)
         return _judge(cfg, 1, 1, r.ms) if r.ok else r
     except OSError as e:
-        return Result(False, None, (e.strerror or type(e).__name__)[:120])
+        return _os_failed(e)
     return _judge(cfg, 1, 1, ms) if ms is not None else Result(False, None, "no reply")
+
+
+ICMP_BLOCKED = "Ping isn't allowed on this system (ICMP blocked). Use a TCP monitor on a port the host listens on."
+PROBE_PORTS = (443, 80, 22)  # tried when a ping gets no reply, at most once an hour for each address
+_probed: dict[str, tuple[float, int | None]] = {}
+
+
+def _os_failed(e: OSError) -> Result:
+    if e.errno in (errno.EPERM, errno.EACCES):  # sending refused: a firewall's OUTPUT rule or a sandbox
+        return Result(False, None, ICMP_BLOCKED)
+    return Result(False, None, (e.strerror or type(e).__name__)[:120])
+
+
+async def _open_port(addr: str, timeout: float) -> int | None:
+    """A common TCP port that accepts a connection on a host that didn't answer ping, which means ICMP is blocked
+    on the way, not that the host is down. Cached for an hour, so a host that is really down isn't probed every
+    check."""
+    now = time.monotonic()
+    if (seen := _probed.get(addr)) and now - seen[0] < 3600:
+        return seen[1]
+
+    async def one(port: int) -> int | None:
+        try:
+            _, w = await asyncio.wait_for(asyncio.open_connection(addr, port), timeout)
+        except (OSError, TimeoutError):
+            return None
+        w.close()
+        return port
+
+    found = next((p for p in await asyncio.gather(*(one(p) for p in PROBE_PORTS)) if p), None)
+    if len(_probed) > 1000:
+        _probed.clear()
+    _probed[addr] = (now, found)
+    return found
 
 
 def _ping_limits(cfg: dict) -> None:
@@ -137,14 +184,15 @@ async def _ping_many(cfg: dict, family: int, addr: str, timeout: float, packets:
             t.cancel()
     rtts = [r for r in res if isinstance(r, float)]
     if not rtts and (err := next((r for r in res if isinstance(r, OSError)), None)):
-        return Result(False, None, (err.strerror or type(err).__name__)[:120])
+        return _os_failed(err)
     if not rtts and (err := next((r for r in res if isinstance(r, BaseException)), None)):
         raise err
     return _judge(cfg, packets, len(rtts), sum(rtts) / len(rtts) if rtts else None)
 
 
 NO_PING = (
-    "can't ping: ICMP not allowed for MeshHound and no ping command (see Troubleshooting); or use a TCP port monitor"
+    "Ping isn't allowed on this system (ICMP blocked) and there's no ping command (see Troubleshooting). "
+    "Use a TCP port monitor on a port the host listens on."
 )
 
 
@@ -187,17 +235,22 @@ async def _ping_command(addr: str, family: int, timeout: float, packets: int = 1
         m = _PING_TIME.search(text)
         return Result(True, float(m.group(1)) if m else _ms(t0), "reply")
     if "permission" in text.lower() or "operation not permitted" in text.lower():
-        return Result(False, None, NO_PING)
+        return Result(False, None, ICMP_BLOCKED)
     last = text.strip().splitlines()[-1] if text.strip() else "no reply"
     return Result(False, None, "no reply" if "100% packet loss" in text or "0 received" in text else last[:120])
 
 
 # --- tcp ------------------------------------------------------------------------
 async def check_tcp(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    host = cfg["host"].strip().removeprefix("[").removesuffix("]")
+    want = family(cfg)
+    if why := mismatch(host, want):
+        return Result(False, None, why)
     t0 = time.monotonic()
     try:
-        host = cfg["host"].strip().removeprefix("[").removesuffix("]")
-        _, w = await asyncio.wait_for(asyncio.open_connection(host, int(cfg["port"])), timeout)
+        _, w = await asyncio.wait_for(
+            asyncio.open_connection(host, int(cfg["port"]), **({"family": want} if want else {})), timeout
+        )
         w.close()
         try:
             await w.wait_closed()
@@ -206,22 +259,34 @@ async def check_tcp(cfg: dict, timeout: float, ctx: Ctx) -> Result:
         return Result(True, _ms(t0), "port open")
     except TimeoutError:
         return Result(False, None, "timeout")
+    except socket.gaierror as e:
+        return Result(False, None, await why_no_address(host, want) or (e.strerror or "can't resolve host")[:120])
     except OSError as e:
         return Result(False, None, (e.strerror or type(e).__name__)[:120])
 
 
 # --- dns ------------------------------------------------------------------------
 async def check_dns(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    """Look a record up with the system resolver, or ask the given servers directly (UDP, TCP when the answer is
+    truncated)."""
     import dns.asyncresolver
     import dns.exception
+    import dns.nameserver
+    import dns.resolver
 
-    res = dns.asyncresolver.Resolver(configure=not cfg.get("server"))
-    if cfg.get("server"):
-        res.nameservers = [s.strip() for s in cfg["server"].split(",") if s.strip()]
+    try:
+        servers = dns_servers(cfg.get("server") or "")
+    except ValueError as e:
+        return Result(False, None, str(e))
+    res = dns.asyncresolver.Resolver(configure=not servers)
+    if servers:
+        res.nameservers = [dns.nameserver.Do53Nameserver(ip, port) for ip, port in servers]
     res.lifetime = timeout
     t0 = time.monotonic()
     try:
         ans = await res.resolve(cfg["hostname"].strip(), cfg.get("record") or "A")
+    except dns.resolver.LifetimeTimeout:
+        return Result(False, None, f"no answer from {cfg['server'].strip()[:80]}" if servers else "timeout")
     except dns.exception.DNSException as e:
         return Result(False, None, (type(e).__name__)[:120])
     values = sorted(a.to_text() for a in ans)
@@ -252,16 +317,25 @@ def parse_anchor(a: str) -> tuple[str, int]:
 
 
 async def check_internet(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    mode = cfg.get("portal_check") or "off"  # monitors saved before the option existed: off
+    url = (cfg.get("portal_url") or PORTAL_URL).strip()
+    if mode == "instead":
+        return await check_portal(url, timeout)
     try:
         anchors = [parse_anchor(a) for a in (cfg.get("anchors") or DEFAULT_ANCHORS).split(",") if a.strip()]
     except ValueError as e:
         return Result(False, None, str(e))
     need = max(1, int(cfg.get("min_ok") or 1))
-    results = await asyncio.gather(*(check_tcp({"host": h, "port": p}, timeout, ctx) for h, p in anchors))
+    jobs = [check_tcp({"host": h, "port": p}, timeout, ctx) for h, p in anchors]
+    results = await asyncio.gather(*jobs, *([check_portal(url, timeout)] if mode == "also" else []))
+    web = results.pop() if mode == "also" else None
     good = [r for r in results if r.ok]
-    if len(good) >= need:
-        return Result(True, min(r.ms for r in good), f"{len(good)}/{len(anchors)} anchors reachable")
-    return Result(False, None, f"only {len(good)}/{len(anchors)} anchors reachable")
+    if len(good) < need:
+        return Result(False, None, f"only {len(good)}/{len(anchors)} anchors reachable")
+    if web and not web.ok:
+        return web
+    tail = "; HTTP 204 check passed" if web else ""
+    return Result(True, min(r.ms for r in good), f"{len(good)}/{len(anchors)} anchors reachable{tail}")
 
 
 # --- push / heartbeat -----------------------------------------------------------
@@ -404,6 +478,18 @@ from .net import (  # noqa: E402  (these build on Result, Field and Ctx above)
     validate_domain,
     validate_port,
 )
+from .reach import (  # noqa: E402
+    FAMILY_FIELD,
+    PORTAL_MODES,
+    PORTAL_URL,
+    check_portal,
+    dns_servers,
+    family,
+    mismatch,
+    validate_dns,
+    validate_internet,
+    why_no_address,
+)
 from .services import (  # noqa: E402
     DOCKER_SOCKET,
     HA_URL,
@@ -430,6 +516,7 @@ TYPES: dict[str, dict] = {
         "validate": _ping_limits,
         "fields": [
             Field("host", "Host or IP", required=True, help="IPv4 or IPv6, for example 192.168.1.1 or ::1."),
+            FAMILY_FIELD,
             Field("packets", "Packets per check (1 to 10)", "int", 1),
             Field("max_loss", "Down if more packets than this are lost (%, 100 = off)", "int", 100),
             Field("max_avg_ms", "Down if the average reply takes longer than (ms, 0 = off)", "int", 0),
@@ -438,7 +525,11 @@ TYPES: dict[str, dict] = {
     "tcp": {
         "label": "TCP port",
         "check": check_tcp,
-        "fields": [Field("host", "Host or IP", required=True), Field("port", "Port", "int", 443, required=True)],
+        "fields": [
+            Field("host", "Host or IP", required=True),
+            Field("port", "Port", "int", 443, required=True),
+            FAMILY_FIELD,
+        ],
     },
     "http": {
         "label": "Website / HTTP(S)",
@@ -452,6 +543,7 @@ TYPES: dict[str, dict] = {
             Field("keyword_invert", "Alert if keyword IS found", "bool", False),
             Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
             Field("tls_expiry_days", "Alert when certificate expires within (days, 0 = off)", "int", 14),
+            FAMILY_FIELD,
             *REQUEST_FIELDS[1:],
         ],
     },
@@ -472,6 +564,7 @@ TYPES: dict[str, dict] = {
             REQUEST_FIELDS[0],
             Field("status_codes", "Accepted status codes", default="200-399"),
             Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
+            FAMILY_FIELD,
             *REQUEST_FIELDS[1:],
         ],
     },
@@ -503,6 +596,7 @@ TYPES: dict[str, dict] = {
                 options=("none", *MAIL_PROTOCOLS),
                 help="For mail ports that start in plain text: smtp on 25 or 587, imap on 143, pop3 on 110.",
             ),
+            FAMILY_FIELD,
         ],
     },
     "mail": {
@@ -645,16 +739,23 @@ TYPES: dict[str, dict] = {
     "dns": {
         "label": "DNS record",
         "check": check_dns,
+        "validate": validate_dns,
         "fields": [
             Field("hostname", "Hostname to look up", required=True),
             Field("record", "Record type", "select", "A", options=("A", "AAAA", "CNAME", "MX", "TXT", "NS")),
-            Field("server", "DNS server (optional)", help="e.g. 1.1.1.1; blank = system resolver"),
+            Field(
+                "server",
+                "DNS server (optional)",
+                help="Ask this server directly, for example 192.168.1.1, 192.168.1.1:5353 or [fd00::53]:53. "
+                "Blank = the system resolver.",
+            ),
             Field("expect", "Expected value (optional)"),
         ],
     },
     "internet": {
         "label": "Internet reachable",
         "check": check_internet,
+        "validate": validate_internet,
         "fields": [
             Field(
                 "anchors",
@@ -663,6 +764,22 @@ TYPES: dict[str, dict] = {
                 help="IPv6 addresses go in brackets, for example [2606:4700:4700::1111]:53.",
             ),
             Field("min_ok", "How many must answer", "int", 1),
+            Field(
+                "portal_check",
+                "HTTP 204 check (captive portals)",
+                "select",
+                "off",
+                options=PORTAL_MODES,
+                help="also: the anchors and the URL below must both pass. instead: only the URL. A hotel or guest "
+                "network's login page answers in its place, which anchors alone can't tell.",
+            ),
+            Field(
+                "portal_url",
+                "HTTP 204 URL",
+                default=PORTAL_URL,
+                help="Must answer 204 No Content. It gets a request from your network every check; you can run your own "
+                "instead, like http://192.168.1.10/generate_204.",
+            ),
         ],
     },
     "push": {

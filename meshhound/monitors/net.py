@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import calendar
 import re
+import socket
 import ssl
 import time
 from datetime import UTC, datetime
@@ -12,6 +13,7 @@ from datetime import UTC, datetime
 import httpx
 
 from . import Ctx, Result, _ms
+from .reach import family, mismatch, why_no_address
 from .web import _tls
 
 MAIL_PROTOCOLS = ("smtp", "imap", "pop3")
@@ -65,11 +67,12 @@ async def _starttls(r: asyncio.StreamReader, w: asyncio.StreamWriter, proto: str
     await w.start_tls(tls, server_hostname=sni)
 
 
-async def _open(host: str, port: int, proto: str | None, mode: str, tls: ssl.SSLContext, sni: str):
-    """Connect (mode: none, implicit or starttls) and read a mail server's greeting -> (reader, writer, greeting)."""
+async def _open(host: str, port: int, proto: str | None, mode: str, tls: ssl.SSLContext, sni: str, family: int = 0):
+    """Connect (mode: none, implicit or starttls) and read a mail server's greeting -> (reader, writer, greeting).
+    family: socket.AF_INET or AF_INET6 to use only that kind of address; 0 for either."""
     implicit = mode == "implicit"
     r, w = await asyncio.open_connection(
-        host, port, ssl=tls if implicit else None, server_hostname=sni if implicit else None
+        host, port, ssl=tls if implicit else None, server_hostname=sni if implicit else None, family=family
     )
     greeting = ""
     try:
@@ -208,6 +211,9 @@ async def check_tls_cert(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     sni = (cfg.get("server_name") or "").strip() or host
     proto = cfg.get("starttls") or "none"
     tls = _tls(not cfg.get("ignore_trust"))
+    want = family(cfg)
+    if why := mismatch(host, want):
+        return Result(False, None, why)
     t0 = time.monotonic()
     try:
         async with asyncio.timeout(timeout):
@@ -218,6 +224,7 @@ async def check_tls_cert(cfg: dict, timeout: float, ctx: Ctx) -> Result:
                 "implicit" if proto == "none" else "starttls",
                 tls,
                 sni,
+                want,
             )
             try:
                 der = w.get_extra_info("ssl_object").getpeercert(binary_form=True)
@@ -225,6 +232,8 @@ async def check_tls_cert(cfg: dict, timeout: float, ctx: Ctx) -> Result:
                     await _goodbye(r, w, proto)
             finally:
                 await _close(w)
+    except socket.gaierror as e:
+        return Result(False, None, await why_no_address(host, want) or _failed(e).msg)
     except (OSError, TimeoutError, Refused) as e:
         return _failed(e)
     ms = _ms(t0)

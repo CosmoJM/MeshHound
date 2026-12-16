@@ -21,6 +21,8 @@ from .vault import VaultError
 # and no Home Assistant (only through an HTTP or JSON query monitor, which import as those) or NUT UPS types.
 # MQTT over WebSocket and SNMPv3 monitors are skipped with a reason.
 SMTP_SECURITY = {"secure": "implicit", "starttls": "starttls", "nostarttls": "none"}
+# Kuma's ipFamily (HTTP monitors in 2.x; null = auto-select) -> MeshHound's address family
+IP_FAMILY = {"ipv4": "IPv4 only", "ipv6": "IPv6 only"}
 
 
 def _monitors(data) -> list[dict]:
@@ -105,8 +107,13 @@ def convert(km: dict, docker_hosts: dict | None = None) -> tuple[dict | None, st
         cfg, mtype = {"host": km.get("hostname") or "", "port": int(km.get("port") or 0)}, "tcp"
     elif t == "ping":
         cfg, mtype = {"host": km.get("hostname") or ""}, "ping"
-    elif t == "dns":
-        server = km.get("dns_resolve_server") or ""
+    elif t == "dns":  # Kuma asks its resolver servers on the monitor's port
+        port = int(km.get("port") or 53)
+        server = ", ".join(
+            s if port == 53 else f"[{s}]:{port}" if ":" in s else f"{s}:{port}"
+            for s in (x.strip() for x in _text(km.get("dns_resolve_server")).split(","))
+            if s
+        )
         cfg, mtype = (
             {
                 "hostname": km.get("hostname") or "",
@@ -160,6 +167,8 @@ def convert(km: dict, docker_hosts: dict | None = None) -> tuple[dict | None, st
         mtype = "snmp"
     else:
         return None, f"type '{t}' isn't supported yet"
+    if mtype in ("http", "json_query", "tcp", "ping"):
+        cfg["family"] = IP_FAMILY.get(_text(km.get("ipFamily")).lower(), "Any")
     # the same checks and bounds as the monitor form
     interval = max(20, min(86400, int(km.get("interval") or 60)))
     return {

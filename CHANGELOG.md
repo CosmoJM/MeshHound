@@ -134,6 +134,17 @@
   upgrades (an upgrade moves libraries to the pinned versions too), and so does the Docker image. Installing a
   source without the file still works and says so. `scripts/update-constraints.sh` regenerates it, and a test checks
   that it pins every dependency within the ranges in `pyproject.toml`.
+- Network edge cases: ping, TCP port, website, JSON query and TLS certificate monitors have an **Address family**
+  setting (Any, IPv4 only, IPv6 only). With one family chosen, a host without that kind of address is down with a
+  plain reason, like `nas.local has no IPv6 address`. IPv6 addresses work with or without brackets.
+- DNS monitors ask the server you give directly, now also with a port (`192.168.1.1:5353`, `[fd00::53]:53`), and say
+  `no answer from …` when it stays silent. The server must be an IP address; this is checked when you save.
+- Ping says when ICMP is blocked: `Ping isn't allowed on this system (ICMP blocked)` when the system refuses to send
+  it, and, when a ping gets no reply but a common TCP port (443, 80 or 22) answers, that ICMP looks blocked and which
+  port to watch with a TCP monitor. That port check runs at most once an hour for each address.
+- The internet monitor can also (or instead) fetch an HTTP endpoint that must answer 204, to spot captive portals
+  and proxies: `A captive portal or proxy answered instead of the internet (HTTP 302)`. Off by default.
+- The Uptime Kuma import brings over the IP family of HTTP monitors and the port of DNS monitors.
 
 ### Changed
 - Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,

@@ -47,6 +47,7 @@ PAGES = (
     "/monitors/new?type=nut",
     "/monitors/new?type=mqtt",
     "/monitors/new?type=snmp",
+    "/monitors/new?type=internet",
     "/alerts",
     "/maintenance",
     "/incidents",

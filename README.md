@@ -170,6 +170,29 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
   on import) and JSON query monitors. Monitors that use NTLM or mTLS authentication, or a JSON query MeshHound can't
   read, are listed as skipped.
 
+## Network notes
+- **Address family:** ping, TCP port, website, JSON query and TLS certificate monitors can use **Any** (the default:
+  whatever the name resolves to), **IPv4 only** or **IPv6 only**. Pick one to watch each side of a dual-stack host,
+  or an IPv6-only one. When the host has no address of that kind the monitor is down and says so, for example
+  `nas.local has no IPv6 address`. IPv6 addresses can be typed with or without brackets (`fd00::10`, `[fd00::10]`,
+  `http://[fd00::10]:8080/`).
+- **DNS over a specific server:** the DNS record monitor's **DNS server** asks that server directly instead of the
+  system resolver: an IP address with an optional port, IPv6 in brackets (`192.168.1.1`, `192.168.1.1:5353`,
+  `[fd00::53]:53`), several separated by commas. Long answers are fetched again over TCP.
+- **When ping is blocked:** some systems and containers aren't allowed to send ICMP, and some hosts and firewalls
+  drop it. MeshHound then says `Ping isn't allowed on this system (ICMP blocked)`, or, when a ping gets no reply but
+  port 443, 80 or 22 on the host answers, that ICMP looks blocked. Use a **TCP port** monitor on a port the host
+  listens on. That port check runs at most once an hour per address, so a host that is really down isn't probed on
+  every check.
+- **Captive portals:** a hotel or guest network can let the internet monitor's anchors through while every web page
+  turns into a login page. Set **HTTP 204 check** to *also* (anchors and the URL must pass) or *instead* (only the
+  URL). The URL must answer `204 No Content`; anything else, such as a login page (200) or a redirect (302), is
+  reported as `A captive portal or proxy answered instead of the internet (HTTP 302)`. The default URL is
+  `http://connectivitycheck.gstatic.com/generate_204`. **That endpoint receives a request from your network on
+  every check**; you can point it at one you run yourself, like `http://192.168.1.10/generate_204`.
+- The Uptime Kuma import brings over the **IP family** of HTTP monitors and the resolver port of DNS monitors. Kuma
+  also accepts a host name as a DNS resolver; MeshHound needs an IP address, so such a monitor is listed as skipped.
+
 ## Certificates, mail servers and domains
 - **TLS certificate expiry** connects to any host and port, reads the certificate and goes down when it has expired,
   isn't trusted, or expires within the days you set (14 by default). It shows the days left and who issued it, like

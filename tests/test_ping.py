@@ -7,9 +7,15 @@ import stat
 import pytest
 
 from meshhound import monitors
-from meshhound.monitors import NO_PING, Ctx, check_internet, check_ping, check_tcp, icmp, parse_anchor
+from meshhound.monitors import ICMP_BLOCKED, NO_PING, Ctx, check_internet, check_ping, check_tcp, icmp, parse_anchor
 
 V4, V6 = socket.AF_INET, socket.AF_INET6
+
+
+@pytest.fixture(autouse=True)
+def no_tcp_probe(monkeypatch):
+    """A lost ping tries a few TCP ports on the host (test_network_edges covers it); not on these made-up hosts."""
+    monkeypatch.setattr(monitors, "PROBE_PORTS", ())
 
 
 def as_reply(family, request: bytes) -> bytes:
@@ -40,7 +46,7 @@ def resolved(monkeypatch):
     calls = []
 
     def use(family, addr):
-        async def resolve(host):
+        async def resolve(host, _family=0):
             calls.append(host)
             return family, addr
 
@@ -81,7 +87,7 @@ async def test_no_reply_and_errors(monkeypatch, resolved):
 
 
 async def test_unresolvable_and_invalid_hosts(monkeypatch):
-    async def fail(host):
+    async def fail(host, _family=0):
         raise socket.gaierror(-2, "Name or service not known")
 
     monkeypatch.setattr(icmp, "resolve", fail)
@@ -123,7 +129,7 @@ async def test_ping_command_gets_dash_6_for_ipv6(tmp_path, monkeypatch, resolved
 async def test_clear_message_when_nothing_can_ping(tmp_path, monkeypatch, resolved):
     resolved(V4, "192.168.1.1")
     fake_ping_command(tmp_path, monkeypatch, "ping: socket: Operation not permitted", code=2)
-    assert (await check_ping({"host": "192.168.1.1"}, 1, Ctx())).msg == NO_PING
+    assert (await check_ping({"host": "192.168.1.1"}, 1, Ctx())).msg == ICMP_BLOCKED
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     assert (await check_ping({"host": "192.168.1.1"}, 1, Ctx())).msg == NO_PING
     assert "TCP port monitor" in NO_PING
@@ -223,6 +229,7 @@ def test_ping_limits_are_checked_on_save():
 
     assert clean_config("ping", {"host": "nas.local"}) == {
         "host": "nas.local",
+        "family": "Any",
         "packets": 1,
         "max_loss": 100,
         "max_avg_ms": 0,

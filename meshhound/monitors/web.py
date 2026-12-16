@@ -6,6 +6,7 @@ import asyncio
 import functools
 import json
 import re
+import socket
 import ssl
 import time
 from typing import Any
@@ -13,7 +14,10 @@ from typing import Any
 import httpx
 
 from . import Ctx, Field, Result, _ms
+from .reach import family, mismatch, why_no_address
 
+# the source address an HTTP check connects from when it must use one family (it binds no listening socket)
+LOCAL = {socket.AF_INET: "0.0.0.0", socket.AF_INET6: "::"}  # nosec B104
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
 OPERATORS = ("==", "!=", "<", "<=", ">", ">=", "contains")
 
@@ -101,16 +105,28 @@ async def _fetch(cfg: dict, timeout: float) -> tuple[httpx.Response | None, floa
     elif cfg.get("auth") == "bearer":
         headers = {k: v for k, v in headers.items() if k.lower() != "authorization"}
         headers["Authorization"] = f"Bearer {secret}"
+    url = cfg["url"].strip()
+    want = family(cfg)
+    try:
+        host = httpx.URL(url).host
+    except httpx.InvalidURL:
+        host = ""
+    if why := mismatch(host, want):
+        return None, None, Result(False, None, why)
+    verify = _tls(not cfg.get("ignore_tls"))
+    # binding the local end to 0.0.0.0 or :: makes httpx look up and connect to that family only
+    one = {"transport": httpx.AsyncHTTPTransport(verify=verify, local_address=LOCAL[want])} if want else {}
     t0 = time.monotonic()
     try:
         async with httpx.AsyncClient(
-            verify=_tls(not cfg.get("ignore_tls")), timeout=timeout, follow_redirects=True, headers=headers
+            verify=verify, timeout=timeout, follow_redirects=True, headers=headers, **one
         ) as c:
-            r = await c.request(cfg.get("method") or "GET", cfg["url"].strip(), content=body or None, auth=auth)
+            r = await c.request(cfg.get("method") or "GET", url, content=body or None, auth=auth)
     except httpx.TimeoutException:
         return None, None, Result(False, None, "timeout")
     except httpx.HTTPError as e:
-        return None, None, Result(False, None, (str(e) or type(e).__name__)[:120])
+        why = await why_no_address(host, want) if isinstance(e, httpx.ConnectError) and want else None
+        return None, None, Result(False, None, why or (str(e) or type(e).__name__)[:120])
     ms = _ms(t0)
     if not _status_ok(r.status_code, cfg.get("status_codes", "")):
         return None, None, Result(False, ms, f"HTTP {r.status_code}")
@@ -132,18 +148,18 @@ async def check_http(cfg: dict, timeout: float, ctx: Ctx) -> Result:
             return Result(False, ms, f"keyword {'found' if found else 'missing'}")
     days = int(cfg.get("tls_expiry_days") or 0)
     if days and url.startswith("https://") and not cfg.get("ignore_tls"):
-        left = await _tls_days_left(url, timeout)
+        left = await _tls_days_left(url, timeout, family(cfg))
         if left is not None and left < days:
             return Result(False, ms, f"TLS cert expires in {left} days")
     return Result(True, ms, f"HTTP {r.status_code}")
 
 
-async def _tls_days_left(url: str, timeout: float) -> int | None:
+async def _tls_days_left(url: str, timeout: float, family: int = 0) -> int | None:
     host = httpx.URL(url).host
     port = httpx.URL(url).port or 443
     try:
         _, w = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=_tls(True), server_hostname=host), timeout
+            asyncio.open_connection(host, port, ssl=_tls(True), server_hostname=host, family=family), timeout
         )
         cert = w.get_extra_info("peercert")
         w.close()

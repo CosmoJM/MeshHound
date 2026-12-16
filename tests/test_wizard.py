@@ -163,7 +163,7 @@ def test_suggested_monitors_are_added_once(client, monkeypatch):  # noqa: F811
         ("This MeshHound", "tcp"),
     ]
     assert json.loads(rows[1][2])["host"] == "192.168.1.1"
-    assert json.loads(rows[2][2]) == {"host": "127.0.0.1", "port": 80}  # the test server's port
+    assert json.loads(rows[2][2]) == {"host": "127.0.0.1", "port": 80, "family": "Any"}  # the test server's port
     page = client.get("/setup/monitors").text
     assert page.count("Already added") == 3 and "checked" not in page
 

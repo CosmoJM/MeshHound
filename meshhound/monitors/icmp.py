@@ -46,9 +46,9 @@ def is_reply(family: int, packet: bytes, seq: int, token: bytes) -> bool:
     return kind == ECHO_REPLY[family] and rseq == seq and packet[8:] == token
 
 
-async def resolve(host: str) -> tuple[int, str]:
-    """(family, address) for a host name or address; IPv4 first when a name has both."""
-    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_DGRAM)
+async def resolve(host: str, family: int = socket.AF_UNSPEC) -> tuple[int, str]:
+    """(family, address) for a host name or address, in one family or (AF_UNSPEC) IPv4 first when a name has both."""
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None, family=family, type=socket.SOCK_DGRAM)
     infos.sort(key=lambda i: i[0] != socket.AF_INET)
     family, *_, addr = infos[0]
     return family, addr[0]

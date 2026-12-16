@@ -222,7 +222,7 @@ async def test_webhook_message_goes_to_mesh_targets(hub):
 
 
 def test_clean_config():
-    assert clean_config("tcp", {"host": " nas ", "port": "445"}) == {"host": "nas", "port": 445}
+    assert clean_config("tcp", {"host": " nas ", "port": "445"}) == {"host": "nas", "port": 445, "family": "Any"}
     with pytest.raises(ValueError):
         clean_config("tcp", {"host": "", "port": "1"})
     with pytest.raises(ValueError):
