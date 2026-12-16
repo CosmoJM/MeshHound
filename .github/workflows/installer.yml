@@ -57,7 +57,7 @@ jobs:
 
   arm:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    name: debian:12 ${{ matrix.platform }}
+    name: debian:12 ${{ matrix.platform }} (weekly)
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:

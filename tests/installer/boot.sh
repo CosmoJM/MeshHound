@@ -10,7 +10,7 @@ PLATFORM="${2:-linux/amd64}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 
-docker build -q --platform "$PLATFORM" --build-arg "BASE=$BASE" -t meshhound-systemd "$HERE"
+docker build --platform "$PLATFORM" --build-arg "BASE=$BASE" -t meshhound-systemd "$HERE"
 docker run -d --name box --platform "$PLATFORM" --privileged --cgroupns=host \
   -v /sys/fs/cgroup:/sys/fs/cgroup:rw --tmpfs /run --tmpfs /run/lock \
   -v "$ROOT:/src:ro" meshhound-systemd >/dev/null
