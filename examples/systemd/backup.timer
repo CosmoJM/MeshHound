@@ -1,0 +1,12 @@
+# Runs backup.service every night. Persistent= catches up a run missed while the box was off.
+# In MeshHound, set the push monitor's "Down if no check-in for" to 90000 seconds (25 hours).
+[Unit]
+Description=Nightly backup of /srv/data
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,11 @@
+# Reports a failed job to its MeshHound push monitor. Started by OnFailure=meshhound-push-down@%N.service in the
+# job's unit; %i is the job's name, and its push URL comes from /etc/meshhound-push/<name>.env.
+[Unit]
+Description=Report %i as down to MeshHound
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/meshhound-push/%i.env
+ExecStart=/usr/bin/curl --fail --silent --show-error --max-time 10 --retry 3 --retry-delay 5 --get --data-urlencode "status=down" --data-urlencode "msg=%i failed, see journalctl -u %i" ${PUSH_URL}

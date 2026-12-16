@@ -238,6 +238,9 @@
   the route security matrix), a code of conduct, issue forms for bugs (with `meshhound doctor` output), features and
   hardware reports, a pull request template, and the label list in `.github/labels.yml` with
   `scripts/sync-labels.sh` to apply it by hand.
+- `examples/`: tested snippets for a Home Assistant automation, a cron backup and a systemd service and timer that
+  ping a push monitor, an Uptime Kuma → mesh relay through the webhook, a Node-RED flow and a Prometheus scrape
+  config. A test sends what each one sends to MeshHound's real routes.
 
 ### Changed
 - Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,

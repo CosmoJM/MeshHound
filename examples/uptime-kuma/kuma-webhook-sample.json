@@ -1,0 +1,19 @@
+{
+  "heartbeat": {
+    "monitorID": 3,
+    "status": 0,
+    "time": "2026-01-10 03:12:45.123",
+    "msg": "connect ECONNREFUSED 192.168.1.10:443",
+    "important": true,
+    "duration": 60,
+    "ping": null
+  },
+  "monitor": {
+    "id": 3,
+    "name": "NAS web",
+    "type": "http",
+    "url": "https://nas.local",
+    "interval": 60
+  },
+  "msg": "[NAS web] [🔴 Down] connect ECONNREFUSED 192.168.1.10:443"
+}

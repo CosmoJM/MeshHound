@@ -141,6 +141,8 @@ curl -X POST http://meshhound.lan:8787/api/notify \
 **Settings → Copy command** copies this with your token filled in.
 Push monitors work like Kuma's: `GET http://meshhound.lan:8787/api/push/<token>` (add `?status=down&msg=…` to report a
 failure).
+Ready-made, tested examples (Home Assistant, cron and systemd backups, Uptime Kuma relay, Node-RED, Prometheus) are in
+[examples/](examples/).
 
 ## Maintenance windows
 On **Status → Maintenance**, add a window when you know something will go down: a router firmware update, a nightly

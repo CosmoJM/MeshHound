@@ -1,0 +1,74 @@
+[
+  {
+    "id": "a1f0c3d2e4b50001",
+    "type": "tab",
+    "label": "MeshHound",
+    "disabled": false,
+    "info": "Sends a message to the mesh through MeshHound's webhook. Paste your webhook token (MeshHound: Settings, Copy token) into the 'Message and token' node."
+  },
+  {
+    "id": "a1f0c3d2e4b50002",
+    "type": "inject",
+    "z": "a1f0c3d2e4b50001",
+    "name": "Water leak (test)",
+    "props": [],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "x": 150,
+    "y": 100,
+    "wires": [["a1f0c3d2e4b50003"]]
+  },
+  {
+    "id": "a1f0c3d2e4b50003",
+    "type": "change",
+    "z": "a1f0c3d2e4b50001",
+    "name": "Message and token",
+    "rules": [
+      {"t": "set", "p": "payload", "pt": "msg", "to": "{\"text\":\"Water leak in the basement\"}", "tot": "json"},
+      {"t": "set", "p": "headers", "pt": "msg", "to": "{\"X-MeshHound-Token\":\"PASTE_WEBHOOK_TOKEN\"}", "tot": "json"}
+    ],
+    "x": 360,
+    "y": 100,
+    "wires": [["a1f0c3d2e4b50004"]]
+  },
+  {
+    "id": "a1f0c3d2e4b50004",
+    "type": "http request",
+    "z": "a1f0c3d2e4b50001",
+    "name": "MeshHound /api/notify",
+    "method": "POST",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "http://192.168.1.20:8787/api/notify",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": false,
+    "headers": [],
+    "x": 580,
+    "y": 100,
+    "wires": [["a1f0c3d2e4b50005"]]
+  },
+  {
+    "id": "a1f0c3d2e4b50005",
+    "type": "debug",
+    "z": "a1f0c3d2e4b50001",
+    "name": "Result",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": true,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "payload.targets",
+    "statusType": "msg",
+    "x": 790,
+    "y": 100,
+    "wires": []
+  }
+]

@@ -1,0 +1,17 @@
+# Prometheus scraping MeshHound's /metrics with a read-only API token.
+# Make the token in MeshHound: Settings → API and metrics → Make token (it is shown once). Save it, alone on one
+# line, to /etc/prometheus/meshhound.token, readable by the prometheus user only:
+#   install -m 600 -o prometheus /dev/null /etc/prometheus/meshhound.token && editor /etc/prometheus/meshhound.token
+scrape_configs:
+  - job_name: meshhound
+    scrape_interval: 30s
+    metrics_path: /metrics # /meshhound/metrics when MeshHound is served under a sub-path
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/meshhound.token
+    static_configs:
+      - targets: ["nas.local:8787"]
+# Example alert rule (put it in a rules file listed under rule_files:):
+#   - alert: MeshHoundMonitorDown
+#     expr: meshhound_monitor_up == 0
+#     for: 5m

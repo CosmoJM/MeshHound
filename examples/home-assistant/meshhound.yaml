@@ -1,0 +1,47 @@
+# Home Assistant → MeshHound: send a message to your mesh targets from an automation.
+#
+# Save as config/packages/meshhound.yaml and turn on packages in configuration.yaml:
+#   homeassistant:
+#     packages: !include_dir_named packages
+# Put the webhook token (MeshHound: Settings → Copy token) in config/secrets.yaml:
+#   meshhound_token: your-webhook-token
+# Then restart Home Assistant (or reload REST commands and automations).
+#
+# Every message goes over the radio and counts against MeshHound's hourly mesh budget, so send only things you
+# would want to hear about off-grid, and give triggers a "for:" so a flapping sensor doesn't send ten messages.
+
+rest_command:
+  meshhound_notify:
+    url: "http://192.168.1.20:8787/api/notify"
+    method: POST
+    timeout: 10
+    headers:
+      X-MeshHound-Token: !secret meshhound_token
+    content_type: "application/json"
+    # to_json quotes the text properly, even with " or a newline in it
+    payload: '{{ {"text": message} | to_json }}'
+
+automation:
+  - id: meshhound_freezer_warm
+    alias: "Freezer too warm → mesh"
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.freezer_temperature
+        above: -10
+        for: "00:15:00"
+    actions:
+      - action: rest_command.meshhound_notify
+        data:
+          message: "Freezer at {{ states('sensor.freezer_temperature') }} °C"
+
+  - id: meshhound_ups_on_battery
+    alias: "UPS on battery → mesh"
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.ups_on_battery
+        to: "on"
+        for: "00:01:00"
+    actions:
+      - action: rest_command.meshhound_notify
+        data:
+          message: "Power out: UPS on battery, {{ states('sensor.ups_battery_charge') }}% left"

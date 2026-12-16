@@ -1,0 +1,7 @@
+# Add with `crontab -e` as the user that runs the backup. Copy push-after.sh to /usr/local/bin first.
+# Make a push monitor in MeshHound and set "Down if no check-in for" a bit longer than the schedule (here: daily,
+# so 25 hours = 90000 seconds; the interval can stay at 3600). Paste its push URL below. A crontab is private to its
+# user (and root).
+#
+# m  h  dom mon dow  command
+30 2 * * * PUSH_URL=http://192.168.1.20:8787/api/push/REPLACE_WITH_TOKEN /usr/local/bin/push-after.sh rsync -a --delete /srv/data/ /mnt/backup/data/

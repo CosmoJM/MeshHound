@@ -1,0 +1,18 @@
+# A backup run by backup.timer that tells MeshHound how it went.
+#   success → ExecStartPost pings the push monitor (up)
+#   failure → OnFailure starts meshhound-push-down@backup.service, which reports it down with a reason
+# Install: copy the three unit files to /etc/systemd/system/, write /etc/meshhound-push/backup.env (see
+# backup.env.example; chmod 600, so the token isn't readable by everyone), then:
+#   systemctl daemon-reload && systemctl enable --now backup.timer
+[Unit]
+Description=Nightly backup of /srv/data
+Wants=network-online.target
+After=network-online.target
+OnFailure=meshhound-push-down@%N.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/meshhound-push/backup.env
+ExecStart=/usr/bin/rsync -a --delete /srv/data/ /mnt/backup/data/
+# runs only when ExecStart succeeded; --fail turns a 404 (wrong token) into a failure, --max-time stops a hang
+ExecStartPost=/usr/bin/curl --fail --silent --show-error --max-time 10 --retry 3 --retry-delay 5 ${PUSH_URL}
