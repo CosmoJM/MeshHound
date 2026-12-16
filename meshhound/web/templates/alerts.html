@@ -64,8 +64,8 @@
   </div>
   <label><input type="checkbox" name="outage_summary" {{ 'checked' if s.outage_summary }}>After an internet outage, send one summary to each Apprise target instead of every held alert</label>
   <div class="help">For example: “Internet was down 2h13m. During it: NAS down 40m, back up.”</div>
-  <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>Answer <code>!status</code> direct messages from these contacts</label>
-  <input name="mesh_command_contacts" aria-label="Contacts allowed to use !status" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
+  <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>Answer <code>!status</code>, <code>!ack</code>, <code>!mute</code> and <code>!help</code> direct messages from these contacts</label>
+  <input name="mesh_command_contacts" aria-label="Contacts allowed to send commands" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
   <label><input type="checkbox" name="mesh_channel_commands" {{ 'checked' if s.get('mesh_channel_commands') }}>Answer <code>!status</code> on private alert channels</label>
   <div class="help">Only on a channel above that gets alerts, never Public or a #hashtag channel, and at most once every 5 minutes per channel. Anyone who has the channel's key can ask.</div>
   <div class="actions"><button class="primary">Save rules</button></div>

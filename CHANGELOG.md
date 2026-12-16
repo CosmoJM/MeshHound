@@ -21,6 +21,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **Acknowledge** an outage and **mute** a monitor for 1 hour to a week, from the monitor's page or by direct message
+  from an allowed contact: `!ack <name>`, `!mute <name> 1h`, `!unmute <name>`, `!help`. A muted monitor shows as
+  "muted" on the Status page; a change still holding when the mute ends is alerted then.
 - Maintenance windows (Status → Maintenance): once or every week, for every monitor, a tag or one monitor. No alerts
   during a window; a change that still holds when it ends is alerted then. The Status page marks monitors in
   maintenance.

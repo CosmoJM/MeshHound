@@ -56,7 +56,15 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("POST", "/monitors/{mid}/edit"): (ADMIN, ("/monitors/{mid}/edit",)),
     ("POST", "/monitors/{mid}/{action}"): (
         ADMIN,
-        ("/monitors/{mid}/delete", "/monitors/{mid}/pause", "/monitors/{mid}/resume", "/monitors/{mid}/check"),
+        (
+            "/monitors/{mid}/delete",
+            "/monitors/{mid}/pause",
+            "/monitors/{mid}/resume",
+            "/monitors/{mid}/check",
+            "/monitors/{mid}/ack",
+            "/monitors/{mid}/mute",
+            "/monitors/{mid}/unmute",
+        ),
     ),
     ("POST", "/maintenance/new"): (ADMIN, ("/maintenance/new",)),
     ("POST", "/maintenance/{wid}/{action}"): (ADMIN, ("/maintenance/{wid}/delete", "/maintenance/{wid}/end")),

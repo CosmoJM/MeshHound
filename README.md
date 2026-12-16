@@ -118,6 +118,15 @@ Send `!status` and MeshHound answers with one line, like `MH: 12 OK, DOWN: NAS, 
 
 Both count toward the hourly mesh message limit. Off by default.
 
+The contacts you list can also send these as direct messages (never on a channel, where anyone with the key could):
+- `!ack <name>`: someone is on it. The outage shows as acknowledged on the monitor's page.
+- `!mute <name> 1h`: no alerts from that monitor for a while (`30m`, `4h`, `2d`; one hour if you leave it out, a week at
+  most). If it's still changed when the mute ends, you hear then. `!unmute <name>` ends it early.
+- `!help`: the list.
+
+A name can be any case, or the start of one monitor's name (`!mute nas` for "NAS backup"). The same buttons are on each
+monitor's page.
+
 ## Project status
 **v0.1: the first public release.** Its Bluetooth link has been tested with a Seeed WIO Tracker L1, but it has not yet seen
 in long-term use. Planned next: repeater telemetry thresholds (e.g. battery voltage), a public status page, MQTT for

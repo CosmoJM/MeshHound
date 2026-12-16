@@ -54,6 +54,8 @@ button.ghost,.btn.ghost{background:transparent;border:1px solid var(--line);colo
 button.danger{background:#7a2226}
 .actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:1rem}
 .actions form{display:inline}
+.actions form.inline{display:flex;gap:.35rem}.actions select{width:auto}
+.ack{border-left:3px solid var(--orange);padding-left:.6rem}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
 th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
 th{color:var(--muted);font-weight:600}

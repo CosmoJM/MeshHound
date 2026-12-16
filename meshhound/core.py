@@ -6,6 +6,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import re
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -23,6 +24,27 @@ log = logging.getLogger("meshhound")
 CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
 MESH_KINDS = ("mesh_channel", "mesh_dm")
 STATUS_COMMANDS = ("!status", "status?")
+MESH_COMMANDS = ("!help", "!ack", "!mute", "!unmute")
+
+
+def parse_span(text: str) -> float | None:
+    """Seconds for "30m", "1h", "2d" (or a bare number of hours); None if it isn't one."""
+    m = re.fullmatch(r"(\d{1,4})\s*([mhd]?)", text.strip().lower())
+    if not m:
+        return None
+    return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400, "": 3600}[m.group(2)]
+
+
+def span_text(s: float) -> str:
+    """A mute length the way people say it: "30 min", "4 h", "7 d"."""
+    s = int(s)
+    if s < 3600:
+        return f"{max(1, round(s / 60))} min"
+    if s < 172800:
+        return f"{round(s / 3600)} h"
+    return f"{round(s / 86400)} d"
+
+
 CHANNEL_STATUS_GAP = 300.0  # seconds between !status answers on one channel (airtime etiquette)
 STATE_COLS = frozenset(
     {"status", "since", "fails", "last_check", "last_ms", "last_msg", "alerted"}
@@ -446,6 +468,32 @@ class Hub:
             await self._alert(m, st["alerted"], new, f"{res.msg} (after maintenance)")
         return retrying
 
+    # --- acknowledge and mute ----------------------------------------------------
+    MUTE_MAX = 7 * 86400
+
+    async def ack(self, mid: int, who: str) -> bool:
+        """Acknowledge the monitor's open outage (someone is on it). False when it isn't down."""
+        inc = await self.db.one(
+            "SELECT i.id FROM incidents i JOIN monitor_state s ON s.monitor_id=i.monitor_id "
+            "WHERE i.monitor_id=? AND i.ended IS NULL AND s.status='down' ORDER BY i.id DESC LIMIT 1",
+            (mid,),
+        )
+        if not inc:
+            return False
+        await self.db.execute("UPDATE incidents SET acked=?, acked_by=? WHERE id=?", (time.time(), who, inc["id"]))
+        name = (await self.db.one("SELECT name FROM monitors WHERE id=?", (mid,)))["name"]
+        await self.db.log("monitor", f"{who} acknowledged {name} being down")
+        return True
+
+    async def mute(self, mid: int, seconds: float, who: str) -> None:
+        """No alerts for this monitor for a while (0 = unmute); a change still holding afterwards is alerted then."""
+        seconds = min(seconds, self.MUTE_MAX)
+        until = time.time() + seconds if seconds > 0 else None
+        await self.db.execute("UPDATE monitors SET muted_until=? WHERE id=?", (until, mid))
+        name = (await self.db.one("SELECT name FROM monitors WHERE id=?", (mid,)))["name"]
+        what = f"muted {name} for {span_text(seconds)}" if until else f"unmuted {name}"
+        await self.db.log("monitor", f"{who} {what}")
+
     # --- maintenance windows ---------------------------------------------------
     async def reload_maintenance(self) -> None:
         self._maint = await self.db.all("SELECT * FROM maintenance ORDER BY id")
@@ -454,6 +502,8 @@ class Hub:
     def maintenance_for(self, m: dict, now: float | None = None) -> str | None:
         """The name of a maintenance window covering this monitor now, if any."""
         now = time.time() if now is None else now
+        if (m.get("muted_until") or 0) > now:
+            return "muted"
         for w in self._maint:
             if maintenance.covers(w, m) and maintenance.is_active(w, now, self._maint_tz):
                 return w["name"]
@@ -472,7 +522,7 @@ class Hub:
                 await self.db.execute("UPDATE incidents SET ended=? WHERE id=?", (now, inc["id"]))
                 duration = now - inc["started"]
         window = self.maintenance_for(m, now)
-        note = f"; maintenance '{window}', no alert" if window else ""
+        note = "; muted, no alert" if window == "muted" else f"; maintenance '{window}', no alert" if window else ""
         await self.db.log("monitor", f"{m['name']}: {old} → {new} ({msg}{note})", "warn" if new == "down" else "info")
         if not window:
             await self._alert(m, old, new, msg, duration)
@@ -881,7 +931,11 @@ class Hub:
                 msg.get("snr"),
             ),
         )
-        if msg["text"].strip().lower() not in STATUS_COMMANDS:
+        text = msg["text"].strip()
+        if text.split(" ", 1)[0].lower() in MESH_COMMANDS and msg["kind"] == "dm":
+            await self._dm_command(msg, text)
+            return
+        if text.lower() not in STATUS_COMMANDS:
             return
         if msg["kind"] == "dm":
             await self._dm_status(msg)
@@ -895,11 +949,58 @@ class Hub:
             return False
         return True
 
+    def _trusted(self, s: dict, peer: str) -> bool:
+        allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
+        return bool(s.get("mesh_commands")) and any(peer.startswith(a) or a.startswith(peer) for a in allowed if a)
+
+    async def _dm_command(self, msg: dict, text: str) -> None:
+        """!help, !ack <name>, !mute <name> [1h], !unmute <name>: direct messages from the listed contacts only.
+
+        On a channel anyone with the key could send them, so channels never get these."""
+        s = await self.db.settings()
+        peer = (msg.get("peer") or "").lower()
+        if not self._trusted(s, peer):
+            return
+        cmd, _, rest = text.partition(" ")
+        cmd, rest = cmd.lower(), rest.strip()
+        who = f"{msg.get('sender') or peer[:12]} (mesh)"
+        if cmd == "!help":
+            reply = "MH: !status, !ack <name>, !mute <name> 1h, !unmute <name>"
+        else:
+            words = rest.rsplit(" ", 1)
+            span = parse_span(words[1]) if cmd == "!mute" and len(words) == 2 else None
+            name = words[0] if span is not None else rest
+            m = await self._monitor_named(name)
+            if m is None:
+                reply = f"MH: no monitor called {name}" if name else f"MH: which one? {cmd} <name>"
+            elif cmd == "!ack":
+                reply = f"MH: acked {m['name']}" if await self.ack(m["id"], who) else f"MH: {m['name']} isn't down"
+            elif cmd == "!mute":
+                await self.mute(m["id"], span or 3600, who)
+                reply = f"MH: muted {m['name']} for {span_text(min(span or 3600, self.MUTE_MAX))}"
+            else:
+                await self.mute(m["id"], 0, who)
+                reply = f"MH: unmuted {m['name']}"
+        if not await self._status_budget_left(s, f"{cmd} from {peer[:12]}"):
+            return
+        reply = fit_bytes(reply, int(s["mesh_max_bytes"]))
+        ok, info = await self.radio.send_dm(peer, reply)
+        await self._log_tx("dm", {"contact": peer}, reply, info if ok else "failed: " + info)
+
+    async def _monitor_named(self, name: str) -> dict | None:
+        """A monitor by its name (any case), or by the start of exactly one name."""
+        if not name:
+            return None
+        rows = await self.db.all("SELECT * FROM monitors")
+        low = name.lower()
+        exact = [r for r in rows if r["name"].lower() == low]
+        starts = [r for r in rows if r["name"].lower().startswith(low)]
+        return exact[0] if exact else starts[0] if len(starts) == 1 else None
+
     async def _dm_status(self, msg: dict) -> None:
         s = await self.db.settings()
-        allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
         peer = (msg.get("peer") or "").lower()
-        if s.get("mesh_commands") and any(peer.startswith(a) or a.startswith(peer) for a in allowed if a):
+        if self._trusted(s, peer):
             if not await self._status_budget_left(s, f"from {peer[:12]}"):
                 return
             line = await self.status_line(int(s["mesh_max_bytes"]))

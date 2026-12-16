@@ -18,7 +18,7 @@
 <div class="grid" data-live-dashboard>
 {% for m in monitors %}
   <a class="tile {{ m.status }}" data-id="{{ m.id }}" href="/monitors/{{ m.id }}">
-    <div class="t"><span>{{ m.name }}{% if m.criticality == 'critical' %} <span class="pill critical">critical</span>{% endif %}</span><span><span class="pill maintenance" data-maint title="{{ m.maintenance or '' }}" {{ 'hidden' if not m.maintenance }}>maint.</span> <span class="pill {{ m.status }}" data-status>{{ m.status }}</span></span></div>
+    <div class="t"><span>{{ m.name }}{% if m.criticality == 'critical' %} <span class="pill critical">critical</span>{% endif %}</span><span><span class="pill maintenance" data-maint title="{{ m.maintenance or '' }}" {{ 'hidden' if not m.maintenance }}>{{ 'muted' if m.maintenance == 'muted' else 'maint.' }}</span> <span class="pill {{ m.status }}" data-status>{{ m.status }}</span></span></div>
     <div class="s">{{ m.last_msg or '' }}{% if m.last_ms is not none %} · {{ m.last_ms|round|int }} ms{% endif %}</div>
     <div class="bars">{% for _ in range(30 - m.bars|length) %}<i class="e"></i>{% endfor %}{% for b in m.bars %}<i{% if not b %} class="f"{% endif %}></i>{% endfor %}</div>
     <div class="s">{{ TYPES[m.type].label }} · 24 h uptime <b class="u">{{ '–' if m.uptime24 is none else m.uptime24|string + '%' }}</b>{% for t in m.tags.split(',') if t %}<span class="tag">{{ t }}</span>{% endfor %}</div>

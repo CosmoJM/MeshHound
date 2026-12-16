@@ -102,6 +102,12 @@ MIGRATIONS: list[str] = [
     ALTER TABLE monitor_state ADD COLUMN alerted TEXT NOT NULL DEFAULT 'pending';
     UPDATE monitor_state SET alerted=status WHERE status IN ('up', 'down');
     """,
+    # 8: acknowledging an outage and muting a monitor for a while (T-302)
+    """
+    ALTER TABLE incidents ADD COLUMN acked REAL;
+    ALTER TABLE incidents ADD COLUMN acked_by TEXT;
+    ALTER TABLE monitors ADD COLUMN muted_until REAL;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {

@@ -30,6 +30,7 @@
           const maint = el.querySelector("[data-maint]");
           maint.hidden = !m.maintenance;
           maint.title = m.maintenance || "";
+          maint.textContent = m.maintenance === "muted" ? "muted" : "maint.";
           el.querySelector(".s").textContent = (m.last_msg || "") + (m.last_ms != null ? ` · ${Math.round(m.last_ms)} ms` : "");
           el.querySelector(".u").textContent = m.uptime24 == null ? "–" : m.uptime24 + "%";
           const bars = el.querySelector(".bars");

@@ -512,6 +512,7 @@ def create_app(
             cfg=loads(m["config"]),
             results=results,
             incidents=incidents,
+            muted=(m.get("muted_until") or 0) > time.time(),
             uptime=uptime,
             dep=dep,
             health=health,
@@ -539,11 +540,23 @@ def create_app(
     @app.post("/monitors/{mid}/{action}")
     async def monitor_action(request: Request, mid: int, action: str):
         u = await user(request, "admin")
-        await form(request, u)
+        data = await form(request, u)
         db, hub = db_(request), hub_(request)
         m = await db.one("SELECT * FROM monitors WHERE id=?", (mid,))
         if not m:
             raise HTTPException(404)
+        if action == "ack":
+            done = await hub.ack(mid, u["username"])
+            return go(f"/monitors/{mid}", "Acknowledged." if done else f"{m['name']} isn't down.")
+        if action == "mute":
+            hours = int(data["hours"]) if str(data.get("hours", "")).isdigit() else 0
+            if not 1 <= hours <= 168:
+                return go(f"/monitors/{mid}", "Mute for 1 to 168 hours.")
+            await hub.mute(mid, hours * 3600, u["username"])
+            return go(f"/monitors/{mid}", f"Muted for {hours} h.")
+        if action == "unmute":
+            await hub.mute(mid, 0, u["username"])
+            return go(f"/monitors/{mid}", "Unmuted.")
         if action == "delete":
             await db.execute("DELETE FROM monitors WHERE id=?", (mid,))
             await hub.reload_monitor(mid)
