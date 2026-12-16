@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-16)
+The big hardening and features release. Highlights:
+- **More monitor types:** JSON query, TLS certificate, mail server, domain expiry, Docker, Home Assistant, UPS (NUT),
+  MQTT, SNMP, plus MeshCore repeater health (battery, noise, restarts, charts).
+- **Alerting:** maintenance windows, acknowledge and mute (also from your phone over the mesh with `!ack`/`!mute`),
+  escalation to an on-call list, message templates, digests, one outage summary when the internet comes back, and
+  quieter dependency folding.
+- **Safety:** saved passwords and notification URLs encrypted at rest, two-step sign-in, an audit log, read-only API
+  tokens, login lockout that survives restarts, optional HTTPS.
+- **Running it:** setup wizard, backups and restore, a `meshhound.yaml` config file, command line tools and
+  `meshhound doctor`, Prometheus metrics, MQTT with Home Assistant discovery, serving under a sub-path, installable app.
+- **Upgrading from 0.1.x:** the database is migrated on first start and existing secrets are encrypted with a new
+  `secret.key` in the data folder. Back up the data folder (both files together) from now on.
+
 ### Alerts
 - A monitor that goes down while one it depends on is already down is folded in without a new message (the event log
   records it). If it is still down once the parent is back, its alert is sent then; if it recovers first, nothing is.
