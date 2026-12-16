@@ -48,7 +48,8 @@ option.
 
 **Import**: Uptime Kuma backup JSON → monitors, tags, intervals (notification mappings best-effort).
 
-**Data/logging**: SQLite with retention settings — check results (downsampled), incidents, alert deliveries (sent / acked /
+**Data/logging**: SQLite with retention settings — check results (every check for 7 days, hourly summaries for the history
+period, 90 days by default), incidents, alert deliveries (sent / acked /
 failed), mesh traffic seen (adverts, SNR/RSSI, neighbors), repeater telemetry history. CSV export.
 
 ### Later (v1.x / v2)

@@ -5,8 +5,17 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Uptime and average response time for the last 7, 30 and 90 days on each monitor's page, from hourly summaries
+  kept with each check. Existing results are summarised when you upgrade.
+- Settings: "Keep every check for" (default 7 days). Older checks are removed and only their hourly summaries are
+  kept, so the database stays small with many monitors.
 - A load and soak test harness (`tests/perf/harness.py`) and a weekly performance workflow; results are in
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
+
+### Changed
+- History is kept for 90 days by default (was 30), so 90-day uptime is available. A value you saved in Settings is
+  kept. After upgrading, single check results older than 7 days are removed at the next hourly clean-up; their hourly
+  summaries stay.
 
 ### Fixed
 - The dashboard reads every monitor's status bars in one database query instead of one per monitor, so it stays quick

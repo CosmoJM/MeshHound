@@ -23,6 +23,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | Task | Status | PR | Notes |
 |---|---|---|---|
 | T-202 Dashboard query | pr | #14 | One query for all status bars (a correlated subquery, last 30 results per monitor). 200 monitors: 8.3 ms with a query each, 4.5 ms with one, measured on a day of results. |
+| T-201 Database growth | pr | #15 | `results_hourly` (one row per monitor per hour), written with each check and backfilled by migration 2. Raw results kept 7 days (setting), summaries for the history period (now 90 days by default). Uptime for 24 h, 7, 30 and 90 days reads the summaries: 0.8 ms for 437k rows, where a 24-hour GROUP BY over raw results took 188 ms. |
 
 ## Decisions for the maintainer
 - Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
