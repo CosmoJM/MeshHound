@@ -26,7 +26,7 @@ from ..core import CRIT_ORDER, Hub, human_duration
 from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config
-from ..radio.manager import RADIO_TYPES
+from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
@@ -739,6 +739,8 @@ def create_app(
             cfg["pin"] = db.vault.seal(pin) if pin else old.get("pin", "")
             if t == "bumble":
                 cfg["transport"] = (f.get("transport") or "usb:0").strip()
+                if not valid_bumble_transport(cfg["transport"]):
+                    return go("/radio", "Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0.")
         elif t == "tcp":
             cfg["host"] = (f.get("host") or "").strip()
             cfg["port"] = int(f.get("port") or 5000)

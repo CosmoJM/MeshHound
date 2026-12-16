@@ -63,6 +63,10 @@
   summaries stay.
 
 ### Fixed
+- Bluetooth direct over USB (Bumble) always lets go of the adapter: after a failed connection attempt (it is opened
+  again on the next try, so a replugged dongle recovers), when switching to another radio type and when MeshHound
+  stops. A scan that finds no radio can no longer be left running. The Radio page only accepts adapter names like
+  `usb:0`, `usb:0CF3:3004` or `serial:/dev/ttyUSB0`, and a missing adapter is reported by name.
 - Quiet hours follow the wall clock across daylight saving changes, and a container running on UTC no longer
   starts them hours early or late once you set your time zone.
 - An Internet anchor written as a bare IPv6 address was read as host and port; a mistyped anchor now says which one

@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import re
 import time
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -33,6 +34,17 @@ RADIO_TYPES = {
     "tcp": "Wi-Fi companion (TCP)",
     "serial": "USB serial companion",
 }
+
+
+# usb:<index>, usb:<vendor>:<product>, with an optional /<serial> or #<index>, or serial:<port>[,<baud>] for a UART HCI
+TRANSPORT_RE = re.compile(
+    r"^(?!.*\.\.)(usb:[0-9A-Za-z]{1,4}(:[0-9A-Fa-f]{4})?([/#][0-9A-Za-z]{1,32})?!?|serial:/dev/[\w./-]{1,48}(,\d{4,7})?)$"
+)
+
+
+def valid_bumble_transport(spec: str) -> bool:
+    """A Bumble transport moniker MeshHound accepts: a USB adapter or an HCI serial port."""
+    return bool(TRANSPORT_RE.fullmatch(spec or ""))
 
 
 class RadioManager:
@@ -102,8 +114,11 @@ class RadioManager:
             if self._cx is None:
                 from .bumble_cx import BumbleConnection
 
+                transport = c.get("transport") or "usb:0"
+                if not valid_bumble_transport(transport):
+                    raise ValueError(f"not a Bluetooth adapter: {transport[:40]!r}")
                 self._cx = BumbleConnection(
-                    c.get("transport") or "usb:0",
+                    transport,
                     address=c.get("address") or None,
                     pin=c.get("pin") or None,
                     keystore=os.path.join(c.get("data_dir", "."), "bumble-keys.json"),

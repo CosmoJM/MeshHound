@@ -37,6 +37,26 @@ antenna.
 
 Tested with a Seeed WIO Tracker L1 running BLE companion firmware: pairing, contacts, channels and reconnects.
 
+**Choosing the adapter.** The transport field tells Bumble which adapter to take:
+
+| Transport | Means |
+|---|---|
+| `usb:0` | the first USB Bluetooth adapter (the default) |
+| `usb:0CF3:3004` | the adapter with this vendor and product ID (see `lsusb`) |
+| `usb:0CF3:3004#1` | the second adapter with that ID |
+| `usb:0CF3:3004/00E04C239987` | the adapter with that ID and serial number |
+| `usb:0CF3:3004!` | use the first USB interface even if it doesn't say it's Bluetooth |
+| `serial:/dev/ttyUSB0,1000000` | an HCI adapter on a serial port, at this speed |
+
+MeshHound holds the adapter from when it connects until you pick another radio type or stop MeshHound, so the
+system's own Bluetooth can't use it meanwhile. If a connection fails, MeshHound lets go of the adapter and opens it
+again on the next try, which also recovers from a replugged dongle. Pairing keys are kept in `bumble-keys.json` in
+the data folder (in a folder only MeshHound can read, if it has to make one).
+
+**If the system's Bluetooth doesn't come back.** A normal stop hands the adapter back to the kernel. If MeshHound is
+killed instead (power loss, out of memory), the kernel may not take it back on its own. Unplug and replug the adapter,
+or reboot. For the Cloud Key's built-in adapter, reboot.
+
 **Good to know**
 - The USB-C port is power-in only, so you can't plug a radio into it. Use Bluetooth (or a Wi-Fi radio).
 - No Wi-Fi: it needs Ethernet (PoE).

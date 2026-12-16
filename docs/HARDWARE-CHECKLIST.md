@@ -8,6 +8,10 @@ the firmware version and board.
 - [ ] BLE (BlueZ) pairing and reconnect on a Raspberry Pi with a Heltec V3, T114 or WIO Tracker L1.
 - [ ] Bumble on the UniFi Cloud Key Gen1: install with `--bumble`, pair, 24-hour run, recovery after the radio is
   power-cycled.
+- [ ] Bumble adapter release (T-219): switching the radio type to *None* and stopping the service both give the adapter
+  back (`hciconfig` or `bluetoothctl list` shows it again); unplug and replug a USB dongle while connected, and
+  MeshHound reconnects without a restart; after `kill -9`, note whether the kernel takes the adapter back.
+- [ ] Bumble pairing with a PIN (the automated tests pair without one).
 - [ ] USB serial companion: Heltec V3 (CP210x) and RAK4631 (ttyACM).
 - [ ] Wi-Fi/TCP companion: reconnect after the radio reboots and after the Wi-Fi drops.
 - [ ] Channel slots (T-207): on a build with more than 8 slots (for example 40), the Radio page shows the board, firmware
