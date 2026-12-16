@@ -85,6 +85,11 @@ Building a TLS context loads the whole CA bundle, which also took CPU time on th
 requests were mostly waiting for that, not for the database. The dashboard's one-query-per-monitor (T-202) is still
 worth fixing for slower storage.
 
+### Apprise in a helper process
+Apprise now runs in a short-lived helper process for each send and each URL check, so its modules never load into
+the server. Idle RSS with an Apprise target: **63 MB** (was 85 MB), now under the 80 MB target. Each notification
+starts a new Python process, which takes about a second on a Pi; alerts are already batched, so that's rare.
+
 ## Not measured yet
 - A real Raspberry Pi Zero 2 W or any armv7 board (see the hardware checklist in the work plan).
 - The 5.5-hour soak with the radio dropping every 10 minutes; its first run will be the weekly CI run.

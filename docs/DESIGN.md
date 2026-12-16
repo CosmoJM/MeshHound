@@ -72,6 +72,9 @@ expiry; local BLE sensor logging; mesh map of heard nodes; multi-radio; PWA push
 - **Radio manager** owns the single companion connection; auto-reconnect with backoff; health shown in UI; supports BLE
   (pairing PIN), TCP (Wi-Fi companions, :5000) and USB serial. MeshHound does **not** take over the radio's contacts/channels
   beyond what the user enables.
+- **Apprise** runs in a short-lived helper process (`python -m meshhound.notify`) for each send and each URL check.
+  Apprise loads about 230 plugin modules the first time it reads a URL, and Python can't unload them; in the helper,
+  that memory is freed when it exits.
 - **Config** lives in SQLite (edited from the GUI); export/import as YAML for backup and "config as code".
 - **Footprint targets:** < 80 MB RAM idle, < 250 MB disk incl. Python; works on 512 MB devices.
 
