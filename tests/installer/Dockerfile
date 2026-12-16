@@ -2,10 +2,15 @@
 ARG BASE=debian:12
 FROM ${BASE}
 ENV container=docker DEBIAN_FRONTEND=noninteractive
-# Debian 11 is past its end of life and its packages are moving to archive.debian.org. If the normal mirrors fail
-# (the index, or packages that are listed but gone), install from the archive instead.
+# The mirrors are sometimes caught mid-sync ("File has unexpected size", a listed package gone): try three times.
+# Debian 11 is past its end of life and its packages are moving to archive.debian.org. If the normal mirrors still
+# fail, install from the archive instead.
 RUN set -e; PKGS="systemd systemd-sysv dbus ca-certificates curl python3"; \
-    if ! { apt-get update -qq && apt-get install -y -qq --no-install-recommends $PKGS >/dev/null; }; then \
+    ok=; for try in 1 2 3; do \
+      if apt-get update -qq && apt-get install -y -qq --no-install-recommends $PKGS >/dev/null; then ok=1; break; fi; \
+      echo "apt failed (try $try of 3), waiting for the mirror"; sleep 30; \
+    done; \
+    if [ -z "$ok" ]; then \
       . /etc/os-release; [ "$VERSION_CODENAME" = bullseye ] || exit 1; \
       echo "Debian 11 is end of life: using archive.debian.org"; \
       rm -f /etc/apt/sources.list.d/*; \
