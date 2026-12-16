@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 import json
 import logging
 import os
@@ -12,7 +13,6 @@ from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import quote, unquote
 
-import yaml
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -22,9 +22,11 @@ from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, maintenance, mqtt_out
+from .. import __version__, auth, configio, maintenance, mqtt_out
+from ..cli import remove_local_file
+from ..configio import TARGET_KINDS, seal_secrets
 from ..core import CRIT_ORDER, Hub, human_duration
-from ..db import DB, DEFAULT_SETTINGS, loads
+from ..db import DB, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config, secret_fields
 from ..radio import links
@@ -98,16 +100,18 @@ def jsonable_errors(exc: RequestValidationError) -> list:
     return jsonable_encoder(exc.errors())
 
 
+def is_loopback(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
 def is_https(request: Request) -> bool:
     """Served over HTTPS, directly or through a trusted proxy (the proxy middleware has already applied it)."""
     return request.url.scheme == "https"
 
 
-TARGET_KINDS = {
-    "mesh_channel": "MeshCore channel",
-    "mesh_dm": "MeshCore direct message",
-    "apprise": "Regular notification (Apprise URL)",
-}
 TARGET_MODES = {"always": "Always", "outage_only": "Only while the internet is down"}
 UPTIME_SPANS = (("24 hours", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90))
 INCIDENT_LIMIT = 500  # rows on the incident timeline
@@ -125,10 +129,12 @@ def create_app(
     forwarded_allow_ips: str = "127.0.0.1",
     tls_fingerprint: str | None = None,
     root_path: str = "",
+    local_token: str | None = None,
 ) -> FastAPI:
     """The web app. `forwarded_allow_ips`: reverse proxies whose X-Forwarded-For/-Proto are believed, so the real
     client address and https show through (secure cookies, login throttling). `root_path`: serve under a sub-path
-    such as /meshhound (already checked with rootpath.clean_root_path)."""
+    such as /meshhound (already checked with rootpath.clean_root_path). `local_token`: the secret the command line
+    sends to /api/local/reload (meshhound/cli.py); without one that endpoint refuses everything."""
     data_dir = data_dir or os.path.dirname(os.path.abspath(db_path))
 
     @asynccontextmanager
@@ -143,12 +149,15 @@ def create_app(
         if start_hub:
             await hub.stop()
         await db.close()
+        if local_token:  # the command line then knows nothing is running here
+            remove_local_file(data_dir)
 
     app = FastAPI(title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=forwarded_allow_ips)
     if root_path:
         app.add_middleware(RootPathMiddleware, root=root_path)
     app.state.tls_fingerprint = tls_fingerprint
+    app.state.local_token = local_token
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     tpl.env.globals.update(
@@ -466,20 +475,6 @@ def create_app(
         cfg = loads(m["config"])
         return {name for name in secret_fields(m["type"]) if cfg.get(name)}
 
-    def seal_secrets(db: DB, mtype: str, cfg: dict, old: dict | None) -> None:
-        """Seal each secret setting in place; a blank field keeps the value already saved on this monitor."""
-        keep = old if old and old.get("type") == mtype else None
-        old_cfg = loads(keep["config"]) if keep else {}
-        for f in TYPES[mtype]["fields"]:
-            if f.kind != "secret":
-                continue
-            if cfg.get(f.name):
-                cfg[f.name] = db.vault.seal(cfg[f.name])
-            else:
-                cfg[f.name] = old_cfg.get(f.name, "")
-            if f.required and not cfg[f.name]:
-                raise ValueError(f"{f.label} is required")
-
     @app.get("/monitors/new", response_class=HTMLResponse)
     async def monitor_new(request: Request):
         u = await user(request, "admin")
@@ -503,17 +498,14 @@ def create_app(
                 raise ValueError("Name is required")
             cfg = clean_config(mtype, f)
             seal_secrets(db, mtype, cfg, m)
-            spec = TYPES[mtype]
-            interval = max(spec.get("min_interval", 20), min(86400, int(f.get("interval") or 60)))
-            retries = max(0, min(20, int(f.get("retries") or 0)))
-            timeout = max(float(spec.get("min_timeout", 1)), min(120.0, float(f.get("timeout") or 10)))
+            interval, retries, timeout = configio.timing(mtype, f)
             dep = int(f["depends_on"]) if f.get("depends_on") else None
             if dep is not None and dep == mid:
                 raise ValueError("A monitor can't depend on itself")
         except ValueError as e:
             values = {k: v for k, v in f.items() if k not in secret_fields(mtype)}  # never echo a typed password
             return await monitor_form_ctx(request, u, m=m, mtype=mtype, error=str(e), values=values)
-        crit = f.get("criticality") if f.get("criticality") in CRIT_ORDER else "normal"
+        crit = configio.criticality(f.get("criticality"))
         tags = ",".join(t.strip() for t in (f.get("tags") or "").split(",") if t.strip())
         if mid:
             token = m["push_token"] or (secrets.token_urlsafe(16) if mtype == "push" else None)
@@ -532,24 +524,7 @@ def create_app(
         request, u, name, mtype, cfg, interval=60, retries=0, timeout=10.0, crit="normal", tags="", dep=None
     ) -> int:
         db = db_(request)
-        mid = await db.execute(
-            "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, depends_on, "
-            "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,"
-            "(SELECT COALESCE(NULLIF(MAX(position), 0) + 1, 0) FROM monitors))",  # last, once arranged
-            (
-                name,
-                mtype,
-                json.dumps(cfg),
-                interval,
-                retries,
-                timeout,
-                crit,
-                tags,
-                dep,
-                secrets.token_urlsafe(16) if mtype == "push" else None,
-                time.time(),
-            ),
-        )
+        mid = await configio.insert_monitor(db, name, mtype, cfg, interval, retries, timeout, crit, tags, dep)
         await db.log("admin", f"{u['username']} added monitor '{name}'")
         await hub_(request).reload_monitor(mid)
         return mid
@@ -1573,54 +1548,14 @@ def create_app(
         u = await user(request, "admin")
         db = db_(request)
         with_secrets = request.query_params.get("secrets") == "on"
-        s = await db.settings()
-        s.pop("webhook_token", None)
-        s.pop("room_passwords", None)  # sealed with this install's key; useless anywhere else
-        s.pop("setup_step", None)  # this install's own progress
-        s.pop("instance_id", None)  # names this install to Home Assistant; a copy must not reuse it
-        if isinstance(s.get("mqtt"), dict):
-            pw = s["mqtt"].get("password") or ""
-            s["mqtt"] = s["mqtt"] | {"password": open_or_blank(db, pw) if with_secrets else ""}
-        if isinstance(s.get("radio"), dict):
-            radio = {k: v for k, v in s["radio"].items() if k != "pin"}
-            if with_secrets and s["radio"].get("pin"):
-                radio["pin"] = open_or_blank(db, s["radio"]["pin"])
-            s["radio"] = radio
-        mons = await db.all(
-            "SELECT id, name, type, config, interval, retries, timeout, criticality, tags, paused, "
-            "depends_on, position FROM monitors ORDER BY id"
-        )
-        for m in mons:
-            m["config"] = loads(m["config"])
-            for name in secret_fields(m["type"]):
-                if name in m["config"]:
-                    m["config"][name] = open_or_blank(db, m["config"][name]) if with_secrets else ""
-        targets = await db.all("SELECT id, name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
-        for t in targets:
-            t["config"] = loads(t["config"])
-            if "url" in t["config"]:
-                t["config"]["url"] = open_or_blank(db, t["config"]["url"]) if with_secrets else ""
-        doc = {
-            "meshhound": __version__,
-            "exported": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "includes_secrets": with_secrets,
-            "settings": s,
-            "monitors": mons,
-            "targets": targets,
-        }
+        doc = await configio.export_config(db, with_secrets)
         if with_secrets:
             await db.log("admin", f"{u['username']} downloaded the config with secrets")
         return Response(
-            yaml.safe_dump(doc, sort_keys=False, allow_unicode=True),
+            configio.dump(doc),
             media_type="application/x-yaml",
             headers={"Content-Disposition": 'attachment; filename="meshhound-config.yaml"'},
         )
-
-    def open_or_blank(db: DB, value: str) -> str:
-        try:
-            return db.vault.open(value)
-        except VaultError:
-            return ""
 
     @app.post("/settings/import")
     async def settings_import(request: Request):
@@ -1630,88 +1565,45 @@ def create_app(
         if up is None or not hasattr(up, "read"):
             return go("/settings", "Choose a MeshHound config file first.")
         try:
-            doc = yaml.safe_load(await up.read())
-            if not isinstance(doc, dict) or "monitors" not in doc:
-                raise ValueError("not a MeshHound config export")
-        except Exception:
-            return go("/settings", "That isn't a MeshHound config export.")
+            doc = configio.parse(await up.read())
+        except ValueError as e:
+            return go("/settings", str(e))
+        db, hub = db_(request), hub_(request)
         try:
-            return await _import_config(request, u, doc)
+            new_ids = await configio.import_config(db, doc)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             return go(
                 "/settings",
                 f"Couldn't read that config file ({type(e).__name__}). Nothing after the error was imported.",
             )
-
-    async def _import_config(request: Request, u: dict, doc: dict):
-        db, hub = db_(request), hub_(request)
-        existing = {r["name"] for r in await db.all("SELECT name FROM monitors")}
-        idmap, added = {}, 0
-        for m in doc.get("monitors") or []:
-            if m.get("type") not in TYPES or m.get("name") in existing:
-                continue
-            cfg = dict(m.get("config") or {})
-            for name in secret_fields(m["type"]):
-                cfg[name] = db.vault.seal(str(cfg[name])) if cfg.get(name) else ""
-            new_id = await db.execute(
-                "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
-                "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    m["name"],
-                    m["type"],
-                    json.dumps(cfg),
-                    int(m.get("interval") or 60),
-                    int(m.get("retries") or 0),
-                    float(m.get("timeout") or 10),
-                    m.get("criticality") or "normal",
-                    m.get("tags") or "",
-                    int(m.get("paused") or 0),
-                    secrets.token_urlsafe(16) if m["type"] == "push" else None,
-                    time.time(),
-                    int(m["position"]) if str(m.get("position", "")).isdigit() else 0,  # the Status page order
-                ),
-            )
-            idmap[m.get("id")] = (new_id, m.get("depends_on"))
-            added += 1
-        for new_id, old_dep in idmap.values():
-            if old_dep in idmap:
-                await db.execute("UPDATE monitors SET depends_on=? WHERE id=?", (idmap[old_dep][0], new_id))
-        tmap: dict[Any, int] = {}  # exported target id -> new id, for the on-call list
-        for t in doc.get("targets") or []:
-            if t.get("kind") in TARGET_KINDS:
-                cfg = dict(t.get("config") or {})
-                enabled = int(t.get("enabled", 1))
-                if t["kind"] == "apprise":
-                    cfg["url"] = db.vault.seal(str(cfg.get("url") or ""))
-                    enabled = enabled if cfg["url"] else 0  # exported without secrets: add the URL, then turn it on
-                tmap[t.get("id")] = await db.execute(
-                    "INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) "
-                    "VALUES(?,?,?,?,?,?,?)",
-                    (
-                        t.get("name") or t["kind"],
-                        t["kind"],
-                        json.dumps(cfg),
-                        enabled,
-                        t.get("min_criticality") or "normal",
-                        t.get("mode") or "always",
-                        time.time(),
-                    ),
-                )
-        for k, v in (doc.get("settings") or {}).items():
-            if k == "escalation_targets":
-                v = [tmap[i] for i in v or [] if i in tmap]  # targets are added anew, with new ids
-            if k == "mqtt" and isinstance(v, dict):
-                v = DEFAULT_SETTINGS["mqtt"] | v | {"password": db.vault.seal(str(v.get("password") or ""))}
-            if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token", "setup_step", "instance_id"):
-                await db.set_setting(k, v)
-        for new_id, _ in idmap.values():
+        for new_id in new_ids:
             await hub.reload_monitor(new_id)
         await hub.reload_maintenance()
         await hub.mqtt.configure()
-        await db.log("admin", f"{u['username']} imported a config file ({added} monitors)")
-        return go(
-            "/settings", f"Imported {added} monitor(s). Radio settings are not imported; set them on the Radio page."
-        )
+        await db.log("admin", f"{u['username']} imported a config file ({len(new_ids)} monitors)")
+        return go("/settings", f"Imported {len(new_ids)} monitor(s). {configio.IMPORT_NOTE}")
+
+    @app.post("/api/local/reload")
+    async def api_local_reload(request: Request):
+        """The command line changed the database: reload those monitors, the maintenance windows and the outbox.
+        Only from this machine (loopback, not through a proxy) and only with the token from local-api.json."""
+        token = request.app.state.local_token
+        client = request.client.host if request.client else ""
+        given = request.headers.get("X-MeshHound-Local", "")
+        proxied = "x-forwarded-for" in request.headers or "forwarded" in request.headers
+        if not token or proxied or not is_loopback(client) or not secrets.compare_digest(given, token):
+            return JSONResponse({"ok": False}, status_code=403)
+        try:
+            body = await request.json()
+            ids = [int(i) for i in body.get("monitors") or []]
+        except (ValueError, TypeError, AttributeError):
+            return JSONResponse({"ok": False}, status_code=400)
+        hub = hub_(request)
+        for mid in ids:
+            await hub.reload_monitor(mid)
+        await hub.reload_maintenance()
+        hub.wake_outbox()
+        return {"ok": True}
 
     @app.get("/healthz", response_class=PlainTextResponse)
     async def healthz():

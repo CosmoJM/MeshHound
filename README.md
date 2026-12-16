@@ -360,6 +360,26 @@ it with `--root-path /meshhound` (or `MESHHOUND_ROOT_PATH=/meshhound`); every li
 under that path. [docs/PROXY.md](docs/PROXY.md) has configs for each proxy and explains which forwarded headers
 MeshHound trusts. Don't open it to the internet without a VPN or a second login on the proxy.
 
+## Command line
+The same things you do on the web pages, from a shell on the MeshHound box. Run them as the service user so they can
+read the data folder: `sudo -u meshhound meshhound --data /var/lib/meshhound monitor list` (in Docker:
+`docker compose exec meshhound meshhound monitor list`).
+
+- `meshhound monitor list [--json]`: every monitor with its state and last check.
+- `meshhound monitor add --name NAS --type http --set url=https://nas.local --set interval=120`: settings are
+  checked like the web form, so a bad value gives the same message. `--set` also takes `retries`, `timeout`,
+  `criticality` and `tags`.
+- `meshhound monitor pause NAS` / `monitor resume 3`: by id or exact name.
+- `meshhound test-alert Ops`: sends the alert target's test message, like **Test** on the Alerts page.
+- `meshhound export [-o file] [--secrets]` and `meshhound import file`: the same file as Settings → Download / Upload.
+- `meshhound doctor [--json] [--ble]`: checks ping, BlueZ, serial port permissions, the radio, free disk space, time
+  sync, the meshcore version and the web port, one line each (✓ fine, ! worth a look, ✗ broken) with a fix. It
+  exits 1 if anything is broken. `--ble` also looks for a Bluetooth radio.
+
+Changes go straight into the database. If MeshHound is running, the command tells it to pick them up at once and
+says so; if not, they take effect when it next starts. (The running server writes `local-api.json`, readable only
+by its own user, to the data folder; the command uses it to reach the server on this machine only.)
+
 ## Bluetooth adapters for old kernels
 *Bluetooth direct over USB* talks to a USB Bluetooth adapter itself, for boxes whose own Bluetooth can't (like the
 UniFi Cloud Key Gen1). The Cloud Key's AR3012 is tested; CSR8510, Realtek RTL8761B and Broadcom BCM20702 dongles are

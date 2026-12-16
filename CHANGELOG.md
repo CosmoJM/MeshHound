@@ -26,6 +26,10 @@
   sensor per monitor, and radio connected, battery and last-heard sensors. Off by default; set it up under Settings,
   with a **Test connection** button and a status line. The broker password is stored encrypted and left out of the
   config download unless you tick **Include secrets**.
+- Command line tools: `meshhound monitor list|add|pause|resume`, `meshhound test-alert`, `meshhound export|import`
+  (the same file as the Settings page) and `meshhound doctor`, which checks ping, BlueZ, serial permissions, the
+  radio, disk space, time sync, versions and the web port and prints a fix for each problem. Changes reach a
+  running MeshHound at once through a local-only endpoint, or apply at the next start.
 - Radio connections: the Radio page lists USB serial radios with their chip (CH340, CH9102, CP210x, FTDI, ESP32-S3 or
   nRF52 native USB) and USB ID, saves the stable `/dev/serial/by-id/…` name, and warns about a `ttyUSB`/`ttyACM` name.
   A serial port MeshHound may not open, one held by another program, or an unplugged radio gets a plain message on the

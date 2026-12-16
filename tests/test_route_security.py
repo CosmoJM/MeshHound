@@ -37,6 +37,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/api/push/{token}"): (TOKEN, ("/api/push/{token}",)),
     ("POST", "/api/push/{token}"): (TOKEN, ("/api/push/{token}",)),
     ("POST", "/api/notify"): (TOKEN, ("/api/notify",)),
+    ("POST", "/api/local/reload"): (TOKEN, ("/api/local/reload",)),  # loopback + local-api.json token; test_cli.py
     ("POST", "/logout"): (USER, ("/logout",)),
     ("GET", "/"): (USER, ("/",)),
     ("GET", "/api/status"): (USER, ("/api/status",)),
@@ -378,6 +379,13 @@ def test_regenerated_webhook_token_retires_the_old_one(fresh):
     assert fresh.call("POST", "/api/notify", json={"text": "hi"}, headers=h).status_code == 401
     h = {"X-MeshHound-Token": new}
     assert fresh.call("POST", "/api/notify", json={"text": "hi"}, headers=h).status_code == 200
+
+
+def test_local_reload_refuses_without_its_token(world):
+    """The matrix app has no local token (as under TestClient): nothing gets in, a session included."""
+    for who in (None, "admin"):
+        r = world.call("POST", "/api/local/reload", who, json={}, headers={"X-MeshHound-Local": ""})
+        assert r.status_code == 403
 
 
 def test_push_token_is_admin_only(world):

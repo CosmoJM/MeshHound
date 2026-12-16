@@ -198,6 +198,19 @@ class Change:
     ts: float = field(default_factory=time.time)
 
 
+async def enqueue(db: DB, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
+    """Add a message to the outbox. The Hub's worker sends it (at once if woken, else within 5 s)."""
+    return await db.execute(
+        "INSERT INTO outbox(target_id, created, title, body, status, next_try) VALUES(?,?,?,?,?,?)",
+        (target_id, time.time(), title, body, status, time.time()),
+    )
+
+
+async def queue_test(db: DB, target_id: int) -> int:
+    """The Send test message, from the Alerts page or `meshhound test-alert`."""
+    return await enqueue(db, target_id, "MeshHound test message", title="MeshHound test")
+
+
 # ----------------------------------------------------------------------------- hub
 class Hub:
     def __init__(self, db: DB, data_dir: str = "."):
@@ -720,10 +733,7 @@ class Hub:
                 )
 
     async def enqueue(self, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
-        oid = await self.db.execute(
-            "INSERT INTO outbox(target_id, created, title, body, status, next_try) VALUES(?,?,?,?,?,?)",
-            (target_id, time.time(), title, body, status, time.time()),
-        )
+        oid = await enqueue(self.db, target_id, body, title, status)
         self._outbox_wake.set()
         return oid
 
@@ -787,7 +797,11 @@ class Hub:
         return [r for r in rows if CRIT_ORDER.get(r["criticality"], 1) >= floor]
 
     async def send_test(self, target_id: int) -> None:
-        await self.enqueue(target_id, "MeshHound test message", title="MeshHound test")
+        await queue_test(self.db, target_id)
+        self.wake_outbox()
+
+    def wake_outbox(self) -> None:
+        self._outbox_wake.set()
 
     async def webhook_message(self, text: str, target_id: int | None = None) -> int:
         """Inbound webhook → mesh targets (or one given target)."""

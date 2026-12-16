@@ -1,4 +1,4 @@
-"""Command line: `meshhound serve` (default) and a few admin helpers."""
+"""Command line: `meshhound serve` (default), admin helpers (meshhound/cli.py) and `doctor` (meshhound/doctor.py)."""
 
 from __future__ import annotations
 
@@ -67,8 +67,35 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("username")
     sub.add_parser("check-ble", help="scan for MeshCore radios over Bluetooth and exit")
     sub.add_parser("healthcheck", help="exit 0 if the web app on this machine answers (Docker's HEALTHCHECK)")
+    mon = sub.add_parser("monitor", help="list, add, pause or resume monitors").add_subparsers(dest="action")
+    mon.required = True
+    mon.add_parser("list", help="every monitor with its state").add_argument("--json", action="store_true")
+    a = mon.add_parser("add", help="add a monitor, checked like the web form")
+    a.add_argument("--name", required=True)
+    a.add_argument("--type", required=True, help="http, ping, tcp, dns, push, ...")
+    a.add_argument("--set", action="append", metavar="KEY=VALUE", help="a setting, e.g. url=https://nas.local")
+    for action in ("pause", "resume"):
+        mon.add_parser(action, help=f"{action} a monitor").add_argument("ref", help="monitor id or exact name")
+    sub.add_parser("test-alert", help="queue a test message to an alert target").add_argument(
+        "ref", help="target id or exact name"
+    )
+    e = sub.add_parser("export", help="write the config file (as Settings > Download)")
+    e.add_argument("-o", "--output", help="file to write (default: standard output)")
+    e.add_argument("--secrets", action="store_true", help="include passwords and Apprise URLs")
+    sub.add_parser("import", help="add monitors, targets and settings from a config file").add_argument("file")
+    d = sub.add_parser("doctor", help="check this machine for common problems")
+    d.add_argument("--json", action="store_true")
+    d.add_argument("--ble", action="store_true", help="also scan for a Bluetooth (BlueZ) radio")
     args = p.parse_args(argv)
     data = _data_dir(args)
+    if args.cmd in ("monitor", "test-alert", "export", "import"):
+        from . import cli
+
+        return cli.main(args, data)
+    if args.cmd == "doctor":
+        from . import doctor
+
+        return doctor.main(data, args.json, args.ble)
     os.makedirs(data, mode=0o700, exist_ok=True)
     db_path = os.path.join(data, "meshhound.db")
 
@@ -110,12 +137,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"MeshHound {__version__}: data in {data}; open {scheme}://<this-box>:{port}{root}/", flush=True)
         if print_fp:
             print(f"Certificate SHA-256 fingerprint: {print_fp}", flush=True)
+        from . import cli
+
         app = create_app(
             db_path,
             data,
             forwarded_allow_ips=getattr(args, "forwarded_allow_ips", "127.0.0.1"),
             tls_fingerprint=print_fp,
             root_path=root,
+            local_token=cli.write_local_file(data, scheme, host, port),  # how the command line reaches us
         )
         # proxy headers and the root path are handled inside the app (create_app), so both are tested with it; uvicorn's
         # own root_path would break a proxy that passes the prefix on instead of stripping it

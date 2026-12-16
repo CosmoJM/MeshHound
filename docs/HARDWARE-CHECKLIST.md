@@ -47,6 +47,10 @@ the firmware version and board.
   with the companion's path hash size set to 2 bytes. Repeat with the oldest firmware you have, and fill in the
   firmware table in docs/HARDWARE.md.
 
+- [ ] `meshhound doctor` (T-316) with a Wi-Fi radio while MeshHound is connected to it: the Radio line is ✓ and the
+  running server's link to the radio stays up (the check only opens and closes a TCP connection). With a USB radio
+  and the service user outside `dialout`, the Serial port line is ✗ with the `usermod` fix; after the fix, ✓.
+
 ## Alerts over the mesh
 - [ ] Outage drill: unplug the WAN. The MeshCore alert reaches the family phones; Apprise alerts are held, then sent
   when the internet is back.
