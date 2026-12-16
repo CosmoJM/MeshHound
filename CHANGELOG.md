@@ -2,6 +2,10 @@
 
 ## Unreleased
 ### Security
+- Login throttling now also counts per username (10 wrong passwords in 15 minutes locks that username, from any
+  address) as well as per address (8 in 5 minutes), and the counts survive a restart. Behind a trusted reverse proxy
+  it counts the real client address. A new password, set by an admin or with `meshhound reset-password`, lifts the
+  lock. Failed logins in the event log show the address.
 - Your account page lists where you're logged in (browser, address, last used) and can log out any of them, or all
   but this one. Admins can log a user out everywhere from Settings → Users.
 - The Settings page no longer shows the webhook token in full: only its first four characters, with **Copy token**

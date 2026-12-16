@@ -3,7 +3,8 @@
 MeshHound is meant to run on your **home network or VPN**, not on the open internet.
 
 - Accounts use argon2 password hashes; sessions are server-side, with CSRF tokens on every form and SameSite cookies.
-  Repeated wrong passwords are slowed down.
+  Repeated wrong passwords are slowed down per address and per username, and the counts survive a restart. A
+  username with 10 wrong passwords in 15 minutes is locked for up to 15 minutes; sessions already open keep working.
 - The webhook (`/api/notify`) needs a token; push URLs contain a random token per monitor.
 - Your Apprise URLs and the radio's Bluetooth PIN are stored encrypted (AES-256-GCM) in the database. The key is
   `secret.key` in the data folder (file mode 600), so a copy of `meshhound.db` alone doesn't reveal them; the data

@@ -100,6 +100,7 @@ HTTPS in front (see above). It is not built to be exposed directly to the intern
 ## Troubleshooting
 - **Logs:** `journalctl -u meshhound -f`, or Docker: `docker logs -f meshhound`. In the app: **Log**.
 - **Forgot the admin password:** `sudo -u meshhound MESHHOUND_DATA=/var/lib/meshhound meshhound reset-password <user>`.
+  A new password also lifts a "too many wrong passwords" lock on that username.
 - **Can't find the Bluetooth radio:** `sudo -u meshhound meshhound check-ble` lists MeshCore radios in range. Make
   sure the phone app is disconnected and the radio is advertising (most radios advertise only while disconnected).
 - **"Failed to create GATT database" in `bluetoothd`:** the kernel is too old for BlueZ; re-run the installer with

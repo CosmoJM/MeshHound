@@ -78,6 +78,11 @@ MIGRATIONS: list[str] = [
     ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
     ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT '';
     """,
+    # 5: failed logins, kept across restarts (T-216); key is "ip:<address>" or "user:<lowercase username>"
+    """
+    CREATE TABLE login_failures (key TEXT NOT NULL, ts REAL NOT NULL);
+    CREATE INDEX login_failures_key ON login_failures(key, ts);
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -191,6 +196,7 @@ class DB:
             (cut,),
         )
         await self.conn.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+        await self.conn.execute("DELETE FROM login_failures WHERE ts < ?", (now - 86400,))
         await self.conn.commit()
 
 

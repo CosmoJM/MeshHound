@@ -133,9 +133,47 @@ def describe_agent(agent: str) -> str:
     return f"{browser} on {system}" if system else browser
 
 
+# Login throttling. Per address: stops one machine guessing fast. Per username: stops guessing one account's
+# password from many addresses. Counts live in the database, so a restart doesn't reset them.
+IP_LIMIT, IP_WINDOW = 8, 300
+USER_LIMIT, USER_WINDOW = 10, 900
+
+
+def _keys(ip: str, username: str) -> list[tuple[str, int, int]]:
+    return [(f"ip:{ip}", IP_LIMIT, IP_WINDOW), (f"user:{username.strip().lower()[:40]}", USER_LIMIT, USER_WINDOW)]
+
+
+async def login_wait(db: DB, ip: str, username: str) -> int:
+    """Seconds until this address may try this username again; 0 when it may try now."""
+    now, wait = time.time(), 0.0
+    for key, limit, window in _keys(ip, username):
+        rows = await db.all("SELECT ts FROM login_failures WHERE key=? AND ts>? ORDER BY ts", (key, now - window))
+        if len(rows) >= limit:
+            wait = max(wait, rows[len(rows) - limit]["ts"] + window - now)
+    return int(wait) + 1 if wait > 0 else 0
+
+
+async def login_failed(db: DB, ip: str, username: str) -> bool:
+    """Count a wrong password. True when this one locked the username (worth a line in the event log)."""
+    now = time.time()
+    for key, _, _ in _keys(ip, username):
+        await db.execute("INSERT INTO login_failures(key, ts) VALUES(?, ?)", (key, now))
+    key, limit, window = _keys(ip, username)[1]
+    row = await db.one("SELECT COUNT(*) n FROM login_failures WHERE key=? AND ts>?", (key, now - window))
+    return row["n"] == limit
+
+
+async def login_succeeded(db: DB, ip: str, username: str) -> None:
+    for key, _, _ in _keys(ip, username):
+        await db.execute("DELETE FROM login_failures WHERE key=?", (key,))
+
+
 async def set_password(db: DB, user_id: int, password: str) -> None:
     err = check_password_strength(password)
     if err:
         raise ValueError(err)
     await db.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(password), user_id))
     await db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    u = await db.one("SELECT username FROM users WHERE id=?", (user_id,))
+    if u:  # a new password also lifts a lockout (reset-password is the way back in)
+        await db.execute("DELETE FROM login_failures WHERE key=?", (f"user:{u['username'].lower()[:40]}",))

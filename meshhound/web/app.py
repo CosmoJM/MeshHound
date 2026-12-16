@@ -194,28 +194,32 @@ def create_app(
             return go("/setup")
         return page(request, "login.html", None, next=request.query_params.get("next", "/"))
 
-    failures: dict[str, list[float]] = {}
-
     @app.post("/login")
     async def login_post(request: Request):
         db = db_(request)
         f = await form(request, None)
-        ip = request.client.host if request.client else "?"
-        now = time.time()
-        recent = [t for t in failures.get(ip, []) if now - t < 300]
-        failures[ip] = recent
-        if len(recent) >= 8:
-            return page(request, "login.html", None, error="Too many wrong passwords: wait 5 minutes.", next="/")
-        u = await auth.authenticate(db, f.get("username", ""), f.get("password", ""))
-        if u is None:
-            recent.append(now)
-            if len(failures) > 1000:
-                failures.clear()
+        ip = request.client.host if request.client else "?"  # the real client behind a trusted proxy (T-210)
+        name = str(f.get("username", ""))
+        wait = await auth.login_wait(db, ip, name)
+        if wait:
+            minutes = max(1, round(wait / 60))
+            return page(
+                request,
+                "login.html",
+                None,
+                error=f"Too many wrong passwords: wait {minutes} minute{'s' if minutes != 1 else ''}.",
+                next="/",
+            )
+        u = await auth.authenticate(db, name, f.get("password", ""))
+        if u is None and await auth.login_failed(db, ip, name):
+            await db.log("auth", f"too many wrong passwords for '{name[:40]}': locked for up to 15 minutes", "warn")
+        elif u is not None:
+            await auth.login_succeeded(db, ip, name)
         nxt = f.get("next") or "/"
         if not nxt.startswith("/") or nxt.startswith("//"):
             nxt = "/"
         if u is None:
-            await db.log("auth", f"failed login for '{str(f.get('username', ''))[:40]}'", "warn")
+            await db.log("auth", f"failed login for '{name[:40]}' from {ip}", "warn")
             return page(request, "login.html", None, error="Wrong username or password.", next=nxt)
         r = go(nxt)
         r.set_cookie(
