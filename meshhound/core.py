@@ -14,6 +14,7 @@ from dataclasses import replace as dc_replace
 from .db import DB, loads
 from .monitors import CHECKS, Ctx, Result
 from .radio.manager import RadioManager
+from .tz import get_zone
 from .vault import VaultError
 
 log = logging.getLogger("meshhound")
@@ -86,16 +87,19 @@ def long_text(changes: list[Change]) -> tuple[str, str]:
     return title, "\n".join(lines)
 
 
-def outage_text(start: float, end: float, items: list[dict], limit: int = 20) -> tuple[str, str]:
+def outage_text(
+    start: float, end: float, items: list[dict], limit: int = 20, tz: dt.tzinfo | None = None
+) -> tuple[str, str]:
     """One message for an internet outage: how long it lasted and what else went down during it.
 
     `items` are incidents that started during the outage: {"name", "started", "ended"}, oldest first.
+    Clock times are in `tz` (the configured time zone), or the server's local time when it is None.
     """
     took = human_duration(end - start)
     clock = "%H:%M" if end - start < 86400 else "%Y-%m-%d %H:%M"
     lines = [
-        f"Internet was down {took}, from {time.strftime(clock, time.localtime(start))} "
-        f"to {time.strftime(clock, time.localtime(end))}."
+        f"Internet was down {took}, from {dt.datetime.fromtimestamp(start, tz).strftime(clock)} "
+        f"to {dt.datetime.fromtimestamp(end, tz).strftime(clock)}."
     ]
     if not items:
         lines.append("Nothing else went down during it.")
@@ -122,10 +126,16 @@ def human_duration(s: float) -> str:
     return f"{s // 86400}d"
 
 
-def in_quiet_hours(spec: str, now: dt.datetime | None = None) -> bool:
+def in_quiet_hours(spec: str, now: dt.datetime | None = None, tz: dt.tzinfo | None = None) -> bool:
+    """Whether the wall clock in `tz` (server local time when None) is inside "HH:MM-HH:MM".
+
+    Going by the wall clock means a window keeps its hours across a DST change: "22:00-07:00"
+    still ends at 07:00 local time, and a spring-forward night is simply an hour shorter.
+    """
     if not spec or "-" not in spec:
         return False
-    now = now or dt.datetime.now()
+    now = now or dt.datetime.now(dt.UTC)
+    now = now.astimezone(tz) if tz is not None else (now.astimezone() if now.tzinfo else now)
     try:
         a, b = (dt.time.fromisoformat(x.strip()) for x in spec.split("-", 1))
     except ValueError:
@@ -454,7 +464,7 @@ class Hub:
             return list(out.values())
 
         s = await self.db.settings()
-        quiet = in_quiet_hours(s.get("quiet_hours", ""))
+        quiet = in_quiet_hours(s.get("quiet_hours", ""), tz=get_zone(s.get("time_zone", "")))
         internet_change = any(c.is_internet for c in changes)
         for t in await self.db.all("SELECT * FROM targets WHERE enabled=1"):
             sel = [c for c in changes if CRIT_ORDER.get(c.criticality, 1) >= CRIT_ORDER.get(t["min_criticality"], 1)]
@@ -514,7 +524,10 @@ class Hub:
                 )
                 if rows[0]["enabled"]:
                     title, body = outage_text(
-                        start, now, await self._outage_items(start, now, rows[0]["min_criticality"])
+                        start,
+                        now,
+                        await self._outage_items(start, now, rows[0]["min_criticality"]),
+                        tz=get_zone(s.get("time_zone", "")),
                     )
                     await self.enqueue(tid, body, title=f"{s['instance_name']}: {title}")
             await self.db.log(

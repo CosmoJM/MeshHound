@@ -1,5 +1,18 @@
-// Auto-refresh the dashboard tiles and the chat without a page reload.
+// Local times, plus auto-refresh of the dashboard tiles and the chat without a page reload.
 (function () {
+  // Times arrive as <time data-ts="epoch"> with UTC text; show them in the viewer's own zone.
+  const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } })();
+  const pad = n => String(n).padStart(2, "0");
+  const fmtTime = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const setTime = (el, ts) => {
+    const d = new Date(ts * 1000);
+    el.dateTime = d.toISOString();
+    el.textContent = fmtTime(d);
+    el.title = zone ? `Your time (${zone})` : "Your time";
+  };
+  const localTime = ts => { const t = document.createElement("time"); setTime(t, ts); return t; };
+  document.querySelectorAll("time[data-ts]").forEach(t => setTime(t, Number(t.dataset.ts)));
+  document.querySelectorAll("[data-browser-zone]").forEach(el => { if (zone) el.textContent = ` (${zone})`; });
   const grid = document.querySelector("[data-live-dashboard]");
   if (grid) {
     setInterval(async () => {
@@ -41,7 +54,7 @@
           const who = document.createElement("div"); who.className = "who"; who.textContent = m.sender || "";
           const txt = document.createElement("div"); txt.textContent = m.text;
           const meta = document.createElement("div"); meta.className = "meta";
-          meta.textContent = new Date(m.ts * 1000).toLocaleTimeString() + (m.snr != null ? ` · SNR ${m.snr}` : "") + (m.status ? ` · ${m.status}` : "");
+          meta.append(localTime(m.ts), (m.snr != null ? ` · SNR ${m.snr}` : "") + (m.status ? ` · ${m.status}` : ""));
           div.append(who, txt, meta); chat.append(div);
           chat.dataset.last = m.id;
         }

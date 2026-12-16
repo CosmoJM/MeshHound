@@ -39,6 +39,9 @@ The image is `ghcr.io/cosmojm/meshhound` (amd64, arm64, armv7). Data lives in `.
 - **USB serial radio:** uncomment the `devices:` lines in `compose.yml`.
 - **Bluetooth:** the container talks to the host's BlueZ over D-Bus. Uncomment the Bluetooth block: it needs
   `network_mode: host`, `/run/dbus` mounted, and `user: "0"`. Bluetooth is usually simpler with the installer.
+- **Time zone:** a container runs on UTC. Set your zone under **Alerts → Rules → Time zone** (for example
+  `America/New_York`) so quiet hours and the times in alert messages match your clock. Pages always show times in
+  your browser's zone.
 
 ## Connecting the radio
 MeshHound talks to a MeshCore **companion** radio (not a repeater or room server). Flash companion firmware with the
@@ -106,5 +109,8 @@ HTTPS in front (see above). It is not built to be exposed directly to the intern
   `echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-meshhound-ping.conf && sudo sysctl --system`.
   As a fallback MeshHound runs the `ping` command, which needs `CAP_NET_RAW` (the installer and the Docker image set
   this). If neither is possible, watch the device with a **TCP port** monitor instead.
+- **Quiet hours start at the wrong time:** they follow the zone under **Alerts → Rules → Time zone**, or the
+  server's own zone when that is empty. **Settings → Time** shows both. On a system without a time zone database
+  (rare; the Docker image has one) install `tzdata`.
 - **IPv6:** ping and TCP monitors take IPv6 addresses (`fd00::1`; brackets are fine too). Internet anchors with IPv6
   need brackets and a port: `[2606:4700:4700::1111]:53`.

@@ -79,8 +79,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "batch_seconds": 20,  # collect state changes this long, then send one message per target
     "mesh_budget_per_hour": 10,  # max mesh messages per hour (airtime etiquette)
     "mesh_max_bytes": 130,
-    "quiet_hours": "",
-    "outage_summary": True,  # internet back: one summary per regular target instead of every held notification  # e.g. "22:00-07:00": only critical alerts during this window
+    "quiet_hours": "",  # e.g. "22:00-07:00": only critical alerts during this window
+    "time_zone": "",  # IANA name for quiet hours and alert text; "" = the server's own zone
+    "outage_summary": True,  # internet back: one summary per regular target instead of every held notification
     "retention_days": 90,  # events, mesh messages, sent alerts and hourly uptime summaries
     "raw_retention_days": 7,  # every single check result (the hourly summaries outlive them)
     "radio": {"type": "none"},  # see radio/manager.py

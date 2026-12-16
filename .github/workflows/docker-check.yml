@@ -82,6 +82,12 @@ jobs:
             exit 1
           fi
 
+      - name: The image has a time zone database (quiet hours in a set zone)
+        run: |
+          set -euo pipefail
+          timeout 60 docker run --rm --entrypoint python "$IMAGE" -c \
+            "from zoneinfo import ZoneInfo; ZoneInfo('America/New_York'); print('tzdata ok')"
+
       - name: The app user can ping (cap_net_raw on /usr/bin/ping)
         run: |
           set -euo pipefail

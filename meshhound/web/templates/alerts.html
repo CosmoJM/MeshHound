@@ -51,7 +51,12 @@
     <div><label for="new-mesh_max_bytes">Mesh message size (bytes)</label><input id="new-mesh_max_bytes" name="mesh_max_bytes" value="{{ s.mesh_max_bytes }}"></div>
     <div><label for="new-mesh_prefix">Mesh message prefix</label><input id="new-mesh_prefix" name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
   </div>
-  <label for="new-quiet_hours">Quiet hours (only critical alerts)</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00">
+  <div class="row">
+    <div><label for="new-quiet_hours">Quiet hours (only critical alerts)</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00"></div>
+    <div><label for="new-time_zone">Time zone</label><input id="new-time_zone" name="time_zone" value="{{ s.get('time_zone', '') }}" placeholder="{{ server_zone or 'server time' }}" list="zone-names" autocomplete="off" spellcheck="false">
+    <datalist id="zone-names">{% for z in zone_names %}<option value="{{ z }}">{% endfor %}</datalist>
+    <div class="help">For quiet hours and the times in alert messages. Empty uses the server's zone{% if server_zone %} ({{ server_zone }}){% endif %}. Pages always show times in your browser's zone.</div></div>
+  </div>
   <label><input type="checkbox" name="outage_summary" {{ 'checked' if s.outage_summary }}>After an internet outage, send one summary to each Apprise target instead of every held alert</label>
   <div class="help">For example: “Internet was down 2h13m. During it: NAS down 40m, back up.”</div>
   <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>Answer <code>!status</code> direct messages from these contacts</label>

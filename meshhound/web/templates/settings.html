@@ -17,6 +17,11 @@
   {% if tls_fingerprint %}<div class="help">Certificate SHA-256 fingerprint. If your browser warns about the certificate, check that it shows the same:</div><p class="mono" style="word-break:break-all">{{ tls_fingerprint }}</p>{% endif %}
   {% else %}<p>You reached MeshHound over plain <b>HTTP</b>. That's fine on a home network you trust. To encrypt it, start MeshHound with <span class="mono">--tls</span> (or <span class="mono">MESHHOUND_TLS=1</span>), or put it behind a reverse proxy: see Install.</p>{% endif %}
 </div>
+<h2>Time</h2>
+<div class="card">
+  <p>Server time zone: <b>{{ server_zone }}</b>. Quiet hours and alert messages use <b>{{ alert_zone }}</b> (change it under Alerts → Rules).</p>
+  <div class="help">Times on these pages are shown in your browser's zone<span data-browser-zone></span>.</div>
+</div>
 <h2>Import from Uptime Kuma</h2>
 <form method="post" action="/settings/import-kuma" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">

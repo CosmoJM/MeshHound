@@ -13,6 +13,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- A time zone setting under Alerts → Rules for quiet hours and the times in alert messages (for example
+  `America/New_York`). Settings → Time shows the server's zone next to it. The Docker image now includes the time
+  zone database.
 - Optional HTTPS: `--tls` (or `MESHHOUND_TLS=1`) makes a self-signed certificate on first start and prints its
   fingerprint, also shown under Settings → Connection. `--cert`/`--key` use your own. The Docker healthcheck follows.
 - `--forwarded-allow-ips` (`MESHHOUND_FORWARDED_ALLOW_IPS`): which reverse proxies to believe about https and the
@@ -31,6 +34,7 @@
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
 
 ### Changed
+- Pages show times in your browser's time zone (they used to show the server's). Without JavaScript they show UTC.
 - Ping monitors no longer need root or the `ping` command: MeshHound sends ICMP itself where the system allows it
   (most do), falls back to the `ping` command, and otherwise says plainly what to change or suggests a TCP monitor.
 - When the internet comes back, each Apprise target gets one outage summary (how long it was down, what else went
@@ -42,6 +46,8 @@
   summaries stay.
 
 ### Fixed
+- Quiet hours follow the wall clock across daylight saving changes, and a container running on UTC no longer
+  starts them hours early or late once you set your time zone.
 - An Internet anchor written as a bare IPv6 address was read as host and port; a mistyped anchor now says which one
   is wrong instead of failing the whole check with an error.
 - The Radio page now reads every channel slot the radio has (MeshCore builds have 8 to 40), not just slots 0 to 7,

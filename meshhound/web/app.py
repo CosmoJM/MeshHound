@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .. import __version__, auth
@@ -23,10 +24,22 @@ from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config
 from ..radio.manager import RADIO_TYPES
+from ..tz import describe as describe_zone
+from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
 
 HERE = os.path.dirname(__file__)
 COOKIE = "mh_session"
+
+
+def clock(ts: float | None) -> Markup | str:
+    """A timestamp as <time>: UTC text for pages without JavaScript; app.js rewrites it in the viewer's zone."""
+    if not ts:
+        return ""
+    utc = time.gmtime(ts)
+    return Markup('<time datetime="{}" data-ts="{}">{} UTC</time>').format(
+        time.strftime("%Y-%m-%dT%H:%M:%SZ", utc), int(ts), time.strftime("%Y-%m-%d %H:%M:%S", utc)
+    )
 
 
 def is_https(request: Request) -> bool:
@@ -86,7 +99,7 @@ def create_app(
         human_duration=human_duration,
     )
     tpl.env.filters["ago"] = lambda ts: "never" if not ts else human_duration(max(0, time.time() - ts)) + " ago"
-    tpl.env.filters["clock"] = lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)) if ts else ""
+    tpl.env.filters["clock"] = clock
 
     @app.exception_handler(Redirect)
     async def _redir(request: Request, exc: Redirect):
@@ -480,6 +493,8 @@ def create_app(
             targets=targets,
             outbox=outbox,
             s=await db.settings(),
+            server_zone=server_zone_name(),
+            zone_names=zone_names(),
             channels=hub_(request).radio.status()["channels"],
             contacts=contact_list(request),
         )
@@ -515,7 +530,13 @@ def create_app(
                 dt.time.fromisoformat(a.strip()), dt.time.fromisoformat(b.strip())
             except ValueError:
                 return go("/alerts", "Quiet hours look like 22:00-07:00.")
+        zone = (f.get("time_zone") or "").strip()
+        if zone and not valid_zone(zone):
+            return go(
+                "/alerts", f"Unknown time zone '{zone[:40]}'. Use a name like America/New_York, or leave it empty."
+            )
         await db.set_setting("quiet_hours", q)
+        await db.set_setting("time_zone", zone)
         await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
         await db.set_setting("outage_summary", f.get("outage_summary") == "on")
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
@@ -898,6 +919,8 @@ def create_app(
             notify_url=f"{base}/api/notify",
             https=is_https(request),
             tls_fingerprint=request.app.state.tls_fingerprint,
+            server_zone=describe_zone(""),
+            alert_zone=describe_zone(s.get("time_zone", "")),
         )
 
     @app.post("/settings/general")
@@ -970,7 +993,7 @@ def create_app(
                 t["config"]["url"] = open_or_blank(db, t["config"]["url"]) if with_secrets else ""
         doc = {
             "meshhound": __version__,
-            "exported": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "exported": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "includes_secrets": with_secrets,
             "settings": s,
             "monitors": mons,

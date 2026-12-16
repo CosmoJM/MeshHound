@@ -54,7 +54,7 @@ uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
 2. **Alerts** → add the channel (and/or your ntfy/Telegram/… URL) as a target → **Send test**.
 3. **Status** → **+ Add monitor**. Good first ones: *Internet reachable*, your router (ping), your NAS, Home Assistant.
    Mark the router as **critical**, and make the other monitors **depend on** it.
-4. Optional: set **quiet hours**, add family members under **Settings → Users**, and import your Uptime Kuma backup.
+4. Optional: set **quiet hours** (and your time zone if MeshHound runs in Docker), add family members under **Settings → Users**, and import your Uptime Kuma backup.
 
 ## Sending your own messages to the mesh
 ```bash

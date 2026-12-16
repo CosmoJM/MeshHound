@@ -12,7 +12,7 @@ RUN pip wheel --no-cache-dir -w /wheels ".[bumble]"
 
 FROM python:3.12-slim
 RUN apt-get update \
- && apt-get install -y --no-install-recommends iputils-ping libcap2-bin libusb-1.0-0 \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends iputils-ping libcap2-bin libusb-1.0-0 tzdata \
  && setcap cap_net_raw+ep /usr/bin/ping \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /wheels /wheels
