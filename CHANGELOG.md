@@ -1,6 +1,33 @@
 # Changelog
 
 ## Unreleased
+### Mesh network
+- Radio → **Every node heard** (T-307): each node the radio has heard, with its last SNR, RSSI and hops and a 7-day
+  SNR chart; a page per node with SNR and RSSI charts and the times it was heard. The heard log keeps one entry a
+  minute per node and follows **Keep every single check for**; the charts read hourly averages.
+- A map of the nodes that advertise a position, drawn offline as SVG with a scale bar. Online map tiles
+  (OpenStreetMap or another https tile server) are off until an admin turns them on, with a note on what the
+  viewers' browsers then send.
+- Admins can ask a repeater for its neighbours (one request over the mesh, confirmed first and counted in the hourly
+  budget, logging in with a repeater health monitor's password when there is one). The map joins neighbours it can
+  place with a line.
+
+### Radio
+- The Radio page manages the radio (T-308): admins set its name, TX power (limited to what the radio allows) and
+  advertised position, choose whether new nodes are added automatically, add waiting nodes, find routes, trace them,
+  forget a route or remove a contact, and send zero-hop or flood adverts. Everything that transmits asks first,
+  explains the airtime, and counts in the hourly mesh budget.
+- On connect, MeshHound sets the radio's clock only when it is more than 10 minutes off and this computer's clock has
+  been set. The radio's own counters (uptime, airtime, noise floor, packets) show on the Radio page.
+
+### Documentation
+- The README has a row of badges (CI, Docker image check, license) and a short comparison with Uptime Kuma and
+  MeshMonitor (T-505). The browser tests in CI now also record an outage demo with the fake radio as a GIF
+  (`tests/test_demo_gif.py`, in the `screenshots` artifact), ready for the README.
+
+### Changed
+- SQLite runs with `synchronous=NORMAL` (safe in WAL mode), which writes far less often to SD cards.
+
 ### Installer
 - On kernels older than 4.3 (UniFi Cloud Key Gen1) ping monitors failed with "ICMP blocked": the service can't get
   `CAP_NET_RAW` there, so the installer now allows unprivileged ICMP for the `meshhound` group
@@ -25,30 +52,6 @@ The big hardening and features release. Highlights:
   records it). If it is still down once the parent is back, its alert is sent then; if it recovers first, nothing is.
 - Mesh node monitors: leave **Down if not heard for** blank to get 13 hours for repeaters and room servers (they
   advertise every 12 hours) and 3 hours for other nodes.
-
-### Mesh network
-- Radio → **Every node heard** (T-307): each node the radio has heard, with its last SNR, RSSI and hops and a 7-day
-  SNR chart; a page per node with SNR and RSSI charts and the times it was heard. The heard log keeps one entry a
-  minute per node and follows **Keep every single check for**; the charts read hourly averages.
-- A map of the nodes that advertise a position, drawn offline as SVG with a scale bar. Online map tiles
-  (OpenStreetMap or another https tile server) are off until an admin turns them on, with a note on what the
-  viewers' browsers then send.
-- Admins can ask a repeater for its neighbours (one request over the mesh, confirmed first and counted in the hourly
-  budget, logging in with a repeater health monitor's password when there is one). The map joins neighbours it can
-  place with a line.
-
-### Radio
-- The Radio page manages the radio (T-308): admins set its name, TX power (limited to what the radio allows) and
-  advertised position, choose whether new nodes are added automatically, add waiting nodes, find routes, trace them,
-  forget a route or remove a contact, and send zero-hop or flood adverts. Everything that transmits asks first,
-  explains the airtime, and counts in the hourly mesh budget.
-- On connect, MeshHound sets the radio's clock only when it is more than 10 minutes off and this computer's clock has
-  been set. The radio's own counters (uptime, airtime, noise floor, packets) show on the Radio page.
-
-### Documentation
-- The README has a row of badges (CI, Docker image check, license) and a short comparison with Uptime Kuma and
-  MeshMonitor (T-505). The browser tests in CI now also record an outage demo with the fake radio as a GIF
-  (`tests/test_demo_gif.py`, in the `screenshots` artifact), ready for the README.
 
 ### Fixes
 - MQTT publishing could stop MeshHound from shutting down on Python 3.11 (a cancel lost inside `asyncio.wait_for`).

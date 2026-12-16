@@ -41,7 +41,7 @@ async def seed(path: str, web_port: int, radio_port: int) -> None:
 
     db = DB(path)
     await db.open()
-    await db.set_setting("batch_seconds", 0.5)
+    await db.set_setting("batch_seconds", 4)  # long enough that NAS and Plex share one message, as with the default 20 s
     await db.set_setting("instance_name", "Home lab")
     await db.set_setting("radio", {"type": "tcp", "host": "127.0.0.1", "port": radio_port})
     await db.execute(
@@ -119,6 +119,8 @@ def test_outage_demo_gif(tmp_path):
             page.fill("input[name=password2]", PASSWORD)
             page.click("text=Create admin")
             page.wait_for_url("**/setup/**")  # the setup wizard; the demo already has its radio, monitors and target
+            page.goto(base + "/")
+            page.click("text=Dismiss")  # the "finish setting up" banner has no place in the demo
 
             def shot(path: str, text: str, seconds: float) -> None:
                 page.goto(base + path)

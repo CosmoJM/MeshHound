@@ -2704,11 +2704,6 @@ msgstr ""
 msgid "Route"
 msgstr ""
 
-#: meshhound/web/templates/_contact_actions.html
-#, python-format
-msgid "Route and contact actions for %(name)s"
-msgstr ""
-
 #: meshhound/web/radio_manage.py
 #, python-format
 msgid "Route forgotten: the next message to %(name)s floods and finds a new one."
@@ -4076,6 +4071,11 @@ msgstr ""
 
 #: meshhound/web/nodes.py meshhound/web/templates/nodes_map.html
 msgid "room server"
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+#, python-format
+msgid "route and contact actions for %(name)s"
 msgstr ""
 
 #: meshhound/web/templates/alerts.html

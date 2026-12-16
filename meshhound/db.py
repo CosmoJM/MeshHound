@@ -244,6 +244,8 @@ class DB:
             os.chmod(self.path, 0o600)
         self.conn.row_factory = aiosqlite.Row
         await self.conn.execute("PRAGMA journal_mode=WAL")
+        # safe in WAL mode (a power cut can lose the last moments, never corrupt), and far fewer syncs on SD cards
+        await self.conn.execute("PRAGMA synchronous=NORMAL")
         await self.conn.execute("PRAGMA foreign_keys=ON")
         await self.migrate()
         await self.seal_plain_secrets()

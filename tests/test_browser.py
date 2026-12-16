@@ -239,7 +239,7 @@ def test_full_flow(browser, lab, shots):
     open_details(page, "Create a private channel")
     slot = page.locator("select[name=idx] option:not([disabled])").first.inner_text().strip()
     page.select_option("select[name=idx]", slot)
-    page.fill("input[name=name]", "Family")
+    page.fill("#f-name", "Family")  # the radio's own Rename field is also called name
     page.click("text=Create channel")
     page.wait_for_selector("text=Private channel “Family” created")
     secret = page.locator(".card p.mono").inner_text().strip()

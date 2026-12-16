@@ -12,10 +12,7 @@ up, you can also use your home MeshCore node from your phone's browser.
 
 <p align="center"><img src="docs/screenshots/dashboard-desktop.png" alt="MeshHound dashboard" width="720"></p>
 
-<!-- The outage demo (T-505). CI's browser job makes it from the fake radio (tests/test_demo_gif.py) and puts it in
-the "screenshots" artifact; once it is saved as docs/screenshots/outage-demo.gif, use this line in place of this comment:
 <p align="center"><img src="docs/screenshots/outage-demo.gif" alt="The NAS goes down, one short alert goes out over LoRa, and one more when it is back" width="720"></p>
--->
 
 ## What it does
 - **Watches anything:** ping, TCP ports, websites (status code, keyword, certificate expiry), DNS records,
@@ -53,7 +50,7 @@ they differ as far as we know (December 2026); corrections are welcome.
 |---|---|---|---|
 | Main job | Watch a home lab, alert over LoRa | Watch websites and services | Dashboard for a mesh network |
 | Checks your services (web, ping, DNS, Docker, …) | Yes | Yes, more kinds | No |
-| Sends its alerts over LoRa radio | Yes, over MeshCore | No | Not that we know of |
+| Sends its alerts over LoRa radio | Yes, over MeshCore | No | Alerts go by push and Apprise; it can send scheduled messages and auto-replies on the mesh |
 | Watches mesh nodes (gone quiet, battery) | MeshCore nodes | No | Yes |
 | Mesh networks | MeshCore | None | Meshtastic, and MeshCore too |
 | Notification services | 100+ through Apprise | 90+ built in | Apprise and Web Push |
