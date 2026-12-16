@@ -1,9 +1,15 @@
 # Changelog
 
 ## Unreleased
+### Fixed
+- Mesh alerts that were waiting for the radio go out as soon as it reconnects, instead of at their next 15-second retry.
+
 ### Development
 - Lint and format with `ruff` (config in `pyproject.toml`), a `pre-commit` config, and a coverage gate in CI
   (`coverage run -m pytest`; the floor rises as tests land). The codebase was reformatted once; no behaviour changes.
+- A fake MeshCore companion radio for tests (`tests/fakeradio.py`, see `docs/TESTING.md`) and radio integration tests:
+  connect, contacts and channels, channel send/receive, DM ACK and no ACK, link loss with reconnect, and alerts queued
+  while the radio is down. A per-test timeout stops a hung test from stalling CI.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

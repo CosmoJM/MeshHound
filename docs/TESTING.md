@@ -1,0 +1,44 @@
+# Testing MeshHound
+
+```bash
+pip install -e ".[dev]"
+pytest -q                        # everything, a few seconds
+coverage run -m pytest -q && coverage report
+```
+
+Tests never need a real radio, Bluetooth or the internet: everything talks to `127.0.0.1`.
+
+## The fake radio
+`tests/fakeradio.py` is a fake MeshCore companion radio: an asyncio TCP server that speaks the companion protocol
+(the frames `meshcore_py` sends and reads), so `RadioManager` connects to it exactly as it would to a Wi-Fi companion
+with `{"type": "tcp", "host": "127.0.0.1", "port": <port>}`.
+
+What it covers: app start and self info, device query, battery, device time, contacts, reset path, channel get/set
+(8 slots by default, `max_channels=` to change), channel messages, direct messages with MSG_SENT and an ACK (or no ACK),
+inbound channel messages and DMs (MESSAGES_WAITING, then SYNC_NEXT_MESSAGE), advert pushes. Unknown commands get
+`ERR_CODE_UNSUPPORTED_CMD`, so a client never waits for a reply that won't come.
+
+```python
+from tests.fakeradio import ADV_REPEATER, FakeCompanion
+
+fake = FakeCompanion(name="Test Base")
+fake.add_contact("Phone A")
+fake.add_contact("Solar Repeater", type=ADV_REPEATER)
+fake.set_channel(1, "Alerts")
+port = await fake.start()
+
+await fake.inject_channel_msg(1, "hello", sender="Phone A")   # arrives over the air
+await fake.inject_dm(fake_key, "!status")
+fake.set_ack(False)                                           # DMs go unacknowledged
+await fake.drop()                                             # link lost (radio reboot, Wi-Fi drop)
+await fake.power_off(); await fake.power_on()                 # connections refused while off
+fake.sent_to_channel(1), fake.sent_dms(key)                   # what the app transmitted
+fake.refuse_commands.add(32)                                  # answer a command code with ERROR
+await fake.stop()
+```
+
+Run it on its own to click through the UI without a radio: `python tests/fakeradio.py --port 5000`, then choose
+**Radio → Wi-Fi companion (TCP)** with host `127.0.0.1` and port `5000`.
+
+It is a test double, not an emulator: no airtime, routing or encryption. Anything that depends on real radio behaviour
+goes on the hardware checklist in the work plan.

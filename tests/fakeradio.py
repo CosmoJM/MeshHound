@@ -1,0 +1,457 @@
+"""A fake MeshCore companion radio for tests.
+
+`FakeCompanion` is an asyncio TCP server that speaks enough of the MeshCore companion protocol for
+`meshcore_py`'s `TCPConnection` (and so for MeshHound's `RadioManager` with `{"type": "tcp"}`):
+
+* app start (self info), device query, battery, device time;
+* contacts list, reset path;
+* channel get/set, with a configurable number of slots;
+* channel messages (answered OK) and direct messages (MSG_SENT, then an ACK unless acks are switched off);
+* inbound channel messages and DMs (MESSAGES_WAITING push, then SYNC_NEXT_MESSAGE);
+* advert pushes, self adverts;
+* dropping the link on demand, and switching the radio off and on (connections refused while off).
+
+Frames on the wire: app → radio is ``<`` + 2-byte little-endian length + payload, radio → app is ``>`` + length +
+payload. Anything the fake doesn't know is answered with ``ERROR(ERR_CODE_UNSUPPORTED_CMD)`` so the client never
+hangs waiting for a reply.
+
+Use it from tests::
+
+    fake = FakeCompanion()
+    port = await fake.start()
+    ...  # point RadioManager at {"type": "tcp", "host": "127.0.0.1", "port": port}
+    await fake.inject_channel_msg(1, "Hello", sender="Alice")
+    fake.set_ack(False)
+    await fake.drop()
+    await fake.stop()
+
+Or run it standalone for manual UI work: ``python tests/fakeradio.py --port 5000``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import contextlib
+import hashlib
+import logging
+import struct
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import ClassVar
+
+log = logging.getLogger("fakeradio")
+
+# command codes (app → radio)
+CMD_APP_START = 1
+CMD_SEND_TXT_MSG = 2
+CMD_SEND_CHANNEL_TXT_MSG = 3
+CMD_GET_CONTACTS = 4
+CMD_GET_DEVICE_TIME = 5
+CMD_SET_DEVICE_TIME = 6
+CMD_SEND_SELF_ADVERT = 7
+CMD_SET_ADVERT_NAME = 8
+CMD_SYNC_NEXT_MESSAGE = 10
+CMD_SET_RADIO_TX_POWER = 12
+CMD_RESET_PATH = 13
+CMD_SET_ADVERT_LATLON = 14
+CMD_REMOVE_CONTACT = 15
+CMD_GET_BATT_AND_STORAGE = 20
+CMD_DEVICE_QUERY = 22
+CMD_GET_CHANNEL = 31
+CMD_SET_CHANNEL = 32
+
+# response and push codes (radio → app)
+RESP_OK = 0
+RESP_ERROR = 1
+RESP_CONTACT_START = 2
+RESP_CONTACT = 3
+RESP_CONTACT_END = 4
+RESP_SELF_INFO = 5
+RESP_MSG_SENT = 6
+RESP_CURRENT_TIME = 9
+RESP_NO_MORE_MSGS = 10
+RESP_BATTERY = 12
+RESP_DEVICE_INFO = 13
+RESP_CONTACT_MSG_V3 = 16
+RESP_CHANNEL_MSG_V3 = 17
+RESP_CHANNEL_INFO = 18
+PUSH_ADVERT = 0x80
+PUSH_ACK = 0x82
+PUSH_MSG_WAITING = 0x83
+
+ERR_UNSUPPORTED = 1
+ERR_NOT_FOUND = 2
+
+ADV_CHAT, ADV_REPEATER, ADV_ROOM, ADV_SENSOR = 1, 2, 3, 4
+
+
+def fake_key(seed: str) -> str:
+    """A stable, obviously fake 32-byte public key (hex) derived from a label."""
+    return hashlib.sha256(f"meshhound-fake:{seed}".encode()).hexdigest()
+
+
+@dataclass
+class Contact:
+    public_key: str
+    name: str
+    type: int = ADV_CHAT
+    out_path_len: int = 0  # -1 = flood (no known path)
+    last_advert: int = 0
+    lat: float = 0.0
+    lon: float = 0.0
+
+
+@dataclass
+class Sent:
+    """Something the app asked the radio to transmit."""
+
+    kind: str  # "chan" or "dm"
+    target: int | str  # channel index or 6-byte pubkey prefix (hex)
+    text: str
+    attempt: int = 0
+    ts: float = field(default_factory=time.time)
+
+
+class FakeCompanion:
+    def __init__(
+        self,
+        name: str = "Fake Companion",
+        max_channels: int = 8,
+        battery_mv: int = 4012,
+        ack_delay: float = 0.02,
+        suggested_timeout_ms: int = 300,
+    ):
+        self.name = name
+        self.public_key = fake_key(name)
+        self.max_channels = max_channels
+        self.battery_mv = battery_mv
+        self.ack = True
+        self.ack_delay = ack_delay
+        self.suggested_timeout_ms = suggested_timeout_ms
+        self.refuse_commands: set[int] = set()  # command codes answered with ERROR
+        self.contacts: dict[str, Contact] = {}
+        self.channels: list[tuple[str, bytes]] = [("", bytes(16))] * max_channels
+        self.channels[0] = ("Public", bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72"))
+        self.sent: list[Sent] = []
+        self.commands: list[int] = []  # every command code received, in order
+        self.connections = 0  # number of accepted connections so far
+        self._inbox: list[bytes] = []  # frames waiting for SYNC_NEXT_MESSAGE
+        self._writers: set[asyncio.StreamWriter] = set()
+        self._server: asyncio.base_events.Server | None = None
+        self._ack_seq = 0x1000
+        self._tasks: set[asyncio.Task] = set()
+        self._changed = asyncio.Event()
+        self.host = "127.0.0.1"
+        self.port = 0
+
+    # --- lifecycle ---------------------------------------------------------
+    async def start(self, host: str = "127.0.0.1", port: int = 0) -> int:
+        self._server = await asyncio.start_server(self._client, host, port, reuse_address=True)
+        self.host = host
+        self.port = self._server.sockets[0].getsockname()[1]
+        return self.port
+
+    async def stop(self) -> None:
+        await self.power_off()
+        for t in list(self._tasks):
+            t.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    @property
+    def connected(self) -> bool:
+        return bool(self._writers)
+
+    # --- control API -------------------------------------------------------
+    def add_contact(self, name: str, type: int = ADV_CHAT, **kw) -> Contact:
+        c = Contact(public_key=kw.pop("public_key", None) or fake_key(name), name=name, type=type, **kw)
+        self.contacts[c.public_key] = c
+        return c
+
+    def set_channel(self, idx: int, name: str, secret: bytes | None = None) -> None:
+        self.channels[idx] = (name, secret or hashlib.sha256(name.encode()).digest()[:16])
+
+    def set_ack(self, on: bool) -> None:
+        """Answer direct messages with an ACK (default) or let them go unacknowledged."""
+        self.ack = on
+
+    async def power_off(self) -> None:
+        """Radio off: drop every connection and stop listening, so reconnects are refused."""
+        server, self._server = self._server, None
+        if server is not None:
+            server.close()  # stop accepting first, then close the open links (wait_closed waits for them)
+        await self.drop()
+        if server is not None:
+            await server.wait_closed()
+
+    async def power_on(self) -> None:
+        """Radio back on, on the same port."""
+        if self._server is None:
+            await self.start(self.host, self.port)
+
+    async def drop(self) -> None:
+        """Close every client connection, like a radio reboot or a lost Wi-Fi link."""
+        for w in list(self._writers):
+            w.close()
+            with contextlib.suppress(Exception):
+                await w.wait_closed()
+        self._writers.clear()
+
+    async def inject_channel_msg(self, idx: int, text: str, sender: str = "Someone", snr: float = 6.5) -> None:
+        """A channel message arrives over the air (queued, then MESSAGES_WAITING is pushed)."""
+        body = f"{sender}: {text}" if sender else text
+        frame = (
+            bytes([RESP_CHANNEL_MSG_V3])
+            + struct.pack("<b", round(snr * 4))
+            + b"\0\0"
+            + bytes([idx, 0xFF, 0])
+            + struct.pack("<I", int(time.time()))
+            + body.encode()
+        )
+        await self._queue_inbound(frame)
+
+    async def inject_dm(self, sender_key: str, text: str, snr: float = 7.25) -> None:
+        """A direct message from `sender_key` (full key or at least a 6-byte prefix, hex) arrives."""
+        frame = (
+            bytes([RESP_CONTACT_MSG_V3])
+            + struct.pack("<b", round(snr * 4))
+            + b"\0\0"
+            + bytes.fromhex(sender_key[:12])
+            + bytes([0xFF, 0])
+            + struct.pack("<I", int(time.time()))
+            + text.encode()
+        )
+        await self._queue_inbound(frame)
+
+    async def push_advert(self, public_key: str) -> None:
+        """Push 'advert heard' for a known contact (updates its last advert time)."""
+        c = self.contacts.get(public_key)
+        if c is not None:
+            c.last_advert = int(time.time())
+        await self._push(bytes([PUSH_ADVERT]) + bytes.fromhex(public_key))
+
+    async def wait_for(self, pred: Callable[[], bool], timeout: float = 5.0) -> None:
+        """Wait until `pred()` is true; it is re-checked whenever the fake receives a command."""
+        deadline = asyncio.get_running_loop().time() + timeout
+        while not pred():
+            left = deadline - asyncio.get_running_loop().time()
+            if left <= 0:
+                raise TimeoutError("fake radio: condition not met in time")
+            self._changed.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(self._changed.wait(), min(left, 0.1))
+
+    def sent_to_channel(self, idx: int) -> list[str]:
+        return [s.text for s in self.sent if s.kind == "chan" and s.target == idx]
+
+    def sent_dms(self, key_prefix: str = "") -> list[Sent]:
+        return [s for s in self.sent if s.kind == "dm" and str(s.target).startswith(key_prefix[:12].lower())]
+
+    # --- protocol ----------------------------------------------------------
+    async def _queue_inbound(self, frame: bytes) -> None:
+        self._inbox.append(frame)
+        await self._push(bytes([PUSH_MSG_WAITING]))
+
+    async def _push(self, payload: bytes) -> None:
+        for w in list(self._writers):
+            self._write(w, payload)
+        for w in list(self._writers):
+            with contextlib.suppress(Exception):
+                await w.drain()
+
+    @staticmethod
+    def _write(w: asyncio.StreamWriter, payload: bytes) -> None:
+        if not w.is_closing():
+            w.write(b">" + struct.pack("<H", len(payload)) + payload)
+
+    async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self.connections += 1
+        self._writers.add(writer)
+        self._changed.set()
+        try:
+            while True:
+                start = await reader.readexactly(1)
+                if start != b"<":
+                    continue  # resync on junk, as the firmware does
+                (size,) = struct.unpack("<H", await reader.readexactly(2))
+                payload = await reader.readexactly(size)
+                await self._handle(writer, payload)
+                await writer.drain()
+        except (asyncio.IncompleteReadError, ConnectionError):
+            pass
+        finally:
+            self._writers.discard(writer)
+            writer.close()
+            self._changed.set()
+
+    async def _handle(self, w: asyncio.StreamWriter, p: bytes) -> None:
+        cmd = p[0]
+        self.commands.append(cmd)
+        self._changed.set()
+        if cmd in self.refuse_commands:
+            self._write(w, bytes([RESP_ERROR, ERR_UNSUPPORTED]))
+            return
+        handler = self._HANDLERS.get(cmd)
+        if handler is None:
+            log.debug("fake radio: unsupported command %s", cmd)
+            self._write(w, bytes([RESP_ERROR, ERR_UNSUPPORTED]))
+            return
+        handler(self, w, p[1:])
+
+    def _ok(self, w, _args: bytes = b"") -> None:
+        self._write(w, bytes([RESP_OK]))
+
+    def _self_info(self, w, _args: bytes) -> None:
+        payload = (
+            bytes([RESP_SELF_INFO, ADV_CHAT, 22, 22])
+            + bytes.fromhex(self.public_key)
+            + struct.pack("<ii", 0, 0)
+            + bytes([0, 0, 0, 0])  # multi_acks, adv_loc_policy, telemetry modes, manual_add_contacts
+            + struct.pack("<II", 910525, 62500)  # US preset: 910.525 MHz, 62.5 kHz
+            + bytes([7, 5])  # SF7, CR5
+            + self.name.encode()
+        )
+        self._write(w, payload)
+
+    def _device_info(self, w, _args: bytes) -> None:
+        payload = (
+            bytes([RESP_DEVICE_INFO, 10, 50, self.max_channels])
+            + struct.pack("<I", 123456)
+            + b"01 Jan 2026".ljust(12, b"\0")
+            + b"Fake Board".ljust(40, b"\0")
+            + b"v1.10.0".ljust(20, b"\0")
+            + bytes([0, 0])  # repeat mode off, path hash mode 0
+        )
+        self._write(w, payload)
+
+    def _battery(self, w, _args: bytes) -> None:
+        self._write(w, bytes([RESP_BATTERY]) + struct.pack("<HII", self.battery_mv, 128, 1024))
+
+    def _time(self, w, _args: bytes) -> None:
+        self._write(w, bytes([RESP_CURRENT_TIME]) + struct.pack("<I", int(time.time())))
+
+    def _contacts(self, w, _args: bytes) -> None:
+        self._write(w, bytes([RESP_CONTACT_START]) + struct.pack("<I", len(self.contacts)))
+        for c in self.contacts.values():
+            plen = 0xFF if c.out_path_len < 0 else c.out_path_len
+            payload = (
+                bytes([RESP_CONTACT])
+                + bytes.fromhex(c.public_key)
+                + bytes([c.type, 0, plen])
+                + bytes(64)
+                + c.name.encode()[:32].ljust(32, b"\0")
+                + struct.pack("<Iii", c.last_advert, round(c.lat * 1e6), round(c.lon * 1e6))
+                + struct.pack("<I", int(time.time()))
+            )
+            self._write(w, payload)
+        self._write(w, bytes([RESP_CONTACT_END]) + struct.pack("<I", int(time.time())))
+
+    def _reset_path(self, w, args: bytes) -> None:
+        c = self.contacts.get(args[:32].hex())
+        if c is not None:
+            c.out_path_len = -1
+        self._ok(w)
+
+    def _remove_contact(self, w, args: bytes) -> None:
+        if self.contacts.pop(args[:32].hex(), None) is None:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
+        else:
+            self._ok(w)
+
+    def _get_channel(self, w, args: bytes) -> None:
+        idx = args[0]
+        if idx >= self.max_channels:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
+            return
+        name, secret = self.channels[idx]
+        self._write(w, bytes([RESP_CHANNEL_INFO, idx]) + name.encode()[:32].ljust(32, b"\0") + secret)
+
+    def _set_channel(self, w, args: bytes) -> None:
+        idx = args[0]
+        if idx >= self.max_channels or len(args) < 49:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND if idx >= self.max_channels else 6]))
+            return
+        name = args[1:33].split(b"\0", 1)[0].decode("utf-8", "ignore")
+        self.channels[idx] = (name, bytes(args[33:49]))
+        self._ok(w)
+
+    def _send_channel(self, w, args: bytes) -> None:
+        # txt_type(1) channel(1) timestamp(4) text
+        self.sent.append(Sent("chan", args[1], args[6:].decode("utf-8", "replace")))
+        self._ok(w)
+
+    def _send_dm(self, w, args: bytes) -> None:
+        # txt_type(1) attempt(1) timestamp(4) pubkey_prefix(6) text
+        attempt, prefix, text = args[1], args[6:12].hex(), args[12:].decode("utf-8", "replace")
+        self.sent.append(Sent("dm", prefix, text, attempt))
+        contact = next((c for k, c in self.contacts.items() if k.startswith(prefix)), None)
+        if contact is None:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
+            return
+        self._ack_seq += 1
+        code = struct.pack("<I", self._ack_seq)
+        flood = 1 if contact.out_path_len < 0 else 0
+        self._write(w, bytes([RESP_MSG_SENT, flood]) + code + struct.pack("<I", self.suggested_timeout_ms))
+        if self.ack:
+            self._later(self.ack_delay, self._push(bytes([PUSH_ACK]) + code + struct.pack("<I", 420)))
+
+    def _sync_next(self, w, _args: bytes) -> None:
+        if self._inbox:
+            self._write(w, self._inbox.pop(0))
+        else:
+            self._write(w, bytes([RESP_NO_MORE_MSGS]))
+
+    def _later(self, delay: float, coro) -> None:
+        async def run():
+            await asyncio.sleep(delay)
+            await coro
+
+        t = asyncio.get_running_loop().create_task(run())
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+
+    _HANDLERS: ClassVar[dict[int, Callable]] = {
+        CMD_APP_START: _self_info,
+        CMD_DEVICE_QUERY: _device_info,
+        CMD_GET_BATT_AND_STORAGE: _battery,
+        CMD_GET_DEVICE_TIME: _time,
+        CMD_SET_DEVICE_TIME: _ok,
+        CMD_GET_CONTACTS: _contacts,
+        CMD_RESET_PATH: _reset_path,
+        CMD_REMOVE_CONTACT: _remove_contact,
+        CMD_GET_CHANNEL: _get_channel,
+        CMD_SET_CHANNEL: _set_channel,
+        CMD_SEND_CHANNEL_TXT_MSG: _send_channel,
+        CMD_SEND_TXT_MSG: _send_dm,
+        CMD_SYNC_NEXT_MESSAGE: _sync_next,
+        CMD_SEND_SELF_ADVERT: _ok,
+        CMD_SET_ADVERT_NAME: _ok,
+        CMD_SET_RADIO_TX_POWER: _ok,
+        CMD_SET_ADVERT_LATLON: _ok,
+    }
+
+
+async def _serve(host: str, port: int) -> None:
+    fake = FakeCompanion()
+    fake.add_contact("Example Phone")
+    fake.add_contact("Example Repeater", type=ADV_REPEATER, last_advert=int(time.time()))
+    await fake.start(host, port)
+    print(f"fake MeshCore companion on {host}:{fake.port} (Ctrl-C to stop)")
+    try:
+        await asyncio.Event().wait()  # until Ctrl-C
+    finally:
+        await fake.stop()
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Fake MeshCore companion radio (TCP) for local testing")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=5000)
+    a = ap.parse_args()
+    with contextlib.suppress(KeyboardInterrupt):
+        asyncio.run(_serve(a.host, a.port))
+
+
+if __name__ == "__main__":
+    main()

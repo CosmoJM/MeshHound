@@ -9,7 +9,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | Task | Status | PR | Notes |
 |---|---|---|---|
 | T-106 Coverage and lint | pr | | ruff (lint + format) and coverage gate at 55% (branch coverage). One-time reformat of the codebase. Follow-ups: the async `open`/`os.path` calls in `db.open()` are startup-only and marked `noqa`. |
-| T-101 Fake MeshCore companion radio | todo | | |
+| T-101 Fake MeshCore companion radio | pr | | `tests/fakeradio.py` + `tests/test_radio.py` (12 tests, about 2 s). Fixed: alerts waiting for the radio now go out on reconnect. Coverage 62%, gate 60%. |
 | T-102 End-to-end flow tests | todo | | |
 | T-104 Route security matrix | todo | | |
 | T-108 Docker checks on every PR | todo | | |

@@ -532,6 +532,11 @@ class Hub:
                 "radio", f"{state}{': ' + detail if detail else ''}", "info" if state == "connected" else "warn"
             )
         if state == "connected":
+            # messages that were waiting for the radio are due now, not at their next 15 s retry
+            await self.db.execute(
+                "UPDATE outbox SET next_try=? WHERE status='queued' AND last_error='radio not connected'",
+                (time.time(),),
+            )
             self._outbox_wake.set()
 
     async def _on_mesh_message(self, msg: dict) -> None:
