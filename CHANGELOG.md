@@ -45,6 +45,9 @@
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
 
 ### Changed
+- Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,
+  instead of a line of JSON. Addresses under `/api/` still answer in JSON. A server error page never shows its
+  details; they go to the server log.
 - Pages show times in your browser's time zone (they used to show the server's). Without JavaScript they show UTC.
 - Ping monitors no longer need root or the `ping` command: MeshHound sends ICMP itself where the system allows it
   (most do), falls back to the `ping` command, and otherwise says plainly what to change or suggests a TCP monitor.

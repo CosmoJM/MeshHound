@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import secrets
 import time
@@ -12,10 +13,12 @@ from urllib.parse import quote, unquote
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .. import __version__, auth
@@ -29,6 +32,7 @@ from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
 
 HERE = os.path.dirname(__file__)
+log = logging.getLogger("meshhound.web")
 COOKIE = "mh_session"
 
 
@@ -50,6 +54,31 @@ def mask_token(token: str) -> str:
 def client_info(request: Request) -> tuple[str, str]:
     """The client's address (the real one behind a trusted proxy) and browser, to label a new session."""
     return (request.client.host if request.client else ""), request.headers.get("user-agent", "")
+
+
+ERROR_TEXT = {
+    400: ("That didn't work", "The request wasn't understood. Reload the page and try again."),
+    403: ("Not for this account", "Your account can't open this page. Ask the person who runs MeshHound."),
+    404: ("Page not found", "There's nothing here. It may have been deleted, or the link is wrong."),
+    405: ("That didn't work", "This page can't be used that way."),
+    500: ("Something went wrong", "MeshHound hit an error. It's in the server log; try again in a moment."),
+}
+
+
+def http_phrase(status: int) -> str:
+    """Starlette's default detail for a status ("Not Found"), which a page replaces with friendlier words."""
+    import http
+
+    try:
+        return http.HTTPStatus(status).phrase
+    except ValueError:
+        return ""
+
+
+def jsonable_errors(exc: RequestValidationError) -> list:
+    from fastapi.encoders import jsonable_encoder
+
+    return jsonable_encoder(exc.errors())
 
 
 def is_https(request: Request) -> bool:
@@ -114,6 +143,38 @@ def create_app(
     @app.exception_handler(Redirect)
     async def _redir(request: Request, exc: Redirect):
         return RedirectResponse(exc.url, status_code=303)
+
+    # Errors: JSON under /api/ (as before), a page everywhere else.
+    async def error_response(request: Request, status: int, detail: Any) -> Response:
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": detail}, status)
+        title, default = ERROR_TEXT.get(status, ("Something went wrong", "MeshHound couldn't do that."))
+        message = detail if isinstance(detail, str) and detail and detail != http_phrase(status) else default
+        try:
+            u = await auth.session_user(db_(request), request.cookies.get(COOKIE))
+        except Exception:  # the database may be the problem: show the page without the menu
+            u = None
+        r = page(request, "error.html", u, status=status, title=title, message=message)
+        r.status_code = status
+        return r
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        r = await error_response(request, exc.status_code, exc.detail)
+        for k, v in (exc.headers or {}).items():
+            r.headers[k] = v
+        return r
+
+    @app.exception_handler(RequestValidationError)
+    async def _bad_input(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": jsonable_errors(exc)}, 422)
+        return await error_response(request, 400, "Part of that address or form isn't valid.")
+
+    @app.exception_handler(Exception)
+    async def _crash(request: Request, exc: Exception):
+        log.exception("error on %s %s", request.method, request.url.path)
+        return await error_response(request, 500, "Internal Server Error")
 
     # --- helpers ------------------------------------------------------------------------------------
     def db_(request: Request) -> DB:

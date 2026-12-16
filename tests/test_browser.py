@@ -43,6 +43,7 @@ PAGES = (
     "/settings",
     "/users",
     "/account",
+    "/no-such-page",  # the 404 page
 )
 BLOCKING = ("serious", "critical")  # axe impact levels that fail the build
 
