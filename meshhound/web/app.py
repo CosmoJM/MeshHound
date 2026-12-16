@@ -12,6 +12,7 @@ import logging
 import os
 import secrets
 import shutil
+import signal
 import time
 from contextlib import asynccontextmanager
 from typing import Any
@@ -27,9 +28,9 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, backup, configio, maintenance, messages, mqtt_out, totp
+from .. import __version__, auth, backup, configfile, configio, maintenance, messages, mqtt_out, totp
 from ..cli import remove_local_file
-from ..configio import TARGET_KINDS, seal_secrets
+from ..configio import TARGET_KINDS, TARGET_MODES, seal_secrets
 from ..core import CRIT_ORDER, Hub, human_duration, preview
 from ..db import DB, loads
 from ..kuma import import_backup
@@ -126,11 +127,6 @@ def is_https(request: Request) -> bool:
     return request.url.scheme == "https"
 
 
-TARGET_MODES = {
-    "always": "Always",
-    "outage_only": "Only while the internet is down",
-    "digest": "Collect into a daily or weekly digest (Apprise only)",
-}
 UPTIME_SPANS = (("24 hours", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90))
 INCIDENT_LIMIT = 500  # rows on the incident timeline
 
@@ -157,22 +153,44 @@ def create_app(
     tls_fingerprint: str | None = None,
     root_path: str = "",
     local_token: str | None = None,
+    config_path: str | None = None,
 ) -> FastAPI:
     """The web app. `forwarded_allow_ips`: reverse proxies whose X-Forwarded-For/-Proto are believed, so the real
     client address and https show through (secure cookies, login throttling). `root_path`: serve under a sub-path
     such as /meshhound (already checked with rootpath.clean_root_path). `local_token`: the secret the command line
-    sends to /api/local/reload (meshhound/cli.py); without one that endpoint refuses everything."""
+    sends to /api/local/reload (meshhound/cli.py); without one that endpoint refuses everything. `config_path`: the
+    meshhound.yaml to apply (default: the one in the data folder, if there is one)."""
     data_dir = data_dir or os.path.dirname(os.path.abspath(db_path))
+    yaml_path = config_path or configfile.default_path(data_dir)
+
+    async def apply_config(app: FastAPI) -> None:
+        """Apply meshhound.yaml again (the local reload, SIGHUP) and reload the monitors it changed."""
+        for mid in await configfile.apply_file(app.state.db, yaml_path, bool(config_path)):
+            await app.state.hub.reload_monitor(mid)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         db = DB(db_path)
         await db.open()
+        await configfile.apply_file(db, yaml_path, bool(config_path))  # before the monitors start
         hub = Hub(db, data_dir)
         app.state.db, app.state.hub = db, hub
         if start_hub:
             await hub.start()
+
+        def on_hup() -> None:
+            task = asyncio.ensure_future(apply_config(app))
+            app.state.bg.add(task)  # keep a reference until it's done
+            task.add_done_callback(app.state.bg.discard)
+
+        loop, hup = asyncio.get_running_loop(), getattr(signal, "SIGHUP", None)
+        try:  # `systemctl reload meshhound` / `kill -HUP`; only in the main thread on Unix
+            loop.add_signal_handler(hup, on_hup)
+        except (NotImplementedError, RuntimeError, ValueError, TypeError):
+            hup = None
         yield
+        if hup:
+            loop.remove_signal_handler(hup)
         if start_hub:
             await app.state.hub.stop()  # a restore replaces the hub
         await app.state.db.close()
@@ -187,6 +205,7 @@ def create_app(
         app.add_middleware(RootPathMiddleware, root=root_path)
     app.state.tls_fingerprint = tls_fingerprint
     app.state.local_token = local_token
+    app.state.bg = set()  # config re-applies started by SIGHUP
     app.state.start_hub = start_hub
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
@@ -745,8 +764,12 @@ def create_app(
     @app.post("/monitors/{mid}/edit")
     async def monitor_update(request: Request, mid: int):
         u = await user(request, "admin")
-        if not await db_(request).one("SELECT id FROM monitors WHERE id=?", (mid,)):
+        m = await db_(request).one("SELECT id, managed FROM monitors WHERE id=?", (mid,))
+        if not m:
             raise HTTPException(404)
+        if m["managed"]:
+            await form(request, u)
+            return go(f"/monitors/{mid}", configfile.NOTE)
         return await save_monitor(request, u, mid)
 
     @app.post("/monitors/{mid}/{action}")
@@ -769,6 +792,8 @@ def create_app(
         if action == "unmute":
             await hub.mute(mid, 0, u["username"])
             return go(f"/monitors/{mid}", "Unmuted.")
+        if action == "delete" and m["managed"]:
+            return go(f"/monitors/{mid}", configfile.NOTE)
         if action == "delete":
             await db.execute("DELETE FROM monitors WHERE id=?", (mid,))
             await hub.reload_monitor(mid)
@@ -1114,9 +1139,11 @@ def create_app(
         t = await db.one("SELECT * FROM targets WHERE id=?", (tid,))
         if not t:
             raise HTTPException(404)
+        f = await form(request, u)
+        if action in ("edit", "delete") and t["managed"]:
+            return go("/alerts", configfile.NOTE)
         if action == "edit":
             return await save_target(request, u, tid)
-        f = await form(request, u)
         if action == "delete":
             await db.execute("DELETE FROM targets WHERE id=?", (tid,))
             await db.log("admin", f"{u['username']} deleted alert target '{t['name']}'")
@@ -1937,6 +1964,7 @@ def create_app(
         except (ValueError, TypeError, AttributeError):
             return JSONResponse({"ok": False}, status_code=400)
         hub = hub_(request)
+        await apply_config(request.app)  # meshhound.yaml may have changed too
         for mid in ids:
             await hub.reload_monitor(mid)
         await hub.reload_maintenance()

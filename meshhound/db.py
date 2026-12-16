@@ -148,6 +148,11 @@ MIGRATIONS: list[str] = [
         expires REAL NOT NULL, next TEXT NOT NULL DEFAULT '/');
     ALTER TABLE targets ADD COLUMN owner INTEGER REFERENCES users(id) ON DELETE CASCADE;
     """,
+    # 15: config as code (T-314): 1 on monitors and alert targets that meshhound.yaml defines (read-only in the UI)
+    """
+    ALTER TABLE monitors ADD COLUMN managed INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE targets ADD COLUMN managed INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {

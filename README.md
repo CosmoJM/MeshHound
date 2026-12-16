@@ -466,6 +466,46 @@ list can be restored the same way.
 
 Without the web page: stop MeshHound, copy the data folder (`meshhound.db` and `secret.key` together), start it again.
 
+## Config file (meshhound.yaml)
+Keep your monitors and alert targets in a file, for example in git. Put `meshhound.yaml` in the data folder
+(`/var/lib/meshhound/`, or `./data/` with Docker), or point to it with `--config PATH` or `MESHHOUND_CONFIG`. MeshHound
+applies it when it starts, on `sudo systemctl reload meshhound` (or `kill -HUP`) and on `meshhound config reload`.
+
+```yaml
+managed: merge            # or exclusive: the file is the whole list, and monitors made on the web are removed
+settings:
+  batch_seconds: 30
+monitors:
+  - name: NAS
+    type: http
+    config: {url: "https://nas.local"}
+    interval: 120
+  - name: Lights
+    type: homeassistant
+    depends_on: NAS
+    config: {url: "http://192.168.1.5:8123", token: "${HA_TOKEN}", entity_id: sensor.ups_load}
+targets:
+  - name: Phones
+    kind: apprise
+    config: {url: "${NTFY_URL}"}
+```
+
+- It has the same shape as the config download, so `meshhound export -o meshhound.yaml` is a valid start.
+- Monitors and targets are matched by **name**: change a setting and the same monitor (with its history) is updated;
+  rename it and it is removed and made again. One already made on the web with that name is taken over.
+- What the file made is read-only on the web ("Set in meshhound.yaml"); pause, resume, **Check now** and **Send test**
+  still work. Remove it from the file and it is removed. Delete the file and it can be edited on the web again.
+- `${NAME}` in any value is read from MeshHound's environment (`Environment=` in the service, `environment:` in
+  Docker), so passwords and Apprise URLs needn't sit in the file. An unset name is an error; `$${` writes `${`. A blank
+  password or Apprise URL keeps the one MeshHound already has saved for that name.
+- Settings it may set: `instance_name`, `mesh_prefix`, `batch_seconds`, `mesh_budget_per_hour`, `mesh_max_bytes`,
+  `outbox_max_tries`, `mesh_expire_hours`, `dm_attempts`, `retention_days`, `raw_retention_days`, `quiet_hours`,
+  `time_zone` and `outage_summary` (a change on the web lasts until the file is applied again). The radio, users,
+  MQTT and the webhook token are never read from it.
+- The whole file is checked first. A mistake (unknown type or field, a name used twice, broken YAML) is logged with
+  the monitor and field, nothing in it is applied, and MeshHound runs on with what it had.
+  `meshhound config check [PATH]` checks a file and exits 1 on a mistake (with your shell's environment).
+
 ## Behind a reverse proxy
 You can put MeshHound behind Caddy, nginx, Traefik or Nginx Proxy Manager, with its own name
 (`meshhound.example.com`) or under a path on a site you already have (`example.com/meshhound/`). For a path, start
@@ -485,6 +525,8 @@ read the data folder: `sudo -u meshhound meshhound --data /var/lib/meshhound mon
 - `meshhound monitor pause NAS` / `monitor resume 3`: by id or exact name.
 - `meshhound test-alert Ops`: sends the alert target's test message, like **Test** on the Alerts page.
 - `meshhound export [-o file] [--secrets]` and `meshhound import file`: the same file as Settings → Download / Upload.
+- `meshhound config check [PATH]` / `meshhound config reload`: check `meshhound.yaml`, or check it and have the
+  running server apply it (see "Config file" above).
 - `meshhound doctor [--json] [--ble]`: checks ping, BlueZ, serial port permissions, the radio, free disk space, time
   sync, the meshcore version and the web port, one line each (✓ fine, ! worth a look, ✗ broken) with a fix. It
   exits 1 if anything is broken. `--ble` also looks for a Bluetooth radio.

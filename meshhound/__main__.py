@@ -63,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("MESHHOUND_ROOT_PATH", ""),
         help="serve under a sub-path behind a reverse proxy, e.g. /meshhound (default: the site root); see docs/PROXY.md",
     )
+    s.add_argument(
+        "--config",
+        default=os.environ.get("MESHHOUND_CONFIG"),
+        help="meshhound.yaml to apply at start (default $MESHHOUND_CONFIG, else the one in the data folder if any)",
+    )
     r = sub.add_parser("reset-password", help="set a user's password (e.g. a forgotten admin password)")
     r.add_argument("username")
     r.add_argument(
@@ -88,6 +93,10 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("-o", "--output", help="file to write (default: standard output)")
     e.add_argument("--secrets", action="store_true", help="include passwords and Apprise URLs")
     sub.add_parser("import", help="add monitors, targets and settings from a config file").add_argument("file")
+    c = sub.add_parser("config", help="config as code: check meshhound.yaml").add_subparsers(dest="action")
+    c.required = True
+    c.add_parser("check", help="check a config file and print what's wrong (exit 1)").add_argument("path", nargs="?")
+    c.add_parser("reload", help="check meshhound.yaml, then have the running server apply it again")
     d = sub.add_parser("doctor", help="check this machine for common problems")
     d.add_argument("--json", action="store_true")
     d.add_argument("--ble", action="store_true", help="also scan for a Bluetooth (BlueZ) radio")
@@ -97,6 +106,10 @@ def main(argv: list[str] | None = None) -> int:
         from . import cli
 
         return cli.main(args, data)
+    if args.cmd == "config":
+        from . import cli
+
+        return cli.config_main(args, data)
     if args.cmd == "doctor":
         from . import doctor
 
@@ -151,6 +164,7 @@ def main(argv: list[str] | None = None) -> int:
             tls_fingerprint=print_fp,
             root_path=root,
             local_token=cli.write_local_file(data, scheme, host, port),  # how the command line reaches us
+            config_path=getattr(args, "config", None),
         )
         # proxy headers and the root path are handled inside the app (create_app), so both are tested with it; uvicorn's
         # own root_path would break a proxy that passes the prefix on instead of stripping it

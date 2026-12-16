@@ -19,14 +19,15 @@
   {% if push_url %}<label>Push URL</label><div class="mono">{{ push_url }}</div>
   <div class="help">Have your job call this URL (GET or POST) every run. Add <code>?status=down&amp;msg=…</code> to report a failure.</div>{% endif %}
   {% if user.role == 'admin' %}
+  {% if m.managed %}<p class="ack">Set in meshhound.yaml: edit it there. Pause, resume and Check now still work here.</p>{% endif %}
   <div class="actions">
-    <a class="btn" href="{{ root }}/monitors/{{ m.id }}/edit">Edit</a>
+    {% if m.managed %}<button type="button" disabled>Edit</button>{% else %}<a class="btn" href="{{ root }}/monitors/{{ m.id }}/edit">Edit</a>{% endif %}
     <form method="post" action="{{ root }}/monitors/{{ m.id }}/check"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Check now</button></form>
     <form method="post" action="{{ root }}/monitors/{{ m.id }}/{{ 'resume' if m.paused else 'pause' }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ 'Resume' if m.paused else 'Pause' }}</button></form>
     {% if m.status == 'down' and open_inc and not open_inc.acked %}<form method="post" action="{{ root }}/monitors/{{ m.id }}/ack"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button>Acknowledge</button></form>{% endif %}
     {% if muted %}<form method="post" action="{{ root }}/monitors/{{ m.id }}/unmute"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Unmute</button></form>
     {% else %}<form method="post" action="{{ root }}/monitors/{{ m.id }}/mute" class="inline"><input type="hidden" name="csrf" value="{{ user.csrf }}"><select name="hours" aria-label="Mute for"><option value="1">1 hour</option><option value="4">4 hours</option><option value="24">1 day</option><option value="168">1 week</option></select><button class="ghost">Mute</button></form>{% endif %}
-    <form method="post" action="{{ root }}/monitors/{{ m.id }}/delete" data-confirm="Delete {{ m.name }} and its history?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete</button></form>
+    <form method="post" action="{{ root }}/monitors/{{ m.id }}/delete" data-confirm="Delete {{ m.name }} and its history?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger" {{ 'disabled' if m.managed }}>Delete</button></form>
   </div>
   {% endif %}
 </div>

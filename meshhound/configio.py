@@ -24,6 +24,11 @@ TARGET_KINDS = {
     "mesh_dm": "MeshCore direct message",
     "apprise": "Regular notification (Apprise URL)",
 }
+TARGET_MODES = {
+    "always": "Always",
+    "outage_only": "Only while the internet is down",
+    "digest": "Collect into a daily or weekly digest (Apprise only)",
+}
 IMPORT_NOTE = "Radio settings are not imported; set them on the Radio page."
 
 

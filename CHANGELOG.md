@@ -25,6 +25,12 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Config as code: monitors, alert targets and a few settings in `meshhound.yaml` (in the data folder, or
+  `--config` / `MESHHOUND_CONFIG`), applied at start, on SIGHUP (`systemctl reload meshhound`) and on
+  `meshhound config reload`. Matched by name; what the file made is read-only on the web (pause, resume and check
+  now still work) and removed when it leaves the file; `managed: exclusive` makes the file the whole list. `${NAME}`
+  reads secrets from the environment. A bad file is logged and changes nothing. `meshhound config check` checks a
+  file. The installer's service gets `ExecReload`.
 - Read-only API and Prometheus metrics: admins make API tokens under **Settings → API and metrics** (shown once,
   stored as a SHA-256 fingerprint, last use shown, revoke at any time; making and revoking is logged). A token sent
   as `Authorization: Bearer mh_...` reads `GET /api/monitors`, `/api/monitors/<id>` (with 24-hour uptime),

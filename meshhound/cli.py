@@ -1,4 +1,4 @@
-"""Admin commands: `meshhound monitor ...`, `test-alert`, `export`, `import`.
+"""Admin commands: `meshhound monitor ...`, `test-alert`, `export`, `import`, `config check|reload`.
 
 How a change reaches a running server: the command writes to the SQLite database (WAL, so it can while the server
 runs), then asks the server to reload what changed with a POST to /api/local/reload. `meshhound serve` writes the
@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import configio
+from . import configfile, configio
 from .core import queue_test
 from .db import DB
 from .monitors import TYPES, clean_config
@@ -288,4 +288,25 @@ def main(args, data: str) -> int:
         print(text, end="" if args.cmd == "export" else "\n")
     else:
         print(text, poke(os.path.dirname(path), changed))
+    return 0
+
+
+def config_main(args, data: str) -> int:
+    """`config check [PATH]` and `config reload`: check meshhound.yaml (with this shell's environment for ${VAR}s);
+    reload then asks the running server to apply its own file again."""
+    path = getattr(args, "path", None) or os.environ.get("MESHHOUND_CONFIG") or configfile.default_path(data)
+    try:
+        plan = configfile.validate(configfile.read(path))
+    except OSError as e:
+        print(f"Can't read {path}: {e.strerror}", file=sys.stderr)
+        return 1
+    except configfile.ConfigError as e:
+        print(f"{path}: {e}", file=sys.stderr)
+        return 1
+    for w in plan.warnings:
+        print(f"warning: {w}", file=sys.stderr)
+    mode = "exclusive: it is the whole list" if plan.exclusive else "merge"
+    print(f"{path} is valid: {len(plan.monitors)} monitor(s), {len(plan.targets)} alert target(s), {mode}.")
+    if args.action == "reload":
+        print(poke(data))
     return 0

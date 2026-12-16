@@ -203,6 +203,7 @@ Environment=MESHHOUND_DATA=$DATA
 Environment=MESHHOUND_PORT=$PORT
 $ROOT_ENV
 ExecStart=$PREFIX/venv/bin/meshhound serve
+ExecReload=/bin/kill -HUP \$MAINPID
 Restart=always
 RestartSec=5
 AmbientCapabilities=CAP_NET_RAW
