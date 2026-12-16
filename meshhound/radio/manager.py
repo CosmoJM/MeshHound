@@ -27,10 +27,12 @@ class RadioManager:
         self,
         on_message: Callable[[dict], Awaitable[None]] | None = None,
         on_status: Callable[[str, str], Awaitable[None]] | None = None,
+        on_heard: Callable[[dict], Awaitable[None]] | None = None,
     ):
         self.cfg: dict = {"type": "none"}
         self.on_message = on_message
         self.on_status = on_status
+        self.on_heard = on_heard
         self.mc = None
         self._cx = None  # reused across reconnects for bumble (keeps USB transport)
         self._task: asyncio.Task | None = None
@@ -116,6 +118,13 @@ class RadioManager:
                 mc.subscribe(EventType.DISCONNECTED, self._on_disconnect)
                 mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_rx)
                 mc.subscribe(EventType.CONTACT_MSG_RECV, self._on_rx)
+                for et in (
+                    EventType.ADVERTISEMENT,
+                    EventType.NEW_CONTACT,
+                    EventType.PATH_UPDATE,
+                    EventType.RX_LOG_DATA,
+                ):
+                    mc.subscribe(et, self._on_node_event)
                 await mc.start_auto_message_fetching()
                 self.self_info = dict(mc.self_info or {})
                 await self.refresh()
@@ -163,8 +172,45 @@ class RadioManager:
             prefix = p.get("pubkey_prefix", "")
             c = self.contact_by_prefix(prefix)
             msg.update(kind="dm", channel_idx=None, peer=prefix, sender=(c or {}).get("adv_name", prefix), text=text)
+            if c:
+                await self._heard(c["public_key"], snr=p.get("SNR"))
         if self.on_message:
             await self.on_message(msg)
+
+    async def _on_node_event(self, ev) -> None:
+        """Adverts, path updates and new contacts: the node was just heard, whatever its own clock says."""
+        p = dict(ev.payload or {})
+        if "payload_type" in p:  # RX log: every packet received; only adverts name their sender
+            if p.get("payload_type") != 4 or not p.get("adv_key"):
+                return
+            await self._heard(
+                p["adv_key"],
+                name=p.get("adv_name"),
+                type=p.get("adv_type"),
+                snr=p.get("snr"),
+                rssi=p.get("rssi"),
+                path_len=p.get("path_len"),
+            )
+        elif p.get("public_key"):
+            plen = p.get("out_path_len")
+            await self._heard(
+                p["public_key"],
+                name=p.get("adv_name"),
+                type=p.get("type"),
+                path_len=plen if isinstance(plen, int) and plen >= 0 else None,
+            )
+
+    async def _heard(self, pubkey: str, **info) -> None:
+        if not self.on_heard:
+            return
+        c = (self.mc.contacts if self.mc else {}).get(pubkey) or {}
+        info.setdefault("name", None)
+        info["name"] = info["name"] or c.get("adv_name")
+        info["type"] = info.get("type") if info.get("type") is not None else c.get("type")
+        try:
+            await self.on_heard({"public_key": pubkey.lower(), **info})
+        except Exception:
+            log.exception("recording a heard node")
 
     # --- info --------------------------------------------------------------
     async def refresh(self) -> None:

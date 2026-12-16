@@ -457,10 +457,12 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         )
 
     def contact_list(request: Request) -> list[dict]:
+        hub = hub_(request)
         return sorted(
             (
                 {"key": pk, "name": c.get("adv_name") or pk[:12], "type": c.get("type")}
-                for pk, c in hub_(request).radio.contacts().items()
+                | {"heard": hub.nodes.get(pk.lower(), {})}
+                for pk, c in hub.radio.contacts().items()
             ),
             key=lambda c: c["name"].lower(),
         )

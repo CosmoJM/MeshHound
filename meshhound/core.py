@@ -127,7 +127,10 @@ class Hub:
     def __init__(self, db: DB, data_dir: str = "."):
         self.db = db
         self.data_dir = data_dir
-        self.radio = RadioManager(on_message=self._on_mesh_message, on_status=self._on_radio_status)
+        self.radio = RadioManager(
+            on_message=self._on_mesh_message, on_status=self._on_radio_status, on_heard=self._on_node_heard
+        )
+        self.nodes: dict[str, dict] = {}  # public key -> mesh_nodes row: when MeshHound last heard each node
         self._tasks: dict[int, asyncio.Task] = {}
         self._bg: list[asyncio.Task] = []
         self._pending: list[Change] = []
@@ -142,6 +145,7 @@ class Hub:
     async def start(self) -> None:
         if not await self.db.get_setting("webhook_token"):
             await self.db.set_setting("webhook_token", secrets.token_urlsafe(24))
+        self.nodes = {r["pubkey"]: r for r in await self.db.all("SELECT * FROM mesh_nodes")}
         await self.apply_radio_settings()
         for m in await self.db.all("SELECT * FROM monitors"):
             self._start_monitor(m)
@@ -207,7 +211,12 @@ class Hub:
 
     async def run_check(self, m: dict) -> Result:
         ctx = Ctx(
-            last_push=self.last_push.get, radio_contacts=self.radio.contacts, monitor_id=m["id"], interval=m["interval"]
+            last_push=self.last_push.get,
+            radio_contacts=self.radio.contacts,
+            monitor_id=m["id"],
+            interval=m["interval"],
+            mesh_node=self.nodes.get,
+            listening_since=self.radio.since if self.radio.connected else None,
         )
         try:
             return await asyncio.wait_for(
@@ -582,6 +591,21 @@ class Hub:
         if not down:
             return fit_bytes(f"MH: all {up} OK", limit)
         return fit_bytes(f"MH: {up} OK, DOWN: " + _name_list(down, limit - 20), limit)
+
+    async def _on_node_heard(self, h: dict) -> None:
+        now = time.time()
+        pk = h["public_key"]
+        n = self.nodes.get(pk) or {"pubkey": pk, "first_heard": now}
+        n.update({k: h[k] for k in ("name", "type", "snr", "rssi", "path_len") if h.get(k) is not None})
+        n["last_heard"] = now
+        self.nodes[pk] = n
+        await self.db.execute(
+            "INSERT INTO mesh_nodes(pubkey, name, type, first_heard, last_heard, snr, rssi, path_len) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(pubkey) DO UPDATE SET name=excluded.name, type=excluded.type, last_heard=excluded.last_heard, "
+            "snr=excluded.snr, rssi=excluded.rssi, path_len=excluded.path_len",
+            [n.get(k) for k in ("pubkey", "name", "type", "first_heard", "last_heard", "snr", "rssi", "path_len")],
+        )
 
     # --- housekeeping --------------------------------------------------------
     async def _housekeeping(self) -> None:

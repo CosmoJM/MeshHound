@@ -45,11 +45,15 @@ class Ctx:
         radio_contacts: Callable[[], dict] = dict,
         monitor_id: int = 0,
         interval: int = 60,
+        mesh_node: Callable[[str], dict | None] = lambda _pk: None,
+        listening_since: float | None = None,
     ):
         self.last_push = last_push
         self.radio_contacts = radio_contacts
         self.monitor_id = monitor_id
         self.interval = interval
+        self.mesh_node = mesh_node  # full public key -> {"last_heard": ..., "snr": ...} from MeshHound's own radio
+        self.listening_since = listening_since  # when the radio link came up
 
 
 def _ms(t0: float) -> float:
@@ -234,23 +238,34 @@ async def check_push(cfg: dict, timeout: float, ctx: Ctx) -> Result:
 
 # --- MeshCore node last heard ---------------------------------------------------
 async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
+    """Down when MeshHound hasn't heard the node for `max_minutes` of listening.
+
+    "Heard" is MeshHound's own clock: when its radio received an advert, a path update or a message from the node.
+    The advert's own timestamp comes from the node's clock, which can be wrong or zero. Time when the radio link was
+    down doesn't count, since nothing could be heard then.
+    """
     key = (cfg.get("node") or "").strip().lower()
     contacts = ctx.radio_contacts()
-    if not contacts:
+    if not contacts or ctx.listening_since is None:
         return Result(False, None, "radio not connected")
-    match = None
-    for pk, c in contacts.items():
-        if pk.lower().startswith(key) or (c.get("adv_name") or "").lower() == key:
-            match = c
-            break
-    if match is None:
+    pk = next(
+        (p for p, c in contacts.items() if p.lower().startswith(key) or (c.get("adv_name") or "").lower() == key),
+        None,
+    )
+    if pk is None:
         return Result(False, None, "node not in radio's contacts")
-    heard = match.get("last_advert") or 0
-    age_min = (time.time() - heard) / 60 if heard else None
+    now = time.time()
+    heard = (ctx.mesh_node(pk.lower()) or {}).get("last_heard")
     limit = int(cfg.get("max_minutes") or 180)
-    if age_min is not None and age_min <= limit:
-        return Result(True, None, f"heard {int(age_min)} min ago")
-    return Result(False, None, "never heard" if age_min is None else f"last heard {int(age_min)} min ago")
+    quiet = (now - max(heard or 0, ctx.listening_since)) / 60  # minutes of listening without hearing it
+    ago = f"last heard {int((now - heard) / 60)} min ago" if heard else "not heard yet"
+    if quiet > limit:
+        return Result(
+            False, None, ago if heard and heard >= ctx.listening_since else f"{ago}; listening {int(quiet)} min"
+        )
+    if heard and heard >= ctx.listening_since:
+        return Result(True, None, f"heard {int((now - heard) / 60)} min ago")
+    return Result(True, None, f"{ago}; radio connected {int(quiet)} min ago, waiting for an advert")
 
 
 TYPES: dict[str, dict] = {

@@ -33,7 +33,8 @@
 </form></details>{% endif %}
 </div>
 <h2>Contacts ({{ contacts|length }})</h2>
-<div class="card"><table><tr><th>Name</th><th>Type</th><th>Key</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:'companion',2:'repeater',3:'room',4:'sensor'}.get(c.type, c.type) }}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table></div>
+<div class="card"><table><tr><th>Name</th><th>Type</th><th>Last heard</th><th>Signal</th><th>Key</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:'companion',2:'repeater',3:'room',4:'sensor'}.get(c.type, c.type) }}</td><td>{{ c.heard.last_heard|ago }}</td><td>{% if c.heard.snr is not none %}SNR {{ c.heard.snr }} dB{% endif %}{% if c.heard.rssi is not none %} · RSSI {{ c.heard.rssi }}{% endif %}{% if c.heard.path_len is not none %} · {{ c.heard.path_len }} hop{{ '' if c.heard.path_len == 1 else 's' }}{% endif %}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table>
+<p class="help">Last heard is when this MeshHound's radio last received an advert or message from the node.</p></div>
 {% endif %}
 
 {% if user.role == 'admin' %}

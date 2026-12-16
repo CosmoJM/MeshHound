@@ -64,6 +64,12 @@ MIGRATIONS: list[str] = [
         SELECT monitor_id, CAST(ts / 3600 AS INTEGER) * 3600, COUNT(*), SUM(ok), COALESCE(SUM(ms), 0), COUNT(ms)
         FROM results GROUP BY 1, 2;
     """,
+    # 3: when MeshHound itself last heard each node (T-203); a node's own advert timestamp uses its clock
+    """
+    CREATE TABLE mesh_nodes (
+        pubkey TEXT PRIMARY KEY, name TEXT, type INTEGER, first_heard REAL NOT NULL, last_heard REAL NOT NULL,
+        snr REAL, rssi REAL, path_len INTEGER);
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
