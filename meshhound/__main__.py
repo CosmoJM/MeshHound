@@ -154,6 +154,14 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(go())
 
     if args.cmd == "check-ble":
+        from .radio import adapters
+
+        usb = adapters.list_usb()
+        if usb:
+            print("USB Bluetooth adapters (for Bluetooth direct over USB; see docs/HARDWARE.md):")
+            for a in usb:
+                print("\n".join(adapters.describe(a)))
+            print()
 
         async def scan() -> int:
             try:
@@ -161,7 +169,11 @@ def main(argv: list[str] | None = None) -> int:
             except ImportError:
                 print("bleak isn't installed.", file=sys.stderr)
                 return 1
-            found = await BleakScanner.discover(timeout=10, return_adv=True)
+            try:
+                found = await BleakScanner.discover(timeout=10, return_adv=True)
+            except Exception as e:  # no BlueZ, or it can't use the adapter (e.g. Cloud Key Gen1)
+                print(f"Scanning through BlueZ failed: {e}", file=sys.stderr)
+                return 1
             n = 0
             for d, adv in found.values():
                 if (adv.local_name or d.name or "").startswith("MeshCore"):

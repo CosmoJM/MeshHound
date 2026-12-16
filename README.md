@@ -327,6 +327,13 @@ it with `--root-path /meshhound` (or `MESHHOUND_ROOT_PATH=/meshhound`); every li
 under that path. [docs/PROXY.md](docs/PROXY.md) has configs for each proxy and explains which forwarded headers
 MeshHound trusts. Don't open it to the internet without a VPN or a second login on the proxy.
 
+## Bluetooth adapters for old kernels
+*Bluetooth direct over USB* talks to a USB Bluetooth adapter itself, for boxes whose own Bluetooth can't (like the
+UniFi Cloud Key Gen1). The Cloud Key's AR3012 is tested; CSR8510, Realtek RTL8761B and Broadcom BCM20702 dongles are
+expected to work, and Realtek needs its firmware files. Run `meshhound check-ble` to see which adapter you have, what
+to expect and whether firmware is missing. On a normal Linux box, plain **Bluetooth (BlueZ)** is easier.
+[docs/HARDWARE.md](docs/HARDWARE.md#bluetooth-adapters-for-the-direct-path) has the full table.
+
 ## Project status
 **v0.1: the first public release.** Its Bluetooth link has been tested with a Seeed WIO Tracker L1, but it has not yet seen
 in long-term use. Planned next: repeater telemetry thresholds (e.g. battery voltage), a public status page, MQTT for

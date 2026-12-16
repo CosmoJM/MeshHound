@@ -64,6 +64,41 @@ or reboot. For the Cloud Key's built-in adapter, reboot.
   `echo none > /sys/class/leds/white/trigger; echo 0 > /sys/class/leds/white/brightness; echo none > /sys/class/leds/blue/trigger; echo 255 > /sys/class/leds/blue/brightness`
   (put it in a small boot service to keep it).
 
+## Bluetooth adapters for the direct path
+*Bluetooth direct over USB* (Bumble) is for boxes whose own Bluetooth stack can't do the job, like the Cloud Key. On a
+normal Linux box, the **Bluetooth (BlueZ)** radio type is simpler and works with almost any adapter. Bumble drives the
+chip itself, so it only loads firmware for the chips it has a driver for: Realtek and Intel (read from Bumble's
+`bumble/drivers` source, versions 0.0.230 and 0.0.236).
+
+| Adapter | USB ID | Bumble directly? | Firmware | Status |
+|---|---|---|---|---|
+| Qualcomm Atheros AR3012 (Cloud Key Gen1 built-in) | `0cf3:3004` | Yes | None | **Tested** |
+| CSR8510 A10 | `0a12:0001` | Yes | None | Expected to work (untested). Many cheap "CSR 4.0" dongles are clones with the same ID that fail to scan or pair: known problem, try another dongle |
+| Realtek RTL8761B / RTL8761BU (generic, TP-Link UB500, ASUS USB-BT500 and others) | `0bda:8771`, `0bda:a728`, `0bda:a729`, `2357:0604`, `0b05:190e`, `2550:8761` | Yes, Bumble's Realtek driver | `rtl8761bu_fw.bin`, and `rtl8761bu_config.bin` if present, loaded on every start | Expected to work (untested) |
+| Broadcom BCM20702 | `0a5c:21e8` | Yes, from its ROM | Linux loads a `.hcd` patch (patchram); Bumble has no Broadcom driver and runs it without one | Expected to work (untested) |
+| Intel AX200 (built in) | `8087:0029` | No: not in Bumble's Intel driver | `ibt-*.sfi`, which Bumble won't load | Known problem: use BlueZ |
+| Intel AX210 (built in) | `8087:0032` | Yes, Bumble's Intel driver | `ibt-*.sfi` and `.ddc` from the `intel` firmware folder | Use BlueZ: it drives these better (untested with Bumble) |
+| Raspberry Pi built-in (UART, not USB) | none | No | Loaded by the system | Use BlueZ, not the direct path |
+
+**Firmware for Realtek and Intel.** Bumble looks in, in order: the folder in `BUMBLE_RTK_FIRMWARE_DIR`
+(`BUMBLE_INTEL_FIRMWARE_DIR` for Intel; when it is set, nowhere else), then `~/.local/share/bumble/firmware/realtek`
+(or `/intel`) in the home folder of the user running MeshHound (`/var/lib/meshhound` for the installer's service),
+then `/lib/firmware/rtl_bt` (or `/lib/firmware/intel`), then the current folder. The simplest fix is the system
+package: `sudo apt install firmware-realtek` on Debian (from `non-free-firmware`), or copy the files from the
+[linux-firmware](https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git) `rtl_bt` folder. Some
+distributions ship them compressed (`.zst` or `.xz`); Bumble reads only the unpacked file. Bumble also has a
+`bumble-rtk-fw-download` tool that fetches them into its own folder.
+
+**Check your adapter.** `meshhound check-ble` lists the USB Bluetooth adapters it finds, with the row above that
+matches, and says when firmware is missing. If MeshHound can't start the adapter, the Radio page says why in plain
+words: missing firmware and where to put it, no permission (re-run the installer with `--bumble`, then replug), or
+the kernel's `btusb` driver holding it. Bumble normally detaches `btusb` by itself. If it can't, either use the BlueZ
+radio type, or unbind it by hand with the command the message gives (MeshHound never does this for you; it comes back
+on replug or reboot).
+
+The installer's udev rule lets the `meshhound` group open every adapter in this table, plus any Bluetooth adapter that
+is plugged in while it runs. Tried one on real hardware? Add it to [the hardware checklist](HARDWARE-CHECKLIST.md).
+
 ## Radios
 Any MeshCore companion radio works. Popular choices: Heltec V3 / V4 and T114, RAK WisBlock (4631), Seeed WIO Tracker
 L1 and SenseCAP T1000-E, LilyGO T-Deck / T-Echo. Flash **companion** firmware (BLE, USB or Wi-Fi) with the

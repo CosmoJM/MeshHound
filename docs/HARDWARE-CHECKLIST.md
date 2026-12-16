@@ -12,6 +12,18 @@ the firmware version and board.
   back (`hciconfig` or `bluetoothctl list` shows it again); unplug and replug a USB dongle while connected, and
   MeshHound reconnects without a restart; after `kill -9`, note whether the kernel takes the adapter back.
 - [ ] Bumble pairing with a PIN (the automated tests pair without one).
+- [ ] Bumble adapters (T-408), for each: `meshhound check-ble` names the adapter and its row in docs/HARDWARE.md,
+  then *Bluetooth direct over USB* scans, pairs and reconnects. Move the row's status to tested (or known problem).
+  - [ ] AR3012 on the Cloud Key Gen1, after the change: still connects with `usb:0CF3:3004`, no warnings in the log.
+  - [ ] CSR8510 A10 (`0a12:0001`): a genuine one, and a cheap clone if you have one; note which fails.
+  - [ ] Realtek RTL8761B/BU (`0bda:8771` or a TP-Link UB500): first without the firmware files (the Radio page and
+    `check-ble` say what's missing and where to put it), then with `rtl8761bu_fw.bin` in `/lib/firmware/rtl_bt`; also
+    after a cold plug, so the kernel hasn't loaded the firmware first.
+  - [ ] Broadcom BCM20702 (`0a5c:21e8`): works on its ROM firmware without the `.hcd` patch, after a cold plug.
+  - [ ] Intel AX210 (`8087:0032`): note whether Bumble loads `ibt-*.sfi` and scans; AX200 (`8087:0029`): confirm it
+    fails and BlueZ works.
+  - [ ] An adapter whose `btusb` can't be detached: the busy message shows the right unbind command, and it works.
+  - [ ] The installer's udev rule lets the `meshhound` user open each of them without root.
 - [ ] USB serial companion: Heltec V3 (CP210x) and RAK4631 (ttyACM).
 - [ ] Wi-Fi/TCP companion: reconnect after the radio reboots and after the Wi-Fi drops.
 - [ ] Serial discovery (T-402): a CH340/CH9102 board and a CP210x board (for example Heltec V3) show their chip and

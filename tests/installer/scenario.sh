@@ -30,6 +30,8 @@ running() {
 
 bumble_kept() {
   /opt/meshhound/venv/bin/python -c "import bumble" || fail "Bumble support was dropped"
+  grep -q 'ATTR{idVendor}=="0bda", ATTR{idProduct}=="8771", GROUP="meshhound"' /etc/udev/rules.d/70-meshhound-bt.rules ||
+    fail "udev rule lacks the known adapters"
 }
 
 install_size() { # MB on disk under /opt/meshhound; the work plan's limit is 250 MB without Bumble

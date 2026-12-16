@@ -29,6 +29,13 @@
   reconnects wait 5 s doubling to 5 minutes, and the Radio page shows "Reconnecting in 40 s (attempt 3)". The Bluetooth
   form explains the default PIN `123456` and on-screen PINs, and a stale pairing (a re-flashed radio) gets a **Remove
   pairing** button that runs `bluetoothctl remove`, or clears Bumble's saved keys, and pairs again.
+- Bluetooth direct over USB on more adapters: docs/HARDWARE.md has a table of common USB Bluetooth adapters (AR3012,
+  CSR8510, Realtek RTL8761B, Broadcom BCM20702, Intel AX200/AX210, the Pi's built-in) with their USB IDs, firmware
+  needs and whether they've been tested. `meshhound check-ble` lists the adapters plugged in with the matching row and
+  says when Realtek or Intel firmware is missing and where to put it. When the adapter won't start, the Radio page
+  now says why in plain words (missing firmware, no permission, or the kernel's `btusb` driver holding it, with the
+  unbind command; MeshHound never unbinds it itself) instead of a raw error. The installer's udev rule covers every
+  adapter in the table, even one plugged in later. The Cloud Key's AR3012 works as before.
 - Reverse proxies and sub-paths: `meshhound serve --root-path /meshhound` (or `MESHHOUND_ROOT_PATH`, or the
   installer's `--root-path`) serves MeshHound under `example.com/meshhound/`. Links, forms, redirects, scripts,
   cookies (`Path=/meshhound`), the manifest and the push and webhook URLs all keep the prefix, whether or not the

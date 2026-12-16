@@ -174,6 +174,8 @@ if [ "$BUMBLE" = 1 ]; then
   {
     echo '# MeshHound (Bumble): let the meshhound user open USB Bluetooth adapters'
     echo 'SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{bDeviceClass}=="e0", GROUP="meshhound", MODE="0660"'
+    # the adapters in MeshHound's list (docs/HARDWARE.md), so one plugged in later works too
+    "$PREFIX/venv/bin/python" -m meshhound.radio.adapters udev || say "Couldn't add the known adapters to the udev rule" >&2
     # adapters that report class e0 only on an interface (common): add each one found by vendor:product
     for intf in /sys/bus/usb/devices/*:*; do
       [ -r "$intf/bInterfaceClass" ] && [ "$(cat "$intf/bInterfaceClass")" = e0 ] || continue

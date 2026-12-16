@@ -19,6 +19,8 @@ from bumble.keys import JsonKeyStore
 from bumble.pairing import PairingConfig, PairingDelegate
 from bumble.transport import open_transport
 
+from . import adapters
+
 log = logging.getLogger("meshhound.bumble")
 
 NUS = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E"
@@ -87,10 +89,18 @@ class BumbleConnection:
         folder = os.path.dirname(self.keystore)
         if folder:
             os.makedirs(folder, mode=0o700, exist_ok=True)  # the bond keys are secrets
+        usb = await asyncio.to_thread(adapters.lookup, self.transport_spec)  # reads /sys only
+        if usb is not None:
+            known = usb.known
+            log.info(
+                "Bluetooth adapter %s: %s", usb.id, f"{known.chip}, {known.status_text}" if known else "not listed"
+            )
+            if adapters.missing_firmware(known):
+                log.warning("Bluetooth adapter may not start: %s", adapters.firmware_message(known))
         try:
             self._transport = await open_transport(self.transport_spec)
         except Exception as e:
-            raise ConnectionError(f"no Bluetooth adapter at {self.transport_spec} ({e})") from e
+            raise ConnectionError(adapters.open_error(self.transport_spec, usb, e)) from e
         try:
             log.info("opened Bluetooth adapter %s", self.transport_spec)
             device = Device.with_hci("meshhound", "F0:F1:F2:F3:F4:F5", self._transport.source, self._transport.sink)
@@ -101,8 +111,12 @@ class BumbleConnection:
             )
             await device.power_on()
             self.device = device
-        except BaseException:
+        except BaseException as e:
             await self._release_adapter()  # never keep a half-open adapter
+            hint = adapters.setup_error(usb, e) if isinstance(e, Exception) else None
+            if hint:
+                log.warning("Bluetooth adapter didn't start: %r", e)
+                raise ConnectionError(hint) from e
             raise
 
     async def _find(self):
