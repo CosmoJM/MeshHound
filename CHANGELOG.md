@@ -30,6 +30,8 @@
   summaries stay.
 
 ### Fixed
+- Changing the monitor type while adding or editing a monitor no longer reloads the page and loses what you typed.
+  Each type keeps its own values, and a shared field such as the host carries over (for example from Ping to TCP port).
 - Stopping or restarting MeshHound no longer loses alerts still waiting to be grouped: they are sent before it stops
   (it keeps sending for up to 5 seconds, inside Docker's 10-second stop time) or, if time runs out, on the next start.
 - An alert that was being sent at the moment MeshHound stopped is no longer at risk of arriving twice. After the

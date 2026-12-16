@@ -231,6 +231,22 @@ def test_full_flow(browser, lab):
     wait_for(lambda: "MeshHound test message" in radio.sent_to_channel(int(slot)), what="mesh test message")
     wait_for(lambda: any(p["message"] == "MeshHound test message" for p in capture.posts), what="Apprise test")
 
+    # switching type keeps what was typed, with no page reload (T-206)
+    page.goto(f"{base}/monitors/new?type=ping")
+    page.fill("input[name=name]", "Switcher")
+    page.fill("[data-type-fields=ping] input[name=host]", "192.168.1.20")
+    page.evaluate("window.__same_page = true")
+    page.select_option("#f-type", "tcp")
+    assert page.locator("[data-type-fields=tcp] input[name=host]").input_value() == "192.168.1.20"
+    assert page.locator("[data-type-fields=ping]").is_hidden()
+    page.select_option("#f-type", "http")
+    page.fill("[data-type-fields=http] input[name=url]", "http://nas.local/")
+    page.select_option("#f-type", "tcp")
+    page.select_option("#f-type", "http")
+    assert page.locator("[data-type-fields=http] input[name=url]").input_value() == "http://nas.local/"
+    assert page.evaluate("window.__same_page") is True
+    assert page.locator("input[name=name]").input_value() == "Switcher"
+
     # one monitor of each type, all aimed at this machine
     port = lab["port"]
     monitors = {
@@ -246,7 +262,7 @@ def test_full_flow(browser, lab):
         page.goto(f"{base}/monitors/new?type={mtype}")
         page.fill("input[name=name]", name)
         for k, v in fields.items():
-            page.fill(f"input[name={k}]", v)
+            page.fill(f"[data-type-fields={mtype}] input[name={k}]", v)
         page.fill("input[name=interval]", "20")
         page.click("form.card button.primary")
         page.wait_for_url(re.compile(r"/monitors/\d+$"))

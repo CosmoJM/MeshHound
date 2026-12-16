@@ -52,9 +52,25 @@
   document.querySelectorAll("form[data-confirm]").forEach(f =>
     f.addEventListener("submit", e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
   const typeSel = document.querySelector("select[data-retype]");
-  if (typeSel) typeSel.addEventListener("change", () => {
-    const u = new URL(location.href); u.searchParams.set("type", typeSel.value); location.href = u;
-  });
+  if (typeSel) {
+    // Every type's fields are on the page; show the chosen group and disable the rest so they
+    // are not submitted. Values typed in a group stay put, and shared fields (like host) carry over.
+    const groups = [...document.querySelectorAll("[data-type-fields]")];
+    let current = typeSel.value;
+    typeSel.addEventListener("change", () => {
+      const from = groups.find(g => g.dataset.typeFields === current);
+      const to = groups.find(g => g.dataset.typeFields === typeSel.value);
+      if (!to) return;
+      if (from && from !== to) to.querySelectorAll("input[name]:not([type=checkbox])").forEach(el => {
+        const prev = from.querySelector(`input[name="${el.name}"]`);
+        if (prev && prev.value.trim() && el.value === el.defaultValue) el.value = prev.value;
+      });
+      groups.forEach(g => { const on = g === to; g.hidden = !on; g.disabled = !on; });
+      current = typeSel.value;
+      const u = new URL(location.href);
+      if (u.pathname.endsWith("/new")) { u.searchParams.set("type", current); history.replaceState(null, "", u); }
+    });
+  }
   const radioSel = document.querySelector("select[data-radio-type]");
   if (radioSel) {
     const show = () => document.querySelectorAll("[data-for]").forEach(el =>

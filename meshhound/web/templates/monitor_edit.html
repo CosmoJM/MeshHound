@@ -6,16 +6,21 @@
   <label for="f-type">What to watch</label>
   <select id="f-type" name="type" data-retype>{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == mtype }}>{{ t.label }}</option>{% endfor %}</select>
   <label for="f-name">Name</label><input id="f-name" name="name" required value="{{ values.get('name') or (m.name if m else '') }}" placeholder="e.g. Router, NAS, Home Assistant">
-  {% for f in TYPES[mtype].fields %}
-    {% set v = values.get(f.name, f.default) %}
+  {% for k, t in TYPES.items() %}{% set on = k == mtype %}
+  <fieldset class="type-fields" data-type-fields="{{ k }}" {{ 'hidden disabled' if not on }}>
+  <legend class="sr-only">{{ t.label }} settings</legend>
+  {% for f in t.fields %}
+    {% set v = values.get(f.name, f.default) if on else f.default %}{% set fid = 'f-%s-%s' % (k, f.name) %}
     {% if f.kind == 'bool' %}
       <label><input type="checkbox" name="{{ f.name }}" {{ 'checked' if v in (true, 'on', '1') }}>{{ f.label }}</label>
     {% elif f.kind == 'select' %}
-      <label for="f-{{ f.name }}">{{ f.label }}</label><select id="f-{{ f.name }}" name="{{ f.name }}">{% for o in f.options %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}</select>
+      <label for="{{ fid }}">{{ f.label }}</label><select id="{{ fid }}" name="{{ f.name }}">{% for o in f.options %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}</select>
     {% else %}
-      <label for="f-{{ f.name }}">{{ f.label }}</label><input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {{ 'required' if f.required }} {% if f.kind == 'int' %}inputmode="numeric"{% endif %}>
+      <label for="{{ fid }}">{{ f.label }}</label><input id="{{ fid }}" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {{ 'required' if f.required }} {% if f.kind == 'int' %}inputmode="numeric"{% endif %}>
     {% endif %}
     {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
+  {% endfor %}
+  </fieldset>
   {% endfor %}
   <div class="row">
     <div><label for="f-interval">Check every (s)</label><input id="f-interval" name="interval" inputmode="numeric" value="{{ values.get('interval') or (m.interval if m else 60) }}"></div>
