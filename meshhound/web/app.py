@@ -594,6 +594,9 @@ def create_app(
             await db.set_setting("batch_seconds", max(0, min(600, int(f.get("batch_seconds") or 0))))
             await db.set_setting("mesh_budget_per_hour", max(1, min(60, int(f.get("mesh_budget_per_hour") or 10))))
             await db.set_setting("mesh_max_bytes", max(40, min(150, int(f.get("mesh_max_bytes") or 130))))
+            await db.set_setting("outbox_max_tries", max(1, min(20, int(f.get("outbox_max_tries") or 5))))
+            await db.set_setting("mesh_expire_hours", max(1, min(72, int(f.get("mesh_expire_hours") or 12))))
+            await db.set_setting("dm_attempts", max(1, min(5, int(f.get("dm_attempts") or 3))))
         except ValueError:
             return go("/alerts", "Numbers only, please.")
         q = (f.get("quiet_hours") or "").strip()

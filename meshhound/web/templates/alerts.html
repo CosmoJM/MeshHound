@@ -52,6 +52,11 @@
     <div><label for="new-mesh_prefix">Mesh message prefix</label><input id="new-mesh_prefix" name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
   </div>
   <div class="row">
+    <div><label for="new-outbox_max_tries">Tries per alert</label><input id="new-outbox_max_tries" name="outbox_max_tries" inputmode="numeric" value="{{ s.get('outbox_max_tries', 5) }}"><div class="help">1 to 20. Waits double between tries (1, 2, 4, 8 minutes, at most an hour), then the alert is marked failed.</div></div>
+    <div><label for="new-mesh_expire_hours">Drop unsent mesh alerts after (h)</label><input id="new-mesh_expire_hours" name="mesh_expire_hours" inputmode="numeric" value="{{ s.get('mesh_expire_hours', 12) }}"><div class="help">1 to 72. Stops old news going out after a long radio outage.</div></div>
+    <div><label for="new-dm_attempts">Sends per mesh DM</label><input id="new-dm_attempts" name="dm_attempts" inputmode="numeric" value="{{ s.get('dm_attempts', 3) }}"><div class="help">1 to 5, while waiting for the ack. The third and later sends flood.</div></div>
+  </div>
+  <div class="row">
     <div><label for="new-quiet_hours">Quiet hours (only critical alerts)</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00"></div>
     <div><label for="new-time_zone">Time zone</label><input id="new-time_zone" name="time_zone" value="{{ s.get('time_zone', '') }}" placeholder="{{ server_zone or 'server time' }}" list="zone-names" autocomplete="off" spellcheck="false">
     <datalist id="zone-names">{% for z in zone_names %}<option value="{{ z }}">{% endfor %}</datalist>

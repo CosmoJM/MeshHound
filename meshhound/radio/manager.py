@@ -324,17 +324,22 @@ class RadioManager:
             return False, f"radio refused: {getattr(r, 'payload', None)}"
         return True, "sent"
 
-    async def send_dm(self, pubkey: str, text: str) -> tuple[bool, str]:
-        """Direct message with the library's retry + flood fallback. Returns (ok, 'acked'|'error')."""
+    async def send_dm(self, pubkey: str, text: str, attempts: int = 3) -> tuple[bool, str]:
+        """Direct message with the library's retry + flood fallback. Returns (ok, 'acked'|'error').
+
+        ``attempts`` is how many sends to make while waiting for an ack (1-5); the third and later flood."""
         mc = self.mc
         if mc is None:
             return False, "radio not connected"
         contact = self.contact_by_prefix(pubkey)
         if contact is None:
             return False, "contact not on radio"
+        n = max(1, min(5, int(attempts)))
         async with self._send_lock:
             try:
-                r = await mc.commands.send_msg_with_retry(contact, text, max_attempts=3)
+                r = await mc.commands.send_msg_with_retry(
+                    contact, text, max_attempts=n, max_flood_attempts=max(1, n - 2)
+                )
             except Exception as e:
                 return False, f"{type(e).__name__}: {e}"
         return (True, "acked") if r is not None else (False, "no ack")

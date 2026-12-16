@@ -21,6 +21,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Alert retries are now settings under Alerts → Rules: tries per alert (1 to 20), how long unsent mesh alerts are kept
+  (1 to 72 hours) and how many times a mesh DM is sent while waiting for its ACK (1 to 5). The defaults are unchanged
+  (5 tries, 12 hours, 3 sends). The wait between tries now stops growing at one hour.
 - `!status` on private alert channels (off by default, under Alerts → Rules). MeshHound answers only on a channel it
   already sends alerts to, never on Public or a `#hashtag` channel, at most once every 5 minutes per channel, and
   within the hourly mesh message limit.

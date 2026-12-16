@@ -66,6 +66,17 @@ curl -X POST http://meshhound.lan:8787/api/notify \
 Push monitors work like Kuma's: `GET http://meshhound.lan:8787/api/push/<token>` (add `?status=down&msg=…` to report a
 failure).
 
+## When an alert can't be delivered
+
+Each alert waits in a queue that survives a restart. Under **Alerts → Rules** you can set:
+
+- **Tries per alert** (default 5, 1 to 20): failed sends are tried again after 1, 2, 4, 8… minutes (at most an hour
+  apart), then the alert is marked failed in **Recent deliveries**.
+- **Drop unsent mesh alerts after** (default 12 hours, 1 to 72): if the radio was away that long, old news is dropped
+  rather than sent late.
+- **Sends per mesh DM** (default 3, 1 to 5): how many times one direct message is sent while waiting for its delivery
+  ACK. The first two follow the known path; the third and later flood the mesh, so keep this low on a busy mesh.
+
 ## Asking MeshHound from the mesh
 Send `!status` and MeshHound answers with one line, like `MH: 12 OK, DOWN: NAS, Printer`. Turn it on under
 **Alerts → Rules**:

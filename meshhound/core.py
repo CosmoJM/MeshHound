@@ -27,6 +27,18 @@ STATE_COLS = frozenset({"status", "since", "fails", "last_check", "last_ms", "la
 
 
 # ----------------------------------------------------------------------------- formatting
+RETRY_WAIT_MAX = 3600  # longest wait between two tries of one alert, in seconds
+
+
+def bounded(value, default: int, low: int, high: int) -> int:
+    """A whole-number setting clamped to [low, high]; the default when it is missing or not a number."""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return default
+    return max(low, min(high, n))
+
+
 def fit_bytes(text: str, limit: int) -> str:
     raw = text.encode("utf-8")
     if len(raw) <= limit:
@@ -628,13 +640,15 @@ class Hub:
             (now,),
         )
         budget = int(await self.db.get_setting("mesh_budget_per_hour") or 10)
+        expire_h = bounded(await self.db.get_setting("mesh_expire_hours"), 12, 1, 72)
+        dm_attempts = bounded(await self.db.get_setting("dm_attempts"), 3, 1, 5)
         for o in rows:
             if self._stop_sending_at is not None and time.monotonic() >= self._stop_sending_at:
                 return  # shutting down: what's left is sent on the next start
             cfg = loads(o["tconfig"])
             if o["kind"] in MESH_KINDS:
-                if now - o["created"] > 12 * 3600:
-                    await self._finish(o, "dropped", "older than 12 h")
+                if now - o["created"] > expire_h * 3600:
+                    await self._finish(o, "dropped", f"older than {expire_h} h")
                     continue
                 if not self.radio.connected:
                     await self.db.execute(
@@ -654,7 +668,7 @@ class Hub:
                     if o["kind"] == "mesh_channel":
                         ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
                     else:
-                        ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"])
+                        ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"], attempts=dm_attempts)
                 except Exception as e:
                     ok, info = False, f"{type(e).__name__}: {e}"[:150]
                 await self._log_tx(
@@ -696,12 +710,12 @@ class Hub:
 
     async def _retry(self, o: dict, err: str) -> None:
         attempts = o["attempts"] + 1
-        if attempts >= 5:
+        if attempts >= bounded(await self.db.get_setting("outbox_max_tries"), 5, 1, 20):
             await self._finish(o, "failed", err)
             return
         await self.db.execute(
             "UPDATE outbox SET status='queued', attempts=?, next_try=?, last_error=? WHERE id=?",
-            (attempts, time.time() + 30 * 2**attempts, err, o["id"]),
+            (attempts, time.time() + min(RETRY_WAIT_MAX, 30 * 2**attempts), err, o["id"]),
         )
 
     @staticmethod

@@ -201,7 +201,7 @@ class _StubRadio:
     async def send_channel(self, idx, text):
         return True, "sent"
 
-    async def send_dm(self, key, text):
+    async def send_dm(self, key, text, attempts=3):
         return True, "acked"
 
     def contacts(self):

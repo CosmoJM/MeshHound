@@ -90,6 +90,9 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "batch_seconds": 20,  # collect state changes this long, then send one message per target
     "mesh_budget_per_hour": 10,  # max mesh messages per hour (airtime etiquette)
     "mesh_max_bytes": 130,
+    "outbox_max_tries": 5,  # tries per alert before it is marked failed (1-20)
+    "mesh_expire_hours": 12,  # mesh alerts still unsent after this long are dropped (1-72)
+    "dm_attempts": 3,  # sends of one mesh DM while waiting for its ack; the 3rd and later flood (1-5)
     "quiet_hours": "",  # e.g. "22:00-07:00": only critical alerts during this window
     "time_zone": "",  # IANA name for quiet hours and alert text; "" = the server's own zone
     "outage_summary": True,  # internet back: one summary per regular target instead of every held notification

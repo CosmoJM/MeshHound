@@ -21,8 +21,9 @@ class FakeRadio:
         self.sent.append(("chan", idx, text))
         return True, "sent"
 
-    async def send_dm(self, key, text):
+    async def send_dm(self, key, text, attempts=3):
         self.sent.append(("dm", key, text))
+        self.dm_attempts = attempts
         return (True, "acked") if self.ack else (False, "no ack")
 
     def contacts(self):
