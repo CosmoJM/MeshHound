@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import secrets
 import time
@@ -177,3 +178,49 @@ async def set_password(db: DB, user_id: int, password: str) -> None:
     u = await db.one("SELECT username FROM users WHERE id=?", (user_id,))
     if u:  # a new password also lifts a lockout (reset-password is the way back in)
         await db.execute("DELETE FROM login_failures WHERE key=?", (f"user:{u['username'].lower()[:40]}",))
+
+
+# Read-only API tokens (T-311). A token is "mh_" and 32 random bytes; only its SHA-256 is stored (a slow hash like
+# argon2 buys nothing for a random 256-bit secret and would cost a Pi Zero on every scrape).
+TOKEN_PREFIX = "mh_"
+TOKEN_SEEN_EVERY = 60  # write a token's "last used" time at most once a minute
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+async def create_api_token(db: DB, name: str, created_by: str) -> tuple[int, str]:
+    """A new viewer token: (id, the token). The token itself is never stored; show it once."""
+    name = " ".join(name.split())
+    if not name or len(name) > 60:
+        raise ValueError("Give the token a name of 1-60 characters.")
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    tid = await db.execute(
+        "INSERT INTO api_tokens(name, hash, role, created, created_by) VALUES(?,?,?,?,?)",
+        (name, _token_hash(token), "viewer", time.time(), created_by),
+    )
+    return tid, token
+
+
+async def list_api_tokens(db: DB) -> list[dict]:
+    return await db.all("SELECT id, name, role, created, last_used, created_by FROM api_tokens ORDER BY id")
+
+
+async def token_user(db: DB, header: str | None) -> dict | None:
+    """The account-like dict for an `Authorization: Bearer mh_...` header, or None. Every stored hash is compared
+    in constant time (there are only a few), so timing says nothing about which part matched."""
+    scheme, _, token = (header or "").partition(" ")
+    token = token.strip()
+    if scheme.lower() != "bearer" or not token.startswith(TOKEN_PREFIX) or len(token) > 100:
+        return None
+    want, found = _token_hash(token), None
+    for row in await db.all("SELECT id, name, hash, role, last_used FROM api_tokens"):
+        if secrets.compare_digest(row["hash"], want):
+            found = row
+    if found is None:
+        return None
+    now = time.time()
+    if (found["last_used"] or 0) < now - TOKEN_SEEN_EVERY:
+        await db.execute("UPDATE api_tokens SET last_used=? WHERE id=?", (now, found["id"]))
+    return {"id": None, "username": f"token:{found['name']}", "role": found["role"], "can_chat": 0, "token": True}

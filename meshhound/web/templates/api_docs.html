@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}API · MeshHound{% endblock %}
+{% block content %}
+<h1>API reference</h1>
+<div class="card">
+  <p>Read-only JSON for scripts and dashboards. Send your login cookie, or an API token as <span class="mono">Authorization: Bearer mh_…</span> (admins make them under <a href="{{ root }}/settings#api">Settings → API and metrics</a>). Tokens work only on GET requests to <span class="mono">{{ root }}/api/</span> and <span class="mono">{{ root }}/metrics</span>.</p>
+  <p>Times are Unix seconds. The machine-readable schema is <a href="{{ root }}/api/openapi.json">openapi.json</a>; Prometheus metrics are at <a href="{{ root }}/metrics">/metrics</a>.</p>
+</div>
+{% for e in endpoints %}
+<h2 class="mono" id="{{ e.method|lower }}-{{ e.path|replace('/', '-')|replace('{', '')|replace('}', '') }}">{{ e.method }} {{ root }}{{ e.path }}</h2>
+<div class="card">
+  {% if e.summary %}<p><b>{{ e.summary }}</b></p>{% endif %}
+  {% if e.description %}<p>{{ e.description }}</p>{% endif %}
+  {% if e.params %}<div class="table-wrap"><table><caption class="sr-only">Parameters</caption><thead><tr><th scope="col">Parameter</th><th scope="col">In</th><th scope="col">Type</th><th scope="col">Required</th></tr></thead><tbody>
+  {% for p in e.params %}<tr><td class="mono">{{ p.name }}</td><td>{{ p.in }}</td><td>{{ p.type }}</td><td>{{ 'yes' if p.required else 'no' }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% if e.example %}<div class="help">Example response</div><pre class="mono" style="overflow-x:auto">{{ e.example }}</pre>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

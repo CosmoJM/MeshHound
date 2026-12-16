@@ -37,7 +37,7 @@ from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
-from . import charts, wizard
+from . import api, charts, wizard
 from .charts import sparkline
 from .dashboard import group_monitors
 from .rootpath import RootPathMiddleware, app_path, root_of
@@ -155,7 +155,9 @@ def create_app(
         if local_token:  # the command line then knows nothing is running here
             remove_local_file(data_dir)
 
-    app = FastAPI(title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    app = FastAPI(
+        title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
     app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=forwarded_allow_ips)
     if root_path:
         app.add_middleware(RootPathMiddleware, root=root_path)
@@ -222,6 +224,9 @@ def create_app(
         db = db_(request)
         u = await auth.session_user(db, request.cookies.get(COOKIE))
         if u is None:
+            where = app_path(request.scope)
+            if where.startswith("/api/") and where != "/api/docs":  # scripts get 401, not the login page
+                raise HTTPException(401, "Log in, or send an API token", headers={"WWW-Authenticate": "Bearer"})
             if not await db.one("SELECT id FROM users LIMIT 1"):
                 raise Redirect("/setup")
             raise Redirect("/login?next=" + app_path(request.scope))
@@ -229,6 +234,16 @@ def create_app(
             raise HTTPException(403, "Admins only")
         if chat and not (u["can_chat"] or u["role"] == "admin"):
             raise HTTPException(403, "Chat isn't enabled for your account")
+        return u
+
+    async def reader(request: Request) -> dict:
+        """A logged-in account, or (GET only) a read-only API token. Only /api/* GET routes and /metrics use it."""
+        db = db_(request)
+        u = await auth.session_user(db, request.cookies.get(COOKIE))
+        if u is None and request.method in ("GET", "HEAD"):
+            u = await auth.token_user(db, request.headers.get("authorization"))
+        if u is None:
+            raise HTTPException(401, "Log in, or send an API token", headers={"WWW-Authenticate": "Bearer"})
         return u
 
     async def form(request: Request, u: dict | None) -> dict[str, Any]:
@@ -422,9 +437,9 @@ def create_app(
         await db.log("admin", f"{u['username']} {action}d {len(mons)} monitor{'s' * (len(mons) != 1)}: {names}"[:1000])
         return go("/", f"{action.title()}d {len(mons)} monitor{'s' * (len(mons) != 1)}.")
 
-    @app.get("/api/status")
+    @app.get("/api/status", summary="Everything the dashboard shows: monitors, radio and outage mode")
     async def api_status(request: Request):
-        await user(request)
+        await reader(request)
         hub = hub_(request)
         mons = await hub.dashboard()
         return {
@@ -786,7 +801,8 @@ def create_app(
         return go("/maintenance", msg)
 
     # --- push + webhook API (token auth, no session) -------------------------------------------------
-    @app.api_route("/api/push/{token}", methods=["GET", "POST"])
+    @app.get("/api/push/{token}", summary="Push monitor heartbeat (?status=down&msg=... for a failure)")
+    @app.post("/api/push/{token}", summary="Push monitor heartbeat (?status=down&msg=... for a failure)")
     async def api_push(request: Request, token: str):
         db, hub = db_(request), hub_(request)
         m = await db.one("SELECT * FROM monitors WHERE push_token=? AND type='push'", (token,))
@@ -801,7 +817,7 @@ def create_app(
             hub.push(m["id"])
         return {"ok": True}
 
-    @app.post("/api/notify")
+    @app.post("/api/notify", summary="Send a message to the mesh targets (X-MeshHound-Token: the webhook token)")
     async def api_notify(request: Request):
         db = db_(request)
         token = request.headers.get("x-meshhound-token") or request.query_params.get("token") or ""
@@ -1284,7 +1300,7 @@ def create_app(
             )
         return list(reversed(rows))
 
-    @app.get("/api/chat")
+    @app.get("/api/chat", summary="New chat messages (logged-in accounts that may chat)")
     async def api_chat(request: Request):
         await user(request, chat=True)
         since = int(request.query_params.get("since") or 0)
@@ -1464,6 +1480,9 @@ def create_app(
             token_masked=mask_token(s.get("webhook_token") or ""),
             mqtt=s["mqtt"] | {"password": bool(s["mqtt"].get("password"))},  # whether one is saved, never what
             mqtt_status=hub_(request).mqtt.status(),
+            api_tokens=await auth.list_api_tokens(db_(request)),
+            metrics_modes=api.METRICS_MODES,
+            base=base,
             webhook_cmd=lambda t: (
                 f"curl -X POST {base}/api/notify -H 'X-MeshHound-Token: {t}' "
                 """-H 'Content-Type: application/json' -d '{"text":"Garage door open"}'"""
@@ -1589,7 +1608,7 @@ def create_app(
         await db.log("admin", f"{u['username']} imported a config file ({len(new_ids)} monitors)")
         return go("/settings", f"Imported {len(new_ids)} monitor(s). {configio.IMPORT_NOTE}")
 
-    @app.post("/api/local/reload")
+    @app.post("/api/local/reload", include_in_schema=False)
     async def api_local_reload(request: Request):
         """The command line changed the database: reload those monitors, the maintenance windows and the outbox.
         Only from this machine (loopback, not through a proxy) and only with the token from local-api.json."""
@@ -1734,6 +1753,8 @@ def create_app(
         r = go("/login", "Backup restored. Everyone has been logged out: log in with an account from the backup.")
         r.delete_cookie(COOKIE)
         return r
+
+    api.register(app, reader=reader, user=user, form=form, page=page, go=go)
 
     @app.get("/healthz", response_class=PlainTextResponse)
     async def healthz():

@@ -300,6 +300,45 @@ MeshHound sends the discovery messages again. Change the discovery prefix only i
 
 Changing the base topic or prefix leaves the old retained topics on the broker; clear them with your broker's tools.
 
+## API and metrics
+Scripts and dashboards can read MeshHound without logging in, using an **API token**. An admin makes one under
+**Settings → API and metrics**: give it a name, press **Make token** and copy it. It is shown once; MeshHound keeps
+only a fingerprint of it. The list shows when each token was made and last used, and **Revoke** stops one at once.
+A token can only read: it works on GET requests to `/api/…` and `/metrics`, never on pages or anything that changes
+settings. Requests to `/api/…` without a login or a token get `401`.
+
+```bash
+curl -H 'Authorization: Bearer mh_...' http://nas.local:8787/api/monitors
+```
+
+- `GET /api/monitors`: every monitor's name, type, state, last check, response time, message, tags and paused.
+- `GET /api/monitors/<id>`: one monitor, plus its uptime over the last 24 hours.
+- `GET /api/incidents?since=<unix time>&limit=100`: outages, newest first, up to 500 a page; pass `next` back as
+  `before` for the next page.
+- `GET /api/radio`: the radio's state, battery and protocol.
+- `GET /api/status`: what the Status page shows.
+
+Settings and secrets (passwords, Apprise URLs, push tokens) are never included. **API reference** on the Settings
+page (`/api/docs`) lists every endpoint with its parameters and an example answer; `/api/openapi.json` is the same
+as an OpenAPI schema.
+
+**Prometheus:** `/metrics` has each monitor's up/down state (`meshhound_monitor_up`), response time, last check and
+paused flag, plus open incidents, radio connection and battery, alerts waiting to be sent, mesh messages sent in the
+last hour and the version. By default it needs a token (or a login). You can also turn it off, or let it answer
+without a token; then anyone who can reach the port can read your monitor names. A scrape config:
+
+```yaml
+scrape_configs:
+  - job_name: meshhound
+    scrape_interval: 30s
+    metrics_path: /metrics        # /meshhound/metrics when served under a sub-path
+    authorization:
+      type: Bearer
+      credentials: mh_...         # or credentials_file: /etc/prometheus/meshhound.token
+    static_configs:
+      - targets: ["nas.local:8787"]
+```
+
 ## Watching a repeater's health
 The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,
 noise floor, how much of the time it transmits (airtime), packets waiting to send, how long it has been running, and

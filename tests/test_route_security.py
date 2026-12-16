@@ -22,13 +22,14 @@ TOKEN = "token"  # no session; a secret token in the URL or a header
 USER = "user"  # any logged-in account
 CHAT = "chat"  # logged in and allowed to chat (admins always are)
 ADMIN = "admin"  # admins only
-SESSION = (USER, CHAT, ADMIN)
+API = "api"  # any logged-in account, or a read-only API token (GET only); anonymous gets 401, not the login page
+SESSION = (USER, CHAT, ADMIN, API)
 
-# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} {snap} are filled from the World below.
+# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} {snap} {tok} are filled from the
+# World below.
 # The static mount is listed as ("MOUNT", prefix).
 ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("MOUNT", "/static"): (PUBLIC, ("/static/style.css",)),
-    ("GET", "/openapi.json"): (PUBLIC, ("/openapi.json",)),  # FastAPI default; lists routes, no data
     ("GET", "/healthz"): (PUBLIC, ("/healthz",)),
     ("GET", "/manifest.webmanifest"): (PUBLIC, ("/manifest.webmanifest",)),
     ("GET", "/setup"): (PUBLIC, ("/setup",)),
@@ -41,7 +42,14 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("POST", "/api/local/reload"): (TOKEN, ("/api/local/reload",)),  # loopback + local-api.json token; test_cli.py
     ("POST", "/logout"): (USER, ("/logout",)),
     ("GET", "/"): (USER, ("/",)),
-    ("GET", "/api/status"): (USER, ("/api/status",)),
+    ("GET", "/api/status"): (API, ("/api/status",)),
+    ("GET", "/api/monitors"): (API, ("/api/monitors",)),
+    ("GET", "/api/monitors/{mid}"): (API, ("/api/monitors/{mid}",)),
+    ("GET", "/api/incidents"): (API, ("/api/incidents", "/api/incidents?since=0&limit=5")),
+    ("GET", "/api/radio"): (API, ("/api/radio",)),
+    ("GET", "/api/openapi.json"): (API, ("/api/openapi.json",)),
+    ("GET", "/metrics"): (API, ("/metrics",)),  # in the default mode; test_api.py covers off and open
+    ("GET", "/api/docs"): (USER, ("/api/docs",)),  # a page: a login, never a token
     ("GET", "/monitors/{mid}"): (USER, ("/monitors/{mid}",)),
     ("GET", "/radio"): (USER, ("/radio",)),
     ("GET", "/maintenance"): (USER, ("/maintenance",)),
@@ -96,6 +104,9 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("POST", "/settings/webhook-token"): (ADMIN, ("/settings/webhook-token",)),
     ("POST", "/settings/mqtt"): (ADMIN, ("/settings/mqtt",)),
     ("POST", "/settings/mqtt/test"): (ADMIN, ("/settings/mqtt/test",)),
+    ("POST", "/settings/metrics"): (ADMIN, ("/settings/metrics",)),
+    ("POST", "/settings/api-tokens/new"): (ADMIN, ("/settings/api-tokens/new",)),
+    ("POST", "/settings/api-tokens/{tid}/revoke"): (ADMIN, ("/settings/api-tokens/{tok}/revoke",)),
     ("POST", "/settings/import-kuma"): (ADMIN, ("/settings/import-kuma",)),
     ("GET", "/settings/export"): (ADMIN, ("/settings/export",)),
     ("POST", "/settings/import"): (ADMIN, ("/settings/import",)),
@@ -111,7 +122,7 @@ SAMPLE_ACCESS = {(m if m != "MOUNT" else "GET", s): a for (m, _), (a, samples) i
 # GET routes that may change state on purpose (push heartbeats are GET-or-POST, as in Uptime Kuma).
 GET_MAY_WRITE = {("GET", "/api/push/{token}")}
 # Which access classes each logged-in role may use.
-ALLOWED = {"viewer": {USER}, "chatter": {USER, CHAT}, "admin": {USER, CHAT, ADMIN}}
+ALLOWED = {"viewer": {USER, API}, "chatter": {USER, CHAT, API}, "admin": {USER, CHAT, ADMIN, API}}
 # Config tables a read-only request must leave alone (check results and logs are written by the hub on its own).
 CONFIG_TABLES = ("users", "sessions", "monitors", "targets", "settings", "outbox", "mesh_messages")
 PASSWORD = "correct horse"
@@ -160,6 +171,7 @@ class World:
     db_path: str
     ids: dict = field(default_factory=dict)
     sessions: dict = field(default_factory=dict)  # role -> (cookie, csrf)
+    api_token: str = ""  # a read-only API token, shown once when it was made
 
     def call(self, method: str, path: str, who: str | None = None, csrf: str | None = None, **kw):
         self.client.cookies.clear()
@@ -216,9 +228,12 @@ def build_world(client: TestClient, db_path: str, plain_users: bool = True) -> W
     ((tid,),) = w.sql("SELECT id FROM targets")
     ((uid,),) = w.sql("SELECT id FROM users WHERE username='viewer'")
     ((wid,),) = w.sql("SELECT id FROM maintenance")
+    r = w.call("POST", "/settings/api-tokens/new", "admin", t, data={"name": "Prometheus"})
+    w.api_token = re.search(r"data-new-token>(mh_[^<]+)<", r.text).group(1)
+    ((tok,),) = w.sql("SELECT id FROM api_tokens")
     w.call("POST", "/settings/backups/snapshot", "admin", t)
     (snap,) = os.listdir(os.path.join(os.path.dirname(db_path), "backups"))
-    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token, "snap": snap}
+    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token, "snap": snap, "tok": tok}
     return w
 
 
@@ -250,7 +265,9 @@ def empty(tmp_path_factory):
     """An app before first-run setup: no accounts at all."""
     d = tmp_path_factory.mktemp("empty")
     with TestClient(create_app(str(d / "e.db"), str(d))) as c:
-        yield World(c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x", "snap": "x"})
+        yield World(
+            c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x", "snap": "x", "tok": 1}
+        )
 
 
 # --- the table matches the app ----------------------------------------------------------------------
@@ -280,18 +297,36 @@ def test_get_requests_change_nothing(world):
 # --- anonymous ---------------------------------------------------------------------------------------
 
 
+def answers_401(path: str) -> bool:
+    """Scripts' routes answer 401 to anonymous requests instead of sending them to a login page."""
+    return (path.startswith("/api/") and path != "/api/docs") or path == "/metrics"
+
+
+def check_401(r, path: str) -> None:
+    assert r.status_code == 401, r.text
+    assert r.headers["www-authenticate"] == "Bearer"
+    if path.startswith("/api/"):
+        assert r.json()["detail"]
+
+
 @pytest.mark.parametrize(("method", "path"), cases(*SESSION))
 def test_anonymous_is_sent_to_login(world, method, path):
-    """JSON session routes (/api/status, /api/chat) redirect too; only the token endpoints answer 401."""
+    """Pages and forms redirect to the login page; JSON routes (/api/*) and /metrics answer 401."""
     r = world.call(method, path)
-    assert r.status_code == 303
-    assert r.headers["location"] == "/login?next=" + path.format(**world.ids)
+    if answers_401(path):
+        check_401(r, path)
+    else:
+        assert r.status_code == 303
+        assert r.headers["location"] == "/login?next=" + path.format(**world.ids)
 
 
 @pytest.mark.parametrize(("method", "path"), cases(*SESSION))
 def test_anonymous_before_setup_is_sent_to_setup(empty, method, path):
     r = empty.call(method, path)
-    assert r.status_code == 303 and r.headers["location"] == "/setup"
+    if answers_401(path):
+        check_401(r, path)
+    else:
+        assert r.status_code == 303 and r.headers["location"] == "/setup"
 
 
 @pytest.mark.parametrize(("method", "path"), cases(PUBLIC))
@@ -327,6 +362,19 @@ def test_role_matrix(world, who, method, path):
         assert r.status_code == 200, r.text
     else:
         assert is_csrf_refusal(r), r.text  # past the role check, stopped by CSRF
+
+
+@pytest.mark.parametrize(("method", "path"), cases(*SESSION))
+def test_api_token_reaches_only_api_gets(world, method, path):
+    """A token reads /api/* GETs and /metrics; everywhere else (pages, forms, POSTs) it counts for nothing."""
+    bearer = {"Authorization": f"Bearer {world.api_token}"}
+    r = world.call(method, path, headers=bearer)
+    if SAMPLE_ACCESS[method, path] == API and method == "GET":
+        assert r.status_code == 200, r.text
+    else:
+        anon = world.call(method, path)
+        assert (r.status_code, r.headers.get("location")) == (anon.status_code, anon.headers.get("location"))
+        assert r.status_code in (303, 401)
 
 
 # --- CSRF --------------------------------------------------------------------------------------------

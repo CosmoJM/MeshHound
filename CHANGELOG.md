@@ -2,6 +2,8 @@
 
 ## Unreleased
 ### Security
+- Requests to `/api/…` without a login now get `401` JSON instead of a redirect to the login page. FastAPI's own
+  `/openapi.json` (which listed every route) is gone; `/api/openapi.json` covers only the API and needs a login or token.
 - Login throttling now also counts per username (10 wrong passwords in 15 minutes locks that username, from any
   address) as well as per address (8 in 5 minutes), and the counts survive a restart. Behind a trusted reverse proxy
   it counts the real client address. A new password, set by an admin or with `meshhound reset-password`, lifts the
@@ -21,6 +23,13 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Read-only API and Prometheus metrics: admins make API tokens under **Settings → API and metrics** (shown once,
+  stored as a SHA-256 fingerprint, last use shown, revoke at any time; making and revoking is logged). A token sent
+  as `Authorization: Bearer mh_...` reads `GET /api/monitors`, `/api/monitors/<id>` (with 24-hour uptime),
+  `/api/incidents` (paged, up to 500), `/api/radio` and `/api/status`, and nothing else. `/metrics` serves monitor,
+  incident, radio, outbox and mesh-budget gauges in the Prometheus text format; it can be turned off or opened
+  without a token. `/api/docs` lists every API endpoint with parameters and an example answer, without loading
+  anything from the internet, and `/api/openapi.json` is its schema.
 - Home Assistant and MQTT: MeshHound can publish each monitor's state and attributes, and the radio's, to an MQTT
   broker (retained, with `offline` as the last will), with Home Assistant MQTT discovery: one device, a connectivity
   sensor per monitor, and radio connected, battery and last-heard sensors. Off by default; set it up under Settings,

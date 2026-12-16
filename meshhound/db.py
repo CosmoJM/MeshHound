@@ -121,6 +121,12 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE monitors ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
     """,
+    # 12: read-only API tokens (T-311); only a SHA-256 of each token is kept, the token is shown once
+    """
+    CREATE TABLE api_tokens (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL DEFAULT 'viewer',
+        created REAL NOT NULL, last_used REAL, created_by TEXT NOT NULL DEFAULT '');
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -161,6 +167,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "discovery": True,
         "prefix": "homeassistant",
     },
+    "metrics": "token",  # Prometheus /metrics (T-311): off, token (an API token or a login) or open (no login)
     "setup_step": "done",  # setup wizard progress (T-214): a step name, "done" or "skipped"; new installs start at radio
 }
 

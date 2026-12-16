@@ -160,3 +160,18 @@ def test_javascript_urls_use_the_root():
     ]
     assert not found, "JavaScript URLs without ROOT:\n" + "\n".join(found)
     assert "dataset.root" in (STATIC / "app.js").read_text()
+
+
+def test_api_docs_and_metrics_under_the_root(world):
+    c = world.client
+    c.cookies.clear()
+    c.cookies.set(COOKIE, world.sessions["admin"][0])
+    docs = c.get(f"{ROOT}/api/docs").text
+    assert f'href="{ROOT}/metrics"' in docs and f'href="{ROOT}/api/openapi.json"' in docs
+    assert f"GET {ROOT}/api/monitors" in docs and not bad_urls(docs)
+    assert f"http://testserver{ROOT}/metrics" in c.get(f"{ROOT}/settings").text
+    c.cookies.clear()
+    token = {"Authorization": f"Bearer {world.api_token}"}
+    assert c.get(f"{ROOT}/metrics", headers=token).text.startswith("# HELP meshhound_")
+    assert c.get(f"{ROOT}/api/monitors", headers=token).status_code == 200
+    assert c.get(f"{ROOT}/api/monitors").status_code == 401
