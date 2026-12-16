@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block title %}Settings · MeshHound{% endblock %}
 {% block content %}
 <h1>Settings</h1>
-<div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="/users">Users</a></div>
+<div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="/users">Users</a><a class="btn ghost" href="/setup/radio">Run setup again</a></div>
 <form method="post" action="/settings/general" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <div class="row"><div><label for="f-instance_name">Name of this MeshHound</label><input id="f-instance_name" name="instance_name" value="{{ s.instance_name }}"></div>

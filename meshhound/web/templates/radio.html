@@ -42,19 +42,6 @@
 
 {% if user.role == 'admin' %}
 <h2>Connection</h2>
-<form method="post" action="/radio/settings" class="card">
-  <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label for="f-type">How is the radio connected?</label>
-  <select id="f-type" name="type" data-radio-type>{% for k, v in RADIO_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.get('type', 'none') }}>{{ v }}</option>{% endfor %}</select>
-  <div data-for="ble bumble">
-    <label for="f-address">Bluetooth address (optional)</label><input id="f-address" name="address" value="{{ cfg.get('address', '') }}" placeholder="blank = first radio named MeshCore-…">
-    <label for="f-pin">Bluetooth PIN</label><input id="f-pin" name="pin" inputmode="numeric" maxlength="6" placeholder="{{ 'saved: leave blank to keep' if cfg.get('type') in ('ble','bumble') else '6 digits, shown on the radio or set in its app' }}">
-    <div class="help">Disconnect the radio from your phone app first: it only takes one Bluetooth connection at a time.</div>
-  </div>
-  <div data-for="bumble"><label for="f-transport">USB transport</label><input id="f-transport" name="transport" value="{{ cfg.get('transport', 'usb:0') }}"><div class="help">The adapter: <code>usb:0</code> for the first one, <code>usb:0CF3:3004</code> by vendor and product ID (see <code>lsusb</code>), or <code>serial:/dev/ttyUSB0,1000000</code>. MeshHound takes it over from the system while this radio type is chosen.</div></div>
-  <div data-for="tcp"><div class="row"><div><label for="f-host">Radio IP</label><input id="f-host" name="host" value="{{ cfg.get('host', '') }}"></div><div><label for="f-port">Port</label><input id="f-port" name="port" value="{{ cfg.get('port', 5000) }}"></div></div></div>
-  <div data-for="serial"><div class="row"><div><label for="f-serial_port">Serial port</label><input id="f-serial_port" name="serial_port" value="{{ cfg.get('serial_port', '/dev/ttyUSB0') }}"></div><div><label for="f-baud">Baud</label><input id="f-baud" name="baud" value="{{ cfg.get('baud', 115200) }}"></div></div></div>
-  <div class="actions"><button class="primary">Save &amp; connect</button></div>
-</form>
+{% include "_radio_connection.html" %}
 {% endif %}
 {% endblock %}

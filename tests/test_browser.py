@@ -56,6 +56,11 @@ PAGES = (
     "/settings",
     "/users",
     "/account",
+    "/setup/radio",
+    "/setup/channel",
+    "/setup/target",
+    "/setup/monitors",
+    "/setup/done",
     "/no-such-page",  # the 404 page
 )
 BLOCKING = ("serious", "critical")  # axe impact levels that fail the build
@@ -199,8 +204,9 @@ def test_full_flow(browser, lab, shots):
     page.fill("input[name=password]", PASSWORD)
     page.fill("input[name=password2]", PASSWORD)
     page.click("text=Create admin")
-    page.wait_for_url("**/radio")
-    assert "Welcome!" in flash(page)
+    page.wait_for_url("**/setup/radio")  # the setup wizard (T-214); this flow uses the regular pages
+    assert "Welcome!" in flash(page) and "Step 1 of 5" in page.content()
+    page.goto(base + "/radio")
 
     # radio: the fake companion over TCP
     page.select_option("select[name=type]", "tcp")

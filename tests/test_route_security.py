@@ -78,6 +78,11 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
         ADMIN,
         ("/targets/{tid}/edit", "/targets/{tid}/delete", "/targets/{tid}/test", "/targets/{tid}/reveal"),
     ),
+    ("GET", "/setup/{step}"): (ADMIN, tuple(f"/setup/{s}" for s in ("radio", "channel", "target", "monitors", "done"))),
+    ("POST", "/setup/{step}"): (
+        ADMIN,
+        tuple(f"/setup/{s}" for s in ("radio", "channel", "target", "monitors", "done")),
+    ),
     ("POST", "/radio/settings"): (ADMIN, ("/radio/settings",)),
     ("POST", "/radio/{action}"): (ADMIN, ("/radio/advert", "/radio/refresh", "/radio/channel")),
     ("GET", "/events"): (ADMIN, ("/events",)),
@@ -329,7 +334,8 @@ def test_post_with_csrf_gets_past_the_checks(fresh, method, path):
     r = fresh.call(method, path, "admin", fresh.sessions["admin"][1])
     assert r.status_code not in (401, 403, 404, 405, 422), r.text
     assert not is_csrf_refusal(r)
-    assert not r.headers.get("location", "").startswith(("/login?next=", "/setup"))
+    location = r.headers.get("location", "")
+    assert not location.startswith("/login?next=") and location != "/setup"  # /setup/<step> is the wizard
 
 
 # --- token endpoints ---------------------------------------------------------------------------------

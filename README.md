@@ -42,8 +42,8 @@ up, you can also use your home MeshCore node from your phone's browser.
 curl -fsSL https://raw.githubusercontent.com/CosmoJM/meshhound/main/install.sh | sudo bash
 ```
 It asks two questions, installs into `/opt/meshhound` with its own Python, and starts a service. Then open
-`http://<that-box>:8787/` and the first-run page walks you through it: create the admin account, connect the radio, add
-an alert target, add monitors.
+`http://<that-box>:8787/` and the [setup wizard](#setup-wizard) walks you through it: create the admin account,
+connect the radio, make a private channel, add an alert target, add monitors.
 
 **Docker:** see [docs/INSTALL.md](docs/INSTALL.md#docker). Everything else (upgrades, Bluetooth notes, reverse proxy,
 uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
@@ -55,6 +55,23 @@ uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
 3. **Status** → **+ Add monitor**. Good first ones: *Internet reachable*, your router (ping), your NAS, Home Assistant.
    Mark the router as **critical**, and make the other monitors **depend on** it.
 4. Optional: set **quiet hours** (and your time zone if MeshHound runs in Docker), add family members under **Settings → Users**, and import your Uptime Kuma backup.
+
+## Setup wizard
+After you create the admin account, five short pages walk you through the rest. Each one has **Skip** and **Back**.
+1. **Radio:** connect by Bluetooth, USB cable or your network. USB serial devices that are plugged in are listed. You
+   can carry on before the radio is connected.
+2. **Private channel:** makes a channel with a random key in a free slot (never slot 0, Public) and sends alerts to
+   it. The key is shown once, with a **Copy key** button: anyone who should read the alerts adds it in their MeshCore
+   app. This step needs a connected radio.
+3. **Alert target:** an Apprise URL (for example `ntfys://ntfy.sh/your-topic`) or a direct message to a contact, then
+   **Send test**.
+4. **Suggested monitors**, ticked for you: *Internet reachable*, *Router/gateway* (a ping of the default gateway
+   MeshHound finds on Linux) and *This MeshHound* (a TCP check of its own web port). Monitors with the same name are
+   never added twice.
+5. **Done:** a summary, with links to Status, Alerts and Radio.
+
+Until you finish or dismiss it, admins see a **Finish setting up** banner on the Status page. **Settings → Run setup
+again** opens the wizard later; going through it changes nothing unless you save something.
 
 ## The Status page
 Monitors are grouped by tag, with a count per group (for example "Home · 5 up, 1 down"). A monitor with several tags

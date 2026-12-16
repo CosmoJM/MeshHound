@@ -145,6 +145,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "escalation_repeat": True,  # reminders go to the alert targets again
     "escalation_targets": [],  # on-call order: reminder N also goes to the Nth target here
     "webhook_token": "",
+    "setup_step": "done",  # setup wizard progress (T-214): a step name, "done" or "skipped"; new installs start at radio
 }
 
 

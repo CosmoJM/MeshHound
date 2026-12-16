@@ -21,6 +21,11 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- A setup wizard after the first admin account: radio (Bluetooth, USB serial with the plugged-in ports listed, or
+  TCP/IP), a private alert channel with a random key shown once, a first alert target with **Send test**, and
+  suggested monitors (internet, the router found from the default route, this MeshHound's web port), then a summary.
+  Every step can be skipped. Admins see a **Finish setting up** banner until it's done or dismissed, and can run it again
+  from Settings.
 - The Status page groups monitors by their first tag (or **Other**), with up/down counts and folding remembered per
   browser, and an **Ungroup** switch. It has a search box (name, tag or type), sorting (custom order, name, problems
   first, last change), an **Only problems** filter (down or pending) and a **Compact** view, all remembered per

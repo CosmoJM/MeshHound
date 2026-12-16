@@ -14,6 +14,10 @@ the firmware version and board.
 - [ ] Bumble pairing with a PIN (the automated tests pair without one).
 - [ ] USB serial companion: Heltec V3 (CP210x) and RAK4631 (ttyACM).
 - [ ] Wi-Fi/TCP companion: reconnect after the radio reboots and after the Wi-Fi drops.
+- [ ] Setup wizard (T-214): on a fresh install, the radio step lists a plugged-in USB radio under the serial port
+  (`/dev/serial/by-id/…`, `/dev/ttyUSB0` or `/dev/ttyACM0`) and connects with it; the channel step's key joins from
+  the phone app; the suggested *Router/gateway* monitor shows the router's real address (Pi on Wi-Fi and on Ethernet,
+  and in Docker with host networking).
 - [ ] Channel slots (T-207): on a build with more than 8 slots (for example 40), the Radio page shows the board, firmware
   and slot count, lists a channel in a slot above 7, and offers slots above 7 when creating a private channel.
 

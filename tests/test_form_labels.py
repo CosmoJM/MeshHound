@@ -65,17 +65,21 @@ def admin(client):  # noqa: F811
     return client
 
 
-PAGES = [
-    "/",
-    "/alerts",
-    "/radio",
-    "/chat",
-    "/settings",
-    "/users",
-    "/account",
-    "/monitors/1",
-    "/monitors/1/edit",
-] + [f"/monitors/new?type={t}" for t in TYPES]
+PAGES = (
+    [
+        "/",
+        "/alerts",
+        "/radio",
+        "/chat",
+        "/settings",
+        "/users",
+        "/account",
+        "/monitors/1",
+        "/monitors/1/edit",
+    ]
+    + [f"/monitors/new?type={t}" for t in TYPES]
+    + [f"/setup/{s}" for s in ("radio", "channel", "target", "monitors", "done")]
+)
 
 
 @pytest.mark.parametrize("path", PAGES)

@@ -31,7 +31,7 @@ from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
-from . import charts
+from . import charts, wizard
 from .charts import sparkline
 from .dashboard import group_monitors
 
@@ -254,7 +254,8 @@ def create_app(
         except ValueError as e:
             return page(request, "setup.html", None, error=str(e), username=f.get("username"))
         await db.log("auth", f"admin account '{f.get('username')}' created")
-        r = go("/radio", "Welcome! Next: connect your MeshCore radio.")
+        await db.set_setting("setup_step", "radio")
+        r = go("/setup/radio", "Welcome! A few quick steps to finish setting up. Skip any of them.")
         r.set_cookie(
             COOKIE,
             await auth.new_session(db, uid, *client_info(request)),
@@ -338,6 +339,7 @@ def create_app(
             grouped=grouped,
             radio=hub.radio.status(),
             outage=await hub.internet_down(),
+            setup=await setup_banner(request, u),
         )
         if choice in ("on", "off"):
             r.set_cookie("mh_groups", choice, max_age=365 * 86400, httponly=True, samesite="lax")
@@ -356,6 +358,11 @@ def create_app(
                 if len(ids) > 10000:
                     raise HTTPException(400, "Too many monitors.")
         return list(dict.fromkeys(ids))
+
+    async def setup_banner(request: Request, u: dict) -> str | None:
+        """The wizard step to resume, while an admin hasn't finished or hidden it."""
+        step = await db_(request).get_setting("setup_step")
+        return step if u["role"] == "admin" and step in wizard.STEPS[:-1] else None
 
     @app.post("/monitors/order")
     async def monitors_order(request: Request):
@@ -508,28 +515,36 @@ def create_app(
                 (name, mtype, json.dumps(cfg), interval, retries, timeout, crit, tags, dep, token, mid),
             )
             await db.log("admin", f"{u['username']} edited monitor '{name}'")
+            await hub_(request).reload_monitor(mid)
         else:
-            mid = await db.execute(
-                "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, depends_on, "
-                "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,"
-                "(SELECT COALESCE(NULLIF(MAX(position), 0) + 1, 0) FROM monitors))",  # last, once arranged
-                (
-                    name,
-                    mtype,
-                    json.dumps(cfg),
-                    interval,
-                    retries,
-                    timeout,
-                    crit,
-                    tags,
-                    dep,
-                    secrets.token_urlsafe(16) if mtype == "push" else None,
-                    time.time(),
-                ),
-            )
-            await db.log("admin", f"{u['username']} added monitor '{name}'")
-        await hub_(request).reload_monitor(mid)
+            mid = await insert_monitor(request, u, name, mtype, cfg, interval, retries, timeout, crit, tags, dep)
         return go(f"/monitors/{mid}", "Saved.")
+
+    async def insert_monitor(
+        request, u, name, mtype, cfg, interval=60, retries=0, timeout=10.0, crit="normal", tags="", dep=None
+    ) -> int:
+        db = db_(request)
+        mid = await db.execute(
+            "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, depends_on, "
+            "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,"
+            "(SELECT COALESCE(NULLIF(MAX(position), 0) + 1, 0) FROM monitors))",  # last, once arranged
+            (
+                name,
+                mtype,
+                json.dumps(cfg),
+                interval,
+                retries,
+                timeout,
+                crit,
+                tags,
+                dep,
+                secrets.token_urlsafe(16) if mtype == "push" else None,
+                time.time(),
+            ),
+        )
+        await db.log("admin", f"{u['username']} added monitor '{name}'")
+        await hub_(request).reload_monitor(mid)
+        return mid
 
     @app.post("/monitors/new")
     async def monitor_create(request: Request):
@@ -922,6 +937,7 @@ def create_app(
     async def save_target(request: Request, u: dict, tid: int | None):
         f = await form(request, u)
         db = db_(request)
+        back = wizard.safe_next(f.get("next"), "/alerts")
         kind = f.get("kind")
         if kind not in TARGET_KINDS:
             raise HTTPException(400, "Unknown target kind")
@@ -930,11 +946,11 @@ def create_app(
             try:
                 cfg = {"channel_idx": int(f.get("channel_idx") or 0)}
             except ValueError:
-                return go("/alerts", "Pick a channel.")
+                return go(back, "Pick a channel.")
         elif kind == "mesh_dm":
             c = (f.get("contact") or "").strip().lower()
             if len(c) < 12:
-                return go("/alerts", "Pick a contact (or paste at least 12 characters of its public key).")
+                return go(back, "Pick a contact (or paste at least 12 characters of its public key).")
             cfg = {"contact": c}
         else:
             url = (f.get("url") or "").strip()
@@ -943,7 +959,7 @@ def create_app(
                 if old and old["kind"] == "apprise" and loads(old["config"]).get("url"):
                     url = None
             if url == "":
-                return go("/alerts", "Enter the Apprise URL.")
+                return go(back, "Enter the Apprise URL.")
         if kind == "apprise" and url is None:
             cfg = loads(old["config"])
         elif kind == "apprise":
@@ -951,9 +967,9 @@ def create_app(
 
             ok, why = await notify.check_url(url)
             if not ok and why == notify.UNKNOWN_URL:
-                return go("/alerts", "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
+                return go(back, "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
             if not ok:
-                return go("/alerts", f"Couldn't check that URL ({why}). Try again.")
+                return go(back, f"Couldn't check that URL ({why}). Try again.")
             cfg = {"url": db.vault.seal(url)}
         crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
         mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
@@ -968,7 +984,7 @@ def create_app(
                 (name, kind, json.dumps(cfg), crit, mode, time.time()),
             )
         await db.log("admin", f"{u['username']} saved alert target '{name}'")
-        return go("/alerts", "Target saved. Use Test to try it.")
+        return go(back, "Target saved. Use Test to try it.")
 
     @app.post("/targets/new")
     async def target_new(request: Request):
@@ -983,14 +999,14 @@ def create_app(
             raise HTTPException(404)
         if action == "edit":
             return await save_target(request, u, tid)
-        await form(request, u)
+        f = await form(request, u)
         if action == "delete":
             await db.execute("DELETE FROM targets WHERE id=?", (tid,))
             await db.log("admin", f"{u['username']} deleted alert target '{t['name']}'")
             return go("/alerts", "Deleted.")
         if action == "test":
             await hub_(request).send_test(tid)
-            return go("/alerts", "Test queued: watch the delivery list below.")
+            return go(wizard.safe_next(f.get("next"), "/alerts"), "Test queued: watch the delivery list below.")
         if action == "reveal":
             if t["kind"] != "apprise":
                 return go("/alerts", "Only Apprise targets have a saved URL.")
@@ -1012,6 +1028,7 @@ def create_app(
             cfg=cfg,
             contacts=contact_list(request),
             new_channel=request.query_params.get("secret"),
+            ports=await wizard.serial_ports(),
         )
 
     @app.post("/radio/settings")
@@ -1020,6 +1037,7 @@ def create_app(
         f = await form(request, u)
         db = db_(request)
         t = f.get("type", "none")
+        back = wizard.safe_next(f.get("next"), "/radio")
         if t not in RADIO_TYPES:
             raise HTTPException(400)
         old = dict(await db.get_setting("radio") or {})
@@ -1028,26 +1046,26 @@ def create_app(
             cfg["address"] = (f.get("address") or "").strip()
             pin = (f.get("pin") or "").strip()
             if pin and not (pin.isdigit() and len(pin) == 6):
-                return go("/radio", "The Bluetooth PIN is 6 digits.")
+                return go(back, "The Bluetooth PIN is 6 digits.")
             cfg["pin"] = db.vault.seal(pin) if pin else old.get("pin", "")
             if t == "bumble":
                 cfg["transport"] = (f.get("transport") or "usb:0").strip()
                 if not valid_bumble_transport(cfg["transport"]):
-                    return go("/radio", "Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0.")
+                    return go(back, "Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0.")
         elif t == "tcp":
             cfg["host"] = (f.get("host") or "").strip()
             cfg["port"] = int(f.get("port") or 5000)
             if not cfg["host"]:
-                return go("/radio", "Enter the radio's IP address.")
+                return go(back, "Enter the radio's IP address.")
         elif t == "serial":
             cfg["serial_port"] = (f.get("serial_port") or "").strip()
             cfg["baud"] = int(f.get("baud") or 115200)
             if not cfg["serial_port"]:
-                return go("/radio", "Enter the serial port, e.g. /dev/ttyUSB0.")
+                return go(back, "Enter the serial port, e.g. /dev/ttyUSB0.")
         await db.set_setting("radio", cfg)
         await db.log("admin", f"{u['username']} changed the radio connection ({t})")
         await hub_(request).apply_radio_settings()
-        return go("/radio", "Saved. Connecting…" if t != "none" else "Radio disabled.")
+        return go(back, "Saved. Connecting…" if t != "none" else "Radio disabled.")
 
     @app.post("/radio/{action}")
     async def radio_action(request: Request, action: str):
@@ -1071,13 +1089,128 @@ def create_app(
                 return go("/radio", f"Pick a slot 1-{top} and a name (no leading #; # channels are public).")
             if any(c["idx"] == idx for c in radio.channels):
                 return go("/radio", f"Slot {idx} already holds a channel. Pick a free slot.")
-            secret = secrets.token_bytes(16)
-            ok, info = await radio.set_channel(idx, name, secret)
+            ok, info = await create_channel(request, u, idx, name)
             if not ok:
                 return go("/radio", f"Couldn't create the channel: {info}")
-            await db_(request).log("admin", f"{u['username']} created private channel '{name}' in slot {idx}")
-            return page(request, "channel_created.html", u, name=name, idx=idx, secret=secret.hex())
+            return page(request, "channel_created.html", u, name=name, idx=idx, secret=info)
         raise HTTPException(404)
+
+    async def create_channel(request: Request, u: dict, idx: int, name: str) -> tuple[bool, str]:
+        """A private channel with a random key in slot `idx`: (True, the key in hex) or (False, why)."""
+        secret = secrets.token_bytes(16)
+        ok, info = await hub_(request).radio.set_channel(idx, name, secret)
+        if not ok:
+            return False, info
+        await db_(request).log("admin", f"{u['username']} created private channel '{name}' in slot {idx}")
+        return True, secret.hex()
+
+    # --- setup wizard (T-214) -------------------------------------------------------------------------
+    @app.get("/setup/{step}", response_class=HTMLResponse)
+    async def wizard_page(request: Request, step: str):
+        u = await user(request, "admin")
+        if step not in wizard.STEPS:
+            raise HTTPException(404)
+        return await wizard_view(request, u, step)
+
+    async def wizard_view(request: Request, u: dict, step: str, **extra) -> HTMLResponse:
+        db, radio = db_(request), hub_(request).radio.status()
+        n = wizard.STEPS.index(step)
+        ctx: dict[str, Any] = {"radio": radio, "back_to": f"/setup/{step}"}
+        if step == "radio":
+            cfg = dict(await db.get_setting("radio") or {})
+            cfg.pop("pin", None)
+            ctx.update(cfg=cfg, ports=await wizard.serial_ports())
+        elif step == "channel":
+            used = {c["idx"] for c in radio["channels"]}
+            ctx["free"] = next((i for i in range(1, radio["max_channels"]) if i not in used), None)
+        elif step == "monitors":
+            ctx["offers"] = await monitor_offers(request)
+        else:
+            ctx["targets"] = await db.all("SELECT id, name, kind FROM targets ORDER BY id")
+            ctx["outbox"] = await db.all(
+                "SELECT o.*, t.name tname FROM outbox o JOIN targets t ON t.id=o.target_id ORDER BY o.id DESC LIMIT 5"
+            )
+            ctx["contacts"], ctx["channels"] = contact_list(request), radio["channels"]
+            ctx["monitors"] = await db.all("SELECT id, name FROM monitors ORDER BY position, id")
+        return page(
+            request,
+            "wizard.html",
+            u,
+            step=step,
+            n=n + 1,
+            total=len(wizard.STEPS),
+            title=wizard.TITLES[step],
+            prev=wizard.STEPS[n - 1] if n else None,
+            **ctx,
+            **extra,
+        )
+
+    async def monitor_offers(request: Request) -> list[dict]:
+        server = request.scope.get("server") or ()
+        port = server[1] if len(server) > 1 and server[1] else int(os.environ.get("MESHHOUND_PORT", "8787"))
+        have = {r["name"] for r in await db_(request).all("SELECT name FROM monitors")}
+        offers = wizard.suggestions(await wizard.default_gateway(), port)
+        for o in offers:
+            o["exists"] = o["name"] in have
+            o["usable"] = not o["exists"] and all(v != "" for v in o["cfg"].values())
+        return offers
+
+    @app.post("/setup/{step}")
+    async def wizard_post(request: Request, step: str):
+        u = await user(request, "admin")
+        if step not in wizard.STEPS:
+            raise HTTPException(404)
+        f = await form(request, u)
+        db = db_(request)
+        if f.get("do") == "dismiss":
+            if await db.get_setting("setup_step") not in wizard.FINISHED:
+                await db.set_setting("setup_step", "skipped")
+            return go("/", "Setup hidden. You can run it again from Settings.")
+        if f.get("do") == "channel" and step == "channel":
+            return await wizard_channel(request, u, f)
+        msg = None
+        if f.get("do") == "monitors" and step == "monitors":
+            msg = await wizard_monitors(request, u, f)
+        await advance(db, step)
+        return go(f"/setup/{wizard.next_step(step)}", msg)
+
+    async def advance(db: DB, step: str) -> None:
+        current = await db.get_setting("setup_step")
+        if wizard.later(current, step) != current:
+            await db.set_setting("setup_step", wizard.later(current, step))
+
+    async def wizard_channel(request: Request, u: dict, f: dict):
+        db, st = db_(request), hub_(request).radio.status()
+        name = (f.get("name") or "").strip() or "MeshHound"
+        if not st["connected"]:
+            return go("/setup/channel", "Connect the radio first.")
+        if name.startswith("#") or len(name.encode()) > 31:
+            return go("/setup/channel", "Use a name of up to 31 bytes with no leading # (# channels are public).")
+        used = {c["idx"] for c in st["channels"]}
+        idx = next((i for i in range(1, st["max_channels"]) if i not in used), None)
+        if idx is None:
+            return go("/setup/channel", "Every channel slot on the radio is in use.")
+        ok, info = await create_channel(request, u, idx, name)
+        if not ok:
+            return go("/setup/channel", f"Couldn't create the channel: {info}")
+        await db.execute(
+            "INSERT INTO targets(name, kind, config, min_criticality, mode, created) VALUES(?,?,?,?,?,?)",
+            (name, "mesh_channel", json.dumps({"channel_idx": idx}), "normal", "always", time.time()),
+        )
+        await db.log("admin", f"{u['username']} saved alert target '{name}'")
+        await advance(db, "channel")
+        return await wizard_view(request, u, "channel", created={"name": name, "idx": idx, "secret": info})
+
+    async def wizard_monitors(request: Request, u: dict, f: dict) -> str:
+        added = []
+        for o in await monitor_offers(request):
+            if o["usable"] and f.get(o["key"]) == "on":
+                spec = TYPES[o["type"]]
+                cfg = clean_config(o["type"], o["cfg"])
+                interval, timeout = spec.get("default_interval", 60), spec.get("default_timeout", 10.0)
+                await insert_monitor(request, u, o["name"], o["type"], cfg, interval, timeout=timeout)
+                added.append(o["name"])
+        return f"Added: {', '.join(added)}." if added else "No monitors added."
 
     # --- chat -----------------------------------------------------------------------------------------
     def conv_key(m: dict) -> str:
@@ -1391,6 +1524,7 @@ def create_app(
         s = await db.settings()
         s.pop("webhook_token", None)
         s.pop("room_passwords", None)  # sealed with this install's key; useless anywhere else
+        s.pop("setup_step", None)  # this install's own progress
         if isinstance(s.get("radio"), dict):
             radio = {k: v for k, v in s["radio"].items() if k != "pin"}
             if with_secrets and s["radio"].get("pin"):
@@ -1510,7 +1644,7 @@ def create_app(
         for k, v in (doc.get("settings") or {}).items():
             if k == "escalation_targets":
                 v = [tmap[i] for i in v or [] if i in tmap]  # targets are added anew, with new ids
-            if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token"):
+            if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token", "setup_step"):
                 await db.set_setting(k, v)
         for new_id, _ in idmap.values():
             await hub.reload_monitor(new_id)
