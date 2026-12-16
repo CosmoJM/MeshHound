@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+### Installer
+- On kernels older than 4.3 (UniFi Cloud Key Gen1) ping monitors failed with "ICMP blocked": the service can't get
+  `CAP_NET_RAW` there, so the installer now allows unprivileged ICMP for the `meshhound` group
+  (`/etc/sysctl.d/60-meshhound-ping.conf`, removed by `--uninstall`).
+
 ## 0.2.0 (2026-12-16)
 The big hardening and features release. Highlights:
 - **More monitor types:** JSON query, TLS certificate, mail server, domain expiry, Docker, Home Assistant, UPS (NUT),

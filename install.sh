@@ -57,7 +57,7 @@ command -v systemctl >/dev/null && [ -d /run/systemd/system ] || NOSYSTEMD=1
 if [ "$UNINSTALL" = 1 ]; then
   say "Removing MeshHound"
   if [ "$NOSYSTEMD" = 0 ]; then systemctl disable --now "$SVC" 2>/dev/null || true; fi
-  rm -f /etc/systemd/system/$SVC.service /etc/udev/rules.d/70-meshhound-bt.rules
+  rm -f /etc/systemd/system/$SVC.service /etc/udev/rules.d/70-meshhound-bt.rules /etc/sysctl.d/60-meshhound-ping.conf
   if [ "$NOSYSTEMD" = 0 ]; then systemctl daemon-reload; fi
   if [ "$(readlink /usr/local/bin/meshhound 2>/dev/null)" = "$PREFIX/venv/bin/meshhound" ]; then rm -f /usr/local/bin/meshhound; fi
   rm -rf "$PREFIX"
@@ -197,6 +197,15 @@ if [ "$NOSYSTEMD" = 0 ]; then
   KV=$(uname -r | cut -d. -f1-2)
   if [ "$(printf '%s\n' "$KV" 4.3 | sort -V | head -1)" != 4.3 ]; then
     CAPS="# AmbientCapabilities left out: kernel $KV is older than 4.3"
+    # NoNewPrivileges also stops the ping command's file capability, so unprivileged ICMP is the only way to ping:
+    # allow it for the meshhound group unless the system already does
+    GID=$(getent group meshhound | cut -d: -f3)
+    read -r LO HI < /proc/sys/net/ipv4/ping_group_range 2>/dev/null || { LO=1; HI=0; }
+    if [ -n "$GID" ] && ! { [ "$LO" -le "$GID" ] && [ "$GID" -le "$HI" ]; }; then
+      echo "net.ipv4.ping_group_range = $GID $GID" > /etc/sysctl.d/60-meshhound-ping.conf
+      sysctl -q -p /etc/sysctl.d/60-meshhound-ping.conf 2>/dev/null || true
+      ok "Ping allowed for MeshHound (unprivileged ICMP, /etc/sysctl.d/60-meshhound-ping.conf)"
+    fi
     say "Kernel $KV is older than 4.3: the service runs without CAP_NET_RAW (ping uses unprivileged ICMP)"
   fi
   cat > /etc/systemd/system/$SVC.service <<UNIT
