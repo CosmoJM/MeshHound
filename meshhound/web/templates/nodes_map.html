@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}{{ _("Map") }} · MeshHound{% endblock %}
+{% block content %}
+<p><a href="{{ root }}/nodes">← {{ _("Nodes heard") }}</a></p>
+<h1>{{ _("Map") }}</h1>
+<div class="card">
+{% if m %}
+<div class="map" style="aspect-ratio:{{ m.w }}/{{ m.h }}">
+  {% for t in m.tiles %}<img src="{{ t.url }}" alt="" referrerpolicy="origin" loading="lazy" style="left:{{ t.left }}%;top:{{ t.top }}%;width:{{ t.w }}%;height:{{ t.h }}%">{% endfor %}
+  <svg viewBox="0 0 {{ m.w }} {{ m.h }}" role="img" aria-label="{{ _('Map of %(n)s nodes that advertise a position', n=m.nodes|length) }}">
+    {% if not m.tiles %}<g class="grid">{% for x in range(0, m.w, 80) %}<line x1="{{ x }}" y1="0" x2="{{ x }}" y2="{{ m.h }}"/>{% endfor %}{% for y in range(0, m.h, 80) %}<line x1="0" y1="{{ y }}" x2="{{ m.w }}" y2="{{ y }}"/>{% endfor %}</g>{% endif %}
+    {% for l in lines %}<line class="link" x1="{{ l.x1 }}" y1="{{ l.y1 }}" x2="{{ l.x2 }}" y2="{{ l.y2 }}"/>{% endfor %}
+    {% for p in m.nodes %}<a href="{{ root }}/nodes/{{ p.key }}"><g class="node t{{ p.type }}{{ ' own' if p.own }}"><circle cx="{{ p.x }}" cy="{{ p.y }}" r="{{ 8 if p.own else 6 }}"/><text x="{{ p.x + 10 }}" y="{{ p.y + 4 }}">{{ p.name }}</text></g></a>{% endfor %}
+    <g class="scale"><line x1="12" y1="{{ m.h - 14 }}" x2="{{ 12 + m.scale.px }}" y2="{{ m.h - 14 }}"/><text x="12" y="{{ m.h - 20 }}">{{ m.scale.text }}</text></g>
+  </svg>
+</div>
+<p class="help"><span class="key own"></span> {{ _("this MeshHound") }} · <span class="key t2"></span> {{ _("repeater") }} · <span class="key t3"></span> {{ _("room server") }} · <span class="key t1"></span> {{ _("other") }}{% if lines %} · {{ _("lines: neighbours a repeater reported") }}{% endif %}</p>
+{% if m.tiles %}<p class="help">{% if osm %}{% trans %}Map tiles © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.{% endtrans %}{% else %}{{ _("Map tiles from %(host)s.", host=tiles.split('/')[2]) }}{% endif %}</p>{% endif %}
+{% else %}<p class="muted">{{ _("No node heard so far advertises a position.") }}</p>{% endif %}
+{% if without %}<p class="help">{% trans count=without %}{{ count }} node heard doesn't advertise a position and isn't shown.{% pluralize %}{{ count }} nodes heard don't advertise a position and aren't shown.{% endtrans %}</p>{% endif %}
+<p class="help">{{ _("Positions are only what each node advertises itself. MeshHound never works one out.") }}</p>
+</div>
+
+{% if user.role == 'admin' %}
+<h2>{{ _("Map tiles") }}</h2>
+<form method="post" action="{{ root }}/nodes/map/tiles" class="card">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <fieldset class="days"><legend class="muted">{{ _("Background") }}</legend>
+  <label><input type="radio" name="tiles" value="off" {{ 'checked' if not tiles }}> {{ _("None: drawn here, nothing leaves this network") }}</label>
+  <label><input type="radio" name="tiles" value="osm" {{ 'checked' if osm }}> {{ _("OpenStreetMap") }}</label>
+  <label><input type="radio" name="tiles" value="custom" {{ 'checked' if tiles and not osm }}> {{ _("Another tile server") }}</label></fieldset>
+  <label for="f-url">{{ _("Tile address") }}</label><input id="f-url" name="url" value="{{ tiles if tiles and not osm }}" translate="no" placeholder="https://tiles.example.com/{z}/{x}/{y}.png">
+  <p class="help">{{ _("With online tiles, the browser of everyone who opens this map asks the tile server for the map pieces it shows. The server then sees their IP address, the area on the map, and this MeshHound's address (not the page). Positions of nodes are never sent.") }}</p>
+  <div class="actions"><button class="primary">{{ _("Save") }}</button></div>
+</form>{% endif %}
+{% endblock %}

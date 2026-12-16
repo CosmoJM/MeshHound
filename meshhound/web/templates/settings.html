@@ -8,7 +8,7 @@
   <div><label for="f-retention_days">{{ _("Keep history for (days)") }}</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}" inputmode="numeric">
     <div class="help">{{ _("Uptime summaries, the event log, mesh messages and sent alerts. 90 or more keeps 90-day uptime.") }}</div></div>
   <div><label for="f-raw_retention_days">{{ _("Keep every single check for (days)") }}</label><input id="f-raw_retention_days" name="raw_retention_days" value="{{ s.raw_retention_days }}" inputmode="numeric">
-    <div class="help">{{ _("The detailed check list on each monitor's page. Uptime doesn't need them.") }}</div></div></div>
+    <div class="help">{{ _("The detailed check list on each monitor's page, and each time a mesh node was heard. Uptime doesn't need them.") }}</div></div></div>
   {% set langs = languages() %}{% if langs|length > 1 %}<label for="f-language">{{ _("Language of the pages") }}</label><select id="f-language" name="language">
     {% for code, name in langs.items() %}<option value="{{ code }}" lang="{{ code }}" {{ 'selected' if code == lang() }}>{{ name }}</option>{% endfor %}</select>
     <div class="help">{{ _("For everyone who uses this MeshHound. Mesh and Apprise alerts and the event log stay in English.") }}</div>{% endif %}

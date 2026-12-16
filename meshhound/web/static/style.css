@@ -169,3 +169,13 @@ pre.preview{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0}pre.pre
 .stale:empty{padding:0;border:0;box-shadow:none}
 @media (prefers-color-scheme:light){:root.auto .stale{background:#fde4e4}}
 .install{display:flex;gap:.2rem;margin-left:auto;flex-shrink:0}.install[hidden]{display:none}
+/* nodes and map (T-307) */
+svg.mini{width:120px;height:28px;display:block}svg.mini polyline{fill:none;stroke:var(--orange);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.map{position:relative;width:100%;overflow:hidden;background:var(--navy);border:1px solid var(--line);border-radius:10px}
+.map img{position:absolute;max-width:none;pointer-events:none}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map .grid line{stroke:var(--line);stroke-width:1}.map .link{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 3}
+.map .node circle{fill:var(--muted);stroke:var(--navy);stroke-width:2}.map .node text{fill:var(--text);font-size:.8125rem;paint-order:stroke;stroke:var(--navy);stroke-width:3px}
+.map .t2 circle{fill:var(--up)}.map .t3 circle{fill:var(--pending)}.map .own circle{fill:var(--orange)}
+.map .scale line{stroke:var(--text);stroke-width:2}.map .scale text{fill:var(--text);font-size:.75rem}
+.key{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:var(--muted);vertical-align:middle}
+.key.t2{background:var(--up)}.key.t3{background:var(--pending)}.key.own{background:var(--orange)}

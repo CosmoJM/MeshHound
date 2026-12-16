@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% block title %}{{ n.name or n.pubkey[:12] }} · MeshHound{% endblock %}
+{% block content %}
+<p><a href="{{ root }}/nodes">← {{ _("Nodes heard") }}</a></p>
+<h1>{{ n.name or n.pubkey[:12] }} <span class="pill off">{{ n.type_name }}</span></h1>
+<div class="card">
+  <div class="row">
+    <div><div class="muted">{{ _("Last heard") }}</div>{{ n.last_heard|ago }}</div>
+    <div><div class="muted">{{ _("First heard") }}</div>{{ n.first_heard|clock }}</div>
+    <div><div class="muted">{{ _("Heard in the last 24 hours") }}</div>{{ heard_day }}</div>
+    <div><div class="muted">{{ _("Hops") }}</div>{{ n.path_len if n.path_len is not none else '–' }}</div>
+    <div><div class="muted">{{ _("Signal") }}</div>{% if n.snr is not none %}SNR {{ n.snr }} dB{% endif %}{% if n.rssi is not none %} · RSSI {{ n.rssi }}{% endif %}{% if n.snr is none and n.rssi is none %}–{% endif %}</div>
+    <div><div class="muted">{{ _("Position") }}</div>{% if n.located %}<a href="{{ root }}/nodes/map">{{ '%.4f, %.4f'|format(n.lat, n.lon) }}</a>{% else %}{{ _("not advertised") }}{% endif %}</div>
+  </div>
+  <div class="help mono">{{ n.pubkey }}</div>
+  {% if charts %}<div class="sparks">{% for c in charts %}
+    <figure class="spark"><figcaption>{{ c.label }}: {{ c.last }} {{ c.unit }} <span class="muted">{{ _("(7 days: %(lo)s to %(hi)s)", lo=c.lo, hi=c.hi) }}</span></figcaption>
+    <svg viewBox="0 0 300 56" role="img" aria-label="{{ _('%(label)s over the last 7 days, from %(lo)s to %(hi)s %(unit)s, now %(last)s', label=c.label, lo=c.lo, hi=c.hi, unit=c.unit, last=c.last) }}"><polyline points="{{ c.points }}"/></svg></figure>
+  {% endfor %}</div>{% else %}<p class="help">{{ _("The signal trend appears once the node has been heard twice with a signal reading.") }}</p>{% endif %}
+</div>
+
+{% if n.type == 2 or neighbours %}
+<h2>{{ _("Neighbours") }}</h2>
+<div class="card">
+{% if neighbours %}<div class="table-wrap"><table><tr><th>{{ _("Node") }}</th><th>{{ _("Heard by it") }}</th><th>SNR</th></tr>
+{% for nb in neighbours %}<tr><td>{% if nb.node %}<a href="{{ root }}/nodes/{{ nb.node.pubkey }}">{{ nb.node.name or nb.node.pubkey[:12] }}</a>{% else %}<span class="mono">{{ nb.prefix }}…</span>{% endif %}</td>
+<td>{{ _("%(duration)s before", duration=human_duration(nb.secs_ago)) if nb.secs_ago is not none else '–' }}</td><td>{{ nb.snr if nb.snr is not none else '–' }} dB</td></tr>{% endfor %}</table></div>
+<p class="help">{{ _("The nodes this repeater hears directly, as it reported them %(when)s. Times are counted back from then.", when=asked|ago) }}</p>
+{% else %}<p class="muted">{{ _("Not asked yet.") }}</p>{% endif %}
+{% if user.role == 'admin' and n.type == 2 %}
+<form method="post" action="{{ root }}/nodes/{{ n.pubkey }}/neighbours" data-confirm="{{ _('Ask %(name)s for its neighbours? This sends one request over the mesh and the repeater sends one answer back. Both use airtime that everyone on the mesh shares.', name=n.name or n.pubkey[:12]) }}">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <div class="actions"><button class="ghost" {{ 'disabled' if not connected or not budget_left }}>{{ _("Ask for its neighbours") }}</button></div>
+  <p class="help">{{ _("One request and one answer over the mesh, counted in the hourly mesh budget (%(n)s left this hour). MeshHound logs in first with the password of a repeater health monitor for this node, if there is one.", n=budget_left) }}{% if not connected %} {{ _("The radio isn't connected.") }}{% endif %}</p>
+</form>{% endif %}
+</div>{% endif %}
+
+<h2>{{ _("Recently heard") }}</h2>
+<div class="card">{% if recent %}<div class="table-wrap"><table><tr><th>{{ _("Time") }}</th><th>{{ _("From") }}</th><th>SNR</th><th>RSSI</th><th>{{ _("Hops") }}</th></tr>
+{% for r in recent %}<tr><td>{{ r.ts|clock }}</td><td>{{ {'advert': _('advert'), 'path': _('path update'), 'msg': _('message'), 'answer': _('answer')}.get(r.kind, r.kind) }}</td><td>{{ r.snr if r.snr is not none else '–' }}</td><td>{{ r.rssi if r.rssi is not none else '–' }}</td><td>{{ r.hops if r.hops is not none else '–' }}</td></tr>{% endfor %}</table></div>
+{% else %}<p class="muted">{{ _("Nothing in the last %(n)s days.", n=days) }}</p>{% endif %}</div>
+{% endblock %}

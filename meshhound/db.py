@@ -161,6 +161,26 @@ MIGRATIONS: list[str] = [
         browser TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
     ALTER TABLE outbox ADD COLUMN link TEXT;
     """,
+    # 17: mesh insight (T-307): each time a node was heard (one row a minute at most) and hourly sums of the same for
+    # the charts, the position it advertises (never one it didn't), and the neighbours a repeater last reported (its
+    # own list; prefix = the first bytes of each neighbour's key)
+    """
+    CREATE TABLE mesh_heard (
+        pubkey TEXT NOT NULL, ts REAL NOT NULL, kind TEXT NOT NULL, snr REAL, rssi REAL, hops INTEGER);
+    CREATE INDEX mesh_heard_node ON mesh_heard(pubkey, ts);
+    CREATE INDEX mesh_heard_ts ON mesh_heard(ts);
+    CREATE TABLE mesh_heard_hourly (
+        pubkey TEXT NOT NULL, hour INTEGER NOT NULL, n INTEGER NOT NULL,
+        snr_sum REAL NOT NULL DEFAULT 0, snr_n INTEGER NOT NULL DEFAULT 0,
+        rssi_sum REAL NOT NULL DEFAULT 0, rssi_n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (pubkey, hour)) WITHOUT ROWID;
+    CREATE INDEX mesh_heard_hourly_hour ON mesh_heard_hourly(hour);
+    ALTER TABLE mesh_nodes ADD COLUMN lat REAL;
+    ALTER TABLE mesh_nodes ADD COLUMN lon REAL;
+    CREATE TABLE mesh_neighbours (
+        pubkey TEXT NOT NULL, prefix TEXT NOT NULL, snr REAL, secs_ago INTEGER, asked REAL NOT NULL,
+        PRIMARY KEY (pubkey, prefix)) WITHOUT ROWID;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -203,6 +223,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "prefix": "homeassistant",
     },
     "push_private_endpoints": False,  # browser push may post to private/local addresses (self-hosted push service)
+    "map_tiles": "",  # online map tiles for the nodes map (T-307): "" = off (the map is drawn offline), or a tile URL
     "metrics": "token",  # Prometheus /metrics (T-311): off, token (an API token or a login) or open (no login)
     "setup_step": "done",  # setup wizard progress (T-214): a step name, "done" or "skipped"; new installs start at radio
 }
@@ -296,6 +317,10 @@ class DB:
         await self.conn.execute("DELETE FROM results_hourly WHERE hour < ?", (cut,))
         for table, col in (("events", "ts"), ("mesh_messages", "ts"), ("node_stats", "ts")):
             await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))  # nosec B608  # literal names
+        # the heard log is raw data, like single check results; its hourly sums and neighbour lists go with the rest
+        await self.conn.execute("DELETE FROM mesh_heard WHERE ts < ?", (now - min(raw_days or days, days) * 86400,))
+        await self.conn.execute("DELETE FROM mesh_heard_hourly WHERE hour < ?", (cut,))
+        await self.conn.execute("DELETE FROM mesh_neighbours WHERE asked < ?", (cut,))
         await self.conn.execute(
             "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped','summarized','interrupted') AND created < ?",
             (cut,),

@@ -333,6 +333,7 @@ class Hub:
             on_message=self._on_mesh_message, on_status=self._on_radio_status, on_heard=self._on_node_heard
         )
         self.nodes: dict[str, dict] = {}  # public key -> mesh_nodes row: when MeshHound last heard each node
+        self._heard_logged: dict[str, tuple[float, bool]] = {}  # key -> when last logged, whether with a signal
         self._tasks: dict[int, asyncio.Task] = {}
         self._bg: list[asyncio.Task] = []
         self._pending: list[Change] = []
@@ -1419,20 +1420,79 @@ class Hub:
             return fit_bytes(f"MH: all {up} OK", limit)
         return fit_bytes(f"MH: {up} OK, DOWN: " + _name_list(down, limit - 20), limit)
 
+    HEARD_LOG_GAP = 60.0  # the heard log keeps one row a minute per node (the same advert arrives over many paths)
+
     async def _on_node_heard(self, h: dict) -> None:
         now = time.time()
         pk = h["public_key"]
         n = self.nodes.get(pk) or {"pubkey": pk, "first_heard": now}
         n.update({k: h[k] for k in ("name", "type", "snr", "rssi", "path_len") if h.get(k) is not None})
+        if h.get("lat") is not None and h.get("lon") is not None:  # only what the node itself advertised
+            n["lat"], n["lon"] = round(float(h["lat"]), 6), round(float(h["lon"]), 6)
         n["last_heard"] = now
         self.nodes[pk] = n
+        cols = ("pubkey", "name", "type", "first_heard", "last_heard", "snr", "rssi", "path_len", "lat", "lon")
         await self.db.execute(
-            "INSERT INTO mesh_nodes(pubkey, name, type, first_heard, last_heard, snr, rssi, path_len) "
-            "VALUES(?, ?, ?, ?, ?, ?, ?, ?) "
+            f"INSERT INTO mesh_nodes({', '.join(cols)}) VALUES({', '.join('?' * len(cols))}) "  # nosec B608
             "ON CONFLICT(pubkey) DO UPDATE SET name=excluded.name, type=excluded.type, last_heard=excluded.last_heard, "
-            "snr=excluded.snr, rssi=excluded.rssi, path_len=excluded.path_len",
-            [n.get(k) for k in ("pubkey", "name", "type", "first_heard", "last_heard", "snr", "rssi", "path_len")],
+            "snr=excluded.snr, rssi=excluded.rssi, path_len=excluded.path_len, lat=excluded.lat, lon=excluded.lon",
+            [n.get(k) for k in cols],
         )
+        signal = h.get("snr") is not None or h.get("rssi") is not None
+        last, had_signal = self._heard_logged.get(pk, (0.0, False))
+        if now - last >= self.HEARD_LOG_GAP or (signal and not had_signal):
+            self._heard_logged[pk] = (now, signal)
+            snr, rssi = h.get("snr"), h.get("rssi")
+            await self.db.conn.execute(
+                "INSERT INTO mesh_heard(pubkey, ts, kind, snr, rssi, hops) VALUES(?, ?, ?, ?, ?, ?)",
+                (pk, now, str(h.get("kind") or "answer")[:8], snr, rssi, h.get("path_len")),
+            )
+            await self.db.conn.execute(  # the charts read these: at most 24 rows a day per node, however busy
+                "INSERT INTO mesh_heard_hourly(pubkey, hour, n, snr_sum, snr_n, rssi_sum, rssi_n) "
+                "VALUES(?, ?, 1, ?, ?, ?, ?) ON CONFLICT(pubkey, hour) DO UPDATE SET n=n+1, "
+                "snr_sum=snr_sum+excluded.snr_sum, snr_n=snr_n+excluded.snr_n, "
+                "rssi_sum=rssi_sum+excluded.rssi_sum, rssi_n=rssi_n+excluded.rssi_n",
+                (pk, int(now // 3600 * 3600), snr or 0, int(snr is not None), rssi or 0, int(rssi is not None)),
+            )
+            await self.db.conn.commit()
+
+    async def ask_neighbours(self, pubkey: str, who: str) -> tuple[bool, str]:
+        """Ask a repeater for its neighbour list (T-307): one request over the mesh, so it counts against the hourly
+        budget. Logs in first with the password of a repeater health monitor for it, when there is one."""
+        s = await self.db.settings()
+        n, _ = await self._mesh_sent_last_hour()
+        if n >= int(s.get("mesh_budget_per_hour") or 10):
+            return False, "budget"
+        password = ""
+        contact = self.radio.contact_by_prefix(pubkey) or {}
+        name = (self.nodes.get(pubkey) or {}).get("name") or contact.get("adv_name") or pubkey[:12]
+        for m in await self.db.all("SELECT config FROM monitors WHERE type='mesh_repeater'"):
+            cfg = loads(m["config"])
+            node = str(cfg.get("node") or "").strip().lower()
+            if node and (pubkey.startswith(node) or node == name.lower()) and cfg.get("password"):
+                try:
+                    password = self.db.vault.open(cfg["password"])
+                except VaultError:
+                    pass
+                break
+        if password and pubkey[:12] not in self.radio.room_logins:
+            ok, why = await self.radio.login(pubkey, password)
+            if not ok:
+                return False, f"login: {why}"
+        res, why = await self.radio.request_neighbours(pubkey)
+        await self._log_tx("radio", {}, f"neighbours? {name}"[:60], "answered" if res else "failed: " + why)
+        await self.db.log("admin", f"{who} asked {name} for its neighbours: {'answered' if res else why}")
+        if res is None:
+            return False, why
+        asked = time.time()
+        await self.db.execute("DELETE FROM mesh_neighbours WHERE pubkey=?", (pubkey,))
+        for nb in res["neighbours"]:
+            await self.db.conn.execute(
+                "INSERT OR REPLACE INTO mesh_neighbours(pubkey, prefix, snr, secs_ago, asked) VALUES(?, ?, ?, ?, ?)",
+                (pubkey, nb["prefix"][:64], nb["snr"], nb["secs_ago"], asked),
+            )
+        await self.db.conn.commit()
+        return True, str(res["total"])
 
     # --- housekeeping --------------------------------------------------------
     async def _housekeeping(self) -> None:

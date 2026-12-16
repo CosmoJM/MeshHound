@@ -33,6 +33,7 @@ NEEDED_COMMANDS = (
     "send_login",
     "req_status_sync",
     "req_telemetry_sync",
+    "req_neighbours_sync",
     "send_advert",
 )
 NEEDED_METHODS = ("connect", "disconnect", "subscribe", "start_auto_message_fetching")

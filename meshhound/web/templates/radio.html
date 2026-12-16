@@ -43,7 +43,8 @@
 </div>
 <h2>{{ _("Contacts (%(n)s)", n=contacts|length) }}</h2>
 <div class="card"><div class="table-wrap"><table><tr><th>{{ _("Name") }}</th><th>{{ _("Type") }}</th><th>{{ _("Last heard") }}</th><th>{{ _("Signal") }}</th><th>{{ _("Key") }}</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:_('companion'),2:_('repeater'),3:_('room'),4:_('sensor')}.get(c.type, c.type) }}</td><td>{{ c.heard.last_heard|ago }}</td><td>{% if c.heard.snr is not none %}SNR {{ c.heard.snr }} dB{% endif %}{% if c.heard.rssi is not none %} · RSSI {{ c.heard.rssi }}{% endif %}{% if c.heard.path_len is not none %} · {% trans count=c.heard.path_len %}{{ count }} hop{% pluralize %}{{ count }} hops{% endtrans %}{% endif %}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table></div>
-<p class="help">{{ _("Last heard is when this MeshHound's radio last received an advert or message from the node.") }}</p></div>
+<p class="help">{{ _("Last heard is when this MeshHound's radio last received an advert or message from the node.") }}</p>
+<p class="actions"><a class="btn ghost" href="{{ root }}/nodes">{{ _("Every node heard, with signal trends") }}</a> <a class="btn ghost" href="{{ root }}/nodes/map">{{ _("Map") }}</a></p></div>
 {% endif %}
 
 {% if user.role == 'admin' %}

@@ -17,7 +17,7 @@
     <a href="{{ root }}/" class="{{ 'on' if path == '/' or path.startswith('/monitors') or path.startswith('/maintenance') }}">{{ _("Status") }}</a>
     <a href="{{ root }}/incidents" class="{{ 'on' if path.startswith('/incidents') }}">{{ _("Incidents") }}</a>
     {% if user.can_chat or user.role == 'admin' %}<a href="{{ root }}/chat" class="{{ 'on' if path.startswith('/chat') }}">{{ _("Chat") }}</a>{% endif %}
-    <a href="{{ root }}/radio" class="{{ 'on' if path.startswith('/radio') }}">{{ _("Radio") }}</a>
+    <a href="{{ root }}/radio" class="{{ 'on' if path.startswith('/radio') or path.startswith('/nodes') }}">{{ _("Radio") }}</a>
     {% if user.role == 'admin' %}
     <a href="{{ root }}/alerts" class="{{ 'on' if path.startswith('/alerts') }}">{{ _("Alerts") }}</a>
     <a href="{{ root }}/events" class="{{ 'on' if path.startswith('/events') or path.startswith('/audit') }}">{{ _("Log") }}</a>

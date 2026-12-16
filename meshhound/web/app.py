@@ -41,7 +41,7 @@ from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
-from . import api, charts, wizard
+from . import api, charts, nodes, wizard
 from .charts import sparkline
 from .dashboard import group_monitors
 from .rootpath import RootPathMiddleware, app_path, root_of
@@ -2220,6 +2220,7 @@ def create_app(
         return r
 
     api.register(app, reader=reader, user=user, form=form, page=page, go=go)
+    nodes.register(app, user=user, form=form, page=page, go=go)
 
     @app.get("/healthz", response_class=PlainTextResponse)
     async def healthz():

@@ -33,6 +33,13 @@ def open_channel(idx: int, name: str, secret: Any) -> bool:
     return bytes(secret) == PUBLIC_CHANNEL_KEY or bytes(secret) in derived
 
 
+def advertised_position(lat: Any, lon: Any) -> bool:
+    """Whether a node's advert carried a real position: numbers on the globe, and not 0,0 (MeshCore's "none")."""
+    if not isinstance(lat, int | float) or not isinstance(lon, int | float):
+        return False
+    return -90 <= lat <= 90 and -180 <= lon <= 180 and (lat, lon) != (0, 0)
+
+
 RADIO_TYPES = {  # translated where the pages show them
     "none": N_("No radio (mesh alerts disabled)"),
     "ble": N_("Bluetooth (BlueZ, most Linux boxes)"),
@@ -279,7 +286,7 @@ class RadioManager:
                 sender = (author or {}).get("adv_name") or p["signature"]
             msg.update(kind="dm", channel_idx=None, peer=prefix, sender=sender, text=text)
             if c:
-                await self._heard(c["public_key"], snr=p.get("SNR"))
+                await self._heard(c["public_key"], kind="msg", snr=p.get("SNR"))
         if self.on_message:
             await self.on_message(msg)
 
@@ -291,16 +298,20 @@ class RadioManager:
                 return
             await self._heard(
                 p["adv_key"],
+                kind="advert",
                 name=p.get("adv_name"),
                 type=p.get("adv_type"),
                 snr=p.get("snr"),
                 rssi=p.get("rssi"),
                 path_len=p.get("path_len"),
+                lat=p.get("adv_lat"),
+                lon=p.get("adv_lon"),
             )
         elif p.get("public_key"):
             plen = p.get("out_path_len")
             await self._heard(
                 p["public_key"],
+                kind="path" if getattr(getattr(ev, "type", None), "name", "") == "PATH_UPDATE" else "advert",
                 name=p.get("adv_name"),
                 type=p.get("type"),
                 path_len=plen if isinstance(plen, int) and plen >= 0 else None,
@@ -313,6 +324,11 @@ class RadioManager:
         info.setdefault("name", None)
         info["name"] = info["name"] or c.get("adv_name")
         info["type"] = info.get("type") if info.get("type") is not None else c.get("type")
+        info.setdefault("kind", "answer")
+        if info.get("lat") is None and info.get("lon") is None:  # what the node's last advert said, if anything
+            info["lat"], info["lon"] = c.get("adv_lat"), c.get("adv_lon")
+        if not advertised_position(info.get("lat"), info.get("lon")):
+            info["lat"] = info["lon"] = None
         try:
             await self.on_heard({"public_key": pubkey.lower(), **info})
         except Exception:
@@ -541,6 +557,19 @@ class RadioManager:
             return None, "no answer"
         await self._heard(contact["public_key"])
         return r, "ok"
+
+    async def request_neighbours(self, pubkey: str) -> tuple[dict | None, str]:
+        """Ask a repeater which nodes it hears directly: one request and one answer (as many as the
+        repeater fits in it). Returns ({"total": n, "neighbours": [{prefix, secs_ago, snr}]}, "ok"), or (None, why)."""
+        r, why = await self._node_request(pubkey, "req_neighbours_sync")
+        if not isinstance(r, dict):
+            return None, why if r is None else "no answer"
+        out = [
+            {"prefix": str(n.get("pubkey") or "").lower(), "secs_ago": n.get("secs_ago"), "snr": n.get("snr")}
+            for n in r.get("neighbours") or []
+            if n.get("pubkey")
+        ]
+        return {"total": r.get("neighbours_count", len(out)), "neighbours": out}, "ok"
 
     async def send_advert(self, flood: bool = False) -> bool:
         mc = self.mc

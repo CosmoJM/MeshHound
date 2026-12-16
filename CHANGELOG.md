@@ -26,6 +26,17 @@ The big hardening and features release. Highlights:
 - Mesh node monitors: leave **Down if not heard for** blank to get 13 hours for repeaters and room servers (they
   advertise every 12 hours) and 3 hours for other nodes.
 
+### Mesh network
+- Radio → **Every node heard** (T-307): each node the radio has heard, with its last SNR, RSSI and hops and a 7-day
+  SNR chart; a page per node with SNR and RSSI charts and the times it was heard. The heard log keeps one entry a
+  minute per node and follows **Keep every single check for**; the charts read hourly averages.
+- A map of the nodes that advertise a position, drawn offline as SVG with a scale bar. Online map tiles
+  (OpenStreetMap or another https tile server) are off until an admin turns them on, with a note on what the
+  viewers' browsers then send.
+- Admins can ask a repeater for its neighbours (one request over the mesh, confirmed first and counted in the hourly
+  budget, logging in with a repeater health monitor's password when there is one). The map joins neighbours it can
+  place with a line.
+
 ### Fixes
 - MQTT publishing could stop MeshHound from shutting down on Python 3.11 (a cancel lost inside `asyncio.wait_for`).
 - With "reduce motion" turned on, every style change ran as a near-instant transition; transitions are now off.

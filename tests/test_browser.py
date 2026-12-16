@@ -26,7 +26,7 @@ import pytest
 playwright_api = pytest.importorskip("playwright.sync_api")
 axe_api = pytest.importorskip("axe_playwright_python.sync_playwright")
 
-from tests.fakeradio import FakeCompanion  # noqa: E402
+from tests.fakeradio import FakeCompanion, fake_key  # noqa: E402
 from tests.localservers import HttpStub  # noqa: E402
 
 PASSWORD = "demo-password-1"
@@ -56,6 +56,9 @@ PAGES = (
     "/maintenance",
     "/incidents",
     "/radio",
+    "/nodes",
+    "/nodes/map",
+    "/nodes/" + fake_key("Example Repeater"),
     "/chat",
     "/events",
     "/audit",
@@ -111,7 +114,8 @@ def lab(tmp_path_factory):
     bg = Background()
     radio = FakeCompanion(name="Base")
     radio.add_contact("Example Phone")
-    radio.add_contact("Example Repeater", type=2)
+    radio.add_contact("Example Repeater", type=2, lat=45.0, lon=-100.0)  # made-up positions
+    radio.add_contact("Example Hilltop", type=2, lat=45.012, lon=-100.031)
     bg.run(radio.start())
     capture = HttpStub()
     bg.run(capture.start())
@@ -420,6 +424,8 @@ def test_pages_screenshots_and_accessibility(browser, lab, shots, view, scheme):
     page.screenshot(path=shots / f"{view}-{scheme}-login.png", full_page=True)
     findings = axe_findings(page, "/login") + sideways_scroll(page, "/login")
     login(page, base)
+    for key in list(lab["radio"].contacts):  # heard, so the node pages and the map have something to show
+        lab["bg"].run(lab["radio"].push_rx_advert(key))
     for path in PAGES:
         page.goto(base + path)
         name = path.strip("/").replace("/", "-").replace("?", "_").replace("=", "-") or "status"

@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% block title %}{{ _("Nodes") }} · MeshHound{% endblock %}
+{% block content %}
+<h1>{{ _("Nodes heard") }}</h1>
+<p class="actions"><a class="btn ghost" href="{{ root }}/nodes/map">{{ _("Map") }}</a> <a class="btn ghost" href="{{ root }}/radio">{{ _("Radio") }}</a></p>
+<div class="card">{% if nodes %}<div class="table-wrap"><table>
+<tr><th>{{ _("Name") }}</th><th>{{ _("Type") }}</th><th>{{ _("Last heard") }}</th><th>{{ _("Signal") }}</th><th>{{ _("SNR, %(n)s days", n=days) }}</th><th>{{ _("Position") }}</th></tr>
+{% for n in nodes %}<tr>
+<td><a href="{{ root }}/nodes/{{ n.pubkey }}">{{ n.name or n.pubkey[:12] }}</a></td>
+<td>{{ n.type_name }}</td>
+<td>{{ n.last_heard|ago }}</td>
+<td>{% if n.snr is not none %}SNR {{ n.snr }} dB{% endif %}{% if n.rssi is not none %} · RSSI {{ n.rssi }}{% endif %}{% if n.path_len is not none %} · {% trans count=n.path_len %}{{ count }} hop{% pluralize %}{{ count }} hops{% endtrans %}{% endif %}</td>
+<td>{% if n.spark %}<svg class="mini" viewBox="0 0 120 28" role="img" aria-label="{{ _('SNR over the last %(days)s days, from %(lo)s to %(hi)s dB', days=days, lo=n.spark.lo, hi=n.spark.hi) }}"><polyline points="{{ n.spark.points }}"/></svg>{% else %}<span class="muted">–</span>{% endif %}</td>
+<td>{{ _("advertised") if n.located else '–' }}</td>
+</tr>{% endfor %}</table></div>
+<p class="help">{{ _("Every node this MeshHound's radio has heard: from adverts, messages and answers. The trend shows the signal of each time it was heard, at most once a minute.") }}</p>
+{% elif radio.connected %}<p class="muted">{{ _("No node heard yet. Repeaters send an advert every 12 hours by default, so this list fills up over a day.") }}</p>
+{% else %}<p class="muted">{{ _("No node heard yet. Set up the radio first.") }}</p>{% endif %}</div>
+{% endblock %}

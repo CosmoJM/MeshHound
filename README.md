@@ -365,6 +365,24 @@ its **guest password**:
 MeshHound stores the password encrypted, never shows it again (leave the field blank to keep it), and leaves it out of
 the config download unless you tick **Include secrets**.
 
+## Nodes, signal and the map
+**Radio → Every node heard** lists each node this MeshHound's radio has received an advert, a message or an answer
+from: its type, when it was last heard, SNR, RSSI and hops, and a small chart of its SNR over the last 7 days. Each
+node has its own page with SNR and RSSI charts and the last 20 times it was heard. The log keeps at most one entry a
+minute per node (the same advert arrives over several paths) for as long as **Keep every single check for** under
+Settings (7 days by default); the hourly averages the charts use are kept with the rest of the history.
+
+**The map** shows the nodes whose adverts carry a position, as set by each node's owner; MeshHound never works a
+position out. It is drawn on this machine and needs no internet. An admin can add a background of online map tiles
+(OpenStreetMap or another tile server) under the map. They are off by default, because then the browser of everyone
+who opens the map asks the tile server for the pieces it shows: the server sees their IP address, the area shown and
+this MeshHound's address, though never the nodes' positions.
+
+**Neighbours.** On a repeater's page an admin can **Ask for its neighbours**: the repeater answers with the nodes it
+hears directly and their SNR, and the map draws a line between those it can place. It is one request and one answer
+over the mesh, so it asks for confirmation and counts in the hourly mesh budget. When a repeater health monitor
+watches the same repeater, MeshHound logs in with its password first.
+
 ## Reminders and on-call
 A critical monitor that stays down with nobody acknowledging it can remind you. Under **Alerts → Rules → Reminders for
 critical outages**, set how often (for example every 30 minutes) and how many reminders at most (1 to 5). Off by

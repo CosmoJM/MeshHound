@@ -70,7 +70,7 @@ CMD_GET_CHANNEL = 31
 CMD_SET_CHANNEL = 32
 CMD_SEND_BINARY_REQ = 50
 
-REQ_STATUS, REQ_TELEMETRY = 0x01, 0x03
+REQ_STATUS, REQ_TELEMETRY, REQ_NEIGHBOURS = 0x01, 0x03, 0x06
 
 # response and push codes (radio → app)
 RESP_OK = 0
@@ -93,6 +93,7 @@ PUSH_ACK = 0x82
 PUSH_MSG_WAITING = 0x83
 PUSH_LOGIN_SUCCESS = 0x85
 PUSH_LOGIN_FAILED = 0x86
+PUSH_LOG_DATA = 0x88  # every packet the radio received: SNR, RSSI and the raw packet
 PUSH_BINARY_RESPONSE = 0x8C
 
 ERR_UNSUPPORTED = 1
@@ -120,6 +121,7 @@ class Contact:
     status: dict = field(default_factory=dict)  # repeaters: fields of the status answer (see status_bytes)
     telemetry: bytes = b""  # CayenneLPP readings the node answers a telemetry request with
     answers: bool = True  # False: requests go unanswered, as when the node is out of range
+    neighbours: list = field(default_factory=list)  # repeaters: (public key, seconds ago, SNR) it reports hearing
 
 
 STATUS_FIELDS = (  # name, size, signed: the repeater status answer, as meshcore_py's parse_status reads it
@@ -322,6 +324,22 @@ class FakeCompanion:
     async def repeat_ack(self) -> None:
         """Push the last DM's ACK once more, as a late extra ACK (multi-acks) would arrive."""
         await self._push(bytes([PUSH_ACK]) + self.last_ack_code + struct.pack("<I", 420))
+
+    async def push_rx_advert(
+        self, public_key: str, snr: float = 5.25, rssi: int = -96, hops: int = 1, position: bool = True
+    ) -> None:
+        """Push the raw-packet log of a flood advert heard from a contact: SNR, RSSI, hops, and its position when it
+        has one (and `position`), as MeshCore's RX log shows every packet the radio receives."""
+        c = self.contacts[public_key]
+        c.last_advert = int(time.time())
+        has_pos = position and (c.lat or c.lon)
+        flags = c.type | 0x80 | (0x10 if has_pos else 0)
+        body = bytes.fromhex(public_key) + struct.pack("<I", c.last_advert) + bytes(64) + bytes([flags])
+        if has_pos:
+            body += struct.pack("<ii", round(c.lat * 1e6), round(c.lon * 1e6))
+        body += c.name.encode()
+        packet = bytes([0x11, hops]) + bytes(range(1, hops + 1)) + body  # flood route, advert, one-byte hop hashes
+        await self._push(bytes([PUSH_LOG_DATA]) + struct.pack("<bb", round(snr * 4), rssi) + packet)
 
     async def push_advert(self, public_key: str) -> None:
         """Push 'advert heard' for a known contact (updates its last advert time)."""
@@ -543,6 +561,12 @@ class FakeCompanion:
             body = status_bytes(contact.status)
         elif req == REQ_TELEMETRY:
             body = contact.telemetry
+        elif req == REQ_NEIGHBOURS:
+            # data: version, count, offset (2), order (1), prefix length (1), random (4)
+            count, offset, plen = args[34], int.from_bytes(args[35:37], "little"), args[38]
+            page = contact.neighbours[offset : offset + min(count, 15)]
+            body = struct.pack("<hh", len(contact.neighbours), len(page))
+            body += b"".join(bytes.fromhex(k)[:plen] + struct.pack("<ib", ago, round(snr * 4)) for k, ago, snr in page)
         else:
             return
         self._later(self.ack_delay, self._push(bytes([PUSH_BINARY_RESPONSE, 0]) + tag + body))

@@ -25,7 +25,7 @@ ADMIN = "admin"  # admins only
 API = "api"  # any logged-in account, or a read-only API token (GET only); anonymous gets 401, not the login page
 SESSION = (USER, CHAT, ADMIN, API)
 
-# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} {snap} {tok} are filled from the
+# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} {snap} {tok} {node} are filled from the
 # World below.
 # The static mount is listed as ("MOUNT", prefix).
 ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
@@ -56,6 +56,9 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/api/docs"): (USER, ("/api/docs",)),  # a page: a login, never a token
     ("GET", "/monitors/{mid}"): (USER, ("/monitors/{mid}",)),
     ("GET", "/radio"): (USER, ("/radio",)),
+    ("GET", "/nodes"): (USER, ("/nodes",)),
+    ("GET", "/nodes/map"): (USER, ("/nodes/map",)),
+    ("GET", "/nodes/{key}"): (USER, ("/nodes/{node}",)),
     ("GET", "/maintenance"): (USER, ("/maintenance",)),
     ("GET", "/incidents"): (USER, ("/incidents",)),
     ("GET", "/account"): (USER, ("/account",)),
@@ -102,6 +105,8 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
         tuple(f"/setup/{s}" for s in ("radio", "channel", "target", "monitors", "done")),
     ),
     ("POST", "/radio/settings"): (ADMIN, ("/radio/settings",)),
+    ("POST", "/nodes/map/tiles"): (ADMIN, ("/nodes/map/tiles",)),
+    ("POST", "/nodes/{key}/neighbours"): (ADMIN, ("/nodes/{node}/neighbours",)),
     ("POST", "/radio/{action}"): (ADMIN, ("/radio/advert", "/radio/refresh", "/radio/channel", "/radio/unpair")),
     ("GET", "/events"): (ADMIN, ("/events",)),
     ("GET", "/audit"): (ADMIN, ("/audit",)),
@@ -247,7 +252,9 @@ def build_world(client: TestClient, db_path: str, plain_users: bool = True) -> W
     ((tok,),) = w.sql("SELECT id FROM api_tokens")
     w.call("POST", "/settings/backups/snapshot", "admin", t)
     (snap,) = os.listdir(os.path.join(os.path.dirname(db_path), "backups"))
-    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token, "snap": snap, "tok": tok}
+    node = "ab" * 32  # a mesh node heard once, made up
+    w.sql("INSERT INTO mesh_nodes(pubkey, name, type, first_heard, last_heard) VALUES(?, 'Hill', 2, 1, 1)", (node,))
+    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token, "snap": snap, "tok": tok, "node": node}
     return w
 
 
@@ -280,7 +287,9 @@ def empty(tmp_path_factory):
     d = tmp_path_factory.mktemp("empty")
     with TestClient(create_app(str(d / "e.db"), str(d))) as c:
         yield World(
-            c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x", "snap": "x", "tok": 1}
+            c,
+            str(d / "e.db"),
+            ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x", "snap": "x", "tok": 1, "node": "ab" * 32},
         )
 
 

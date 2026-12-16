@@ -268,6 +268,22 @@ def world(tmp_path, pseudo):
             r = w.call("POST", "/settings/general", "admin", admin_csrf, data={**general, "language": PSEUDO})
             assert r.status_code == 303
             assert c.app.state.language == PSEUDO
+            # the node in build_world, heard with a signal, at a made-up position, with a neighbour (T-307)
+            now, node = time.time(), w.ids["node"]
+            w.sql("UPDATE mesh_nodes SET lat=45.0, lon=-100.0, snr=5.5, path_len=1 WHERE pubkey=?", (node,))
+            for i in range(3):
+                w.sql(
+                    "INSERT INTO mesh_heard(pubkey, ts, kind, snr, rssi, hops) VALUES(?, ?, 'advert', ?, -95, 1)",
+                    (node, now - 600 * i, 5.0 + i),
+                )
+                w.sql(
+                    "INSERT INTO mesh_heard_hourly VALUES(?, ?, 1, ?, 1, -95, 1)",
+                    (node, int(now // 3600 - i) * 3600, 5.0 + i),
+                )
+            w.sql(
+                "INSERT INTO mesh_neighbours(pubkey, prefix, snr, secs_ago, asked) VALUES(?, 'cdcdcdcd', 3.25, 90, ?)",
+                (node, now),
+            )
             yield w, fake
         finally:
             c.portal.call(fake.stop)

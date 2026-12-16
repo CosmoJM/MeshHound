@@ -78,6 +78,17 @@ the firmware version and board.
 - [ ] Last heard: a node with a wrong or zero clock (for example a repeater that has lost its time after a power cut)
   is still reported correctly.
 
+- [ ] Heard log and positions (T-307): a repeater with a position set shows on the map at that position after its
+  flood advert, and one without a position doesn't show. Check which firmware versions send the RX log event with
+  the position (advert flag 0x10); without it, the position comes from the contact list after a refresh.
+- [ ] Heard log on a busy mesh: with 50+ nodes in range for a day, the log grows by at most one row a minute per node,
+  the Nodes page stays quick on a Pi Zero 2 W, and idle RAM stays under 80 MB.
+- [ ] Neighbours (T-307): **Ask for its neighbours** on a real repeater (admin login, then guest login, then a v1.19
+  read-only password) returns the list the repeater's CLI shows (`neighbors`); note how many fit in one answer, the
+  order they come in, and how long a repeater two or three hops away takes to answer.
+- [ ] Map tiles: with OpenStreetMap tiles on, the tiles load from a phone on mobile data and from a desktop browser,
+  and the requests carry only this MeshHound's origin as the referrer.
+
 ## Small boards
 - [ ] Ping (T-209) on Raspberry Pi OS and on the Cloud Key: unprivileged ICMP works without the `ping` command, and an
   IPv6 ping to the router's link or ULA address answers.

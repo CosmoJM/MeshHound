@@ -9,10 +9,17 @@ msgid_plural "%(count)s events"
 msgstr[0] ""
 msgstr[1] ""
 
-#: meshhound/web/templates/radio.html
+#: meshhound/web/templates/nodes.html meshhound/web/templates/radio.html
 #, python-format
 msgid "%(count)s hop"
 msgid_plural "%(count)s hops"
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/nodes_map.html
+#, python-format
+msgid "%(count)s node heard doesn't advertise a position and isn't shown."
+msgid_plural "%(count)s nodes heard don't advertise a position and aren't shown."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -45,6 +52,11 @@ msgstr ""
 msgid "%(duration)s ago"
 msgstr ""
 
+#: meshhound/web/templates/node.html
+#, python-format
+msgid "%(duration)s before"
+msgstr ""
+
 #: meshhound/web/app.py
 #, python-format
 msgid "%(error)s Nothing was changed."
@@ -60,7 +72,7 @@ msgstr ""
 msgid "%(failed)s of %(checks)s checks failed; failures are shaded."
 msgstr ""
 
-#: meshhound/web/templates/monitor.html
+#: meshhound/web/templates/monitor.html meshhound/web/templates/node.html
 #, python-format
 msgid "%(label)s over the last 7 days, from %(lo)s to %(hi)s %(unit)s, now %(last)s"
 msgstr ""
@@ -147,7 +159,7 @@ msgstr ""
 msgid "%(when)s by %(name)s"
 msgstr ""
 
-#: meshhound/web/templates/monitor.html
+#: meshhound/web/templates/monitor.html meshhound/web/templates/node.html
 #, python-format
 msgid "(7 days: %(lo)s to %(hi)s)"
 msgstr ""
@@ -522,6 +534,10 @@ msgstr ""
 msgid "An on-call list: the next person hears about it if the first doesn't act. People set up their own alerts on their Account page. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit."
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "Another tile server"
+msgstr ""
+
 #: meshhound/web/templates/alerts.html
 msgid "Answer <code>!status</code> on private alert channels"
 msgstr ""
@@ -559,6 +575,15 @@ msgstr ""
 msgid "Arrange"
 msgstr ""
 
+#: meshhound/web/templates/node.html
+#, python-format
+msgid "Ask %(name)s for its neighbours? This sends one request over the mesh and the repeater sends one answer back. Both use airtime that everyone on the mesh shares."
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "Ask for its neighbours"
+msgstr ""
+
 #: meshhound/web/templates/setup.html
 msgid "At least 10 characters."
 msgstr ""
@@ -586,6 +611,10 @@ msgstr ""
 
 #: meshhound/web/templates/channel_created.html
 msgid "Back to radio"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+msgid "Background"
 msgstr ""
 
 #: meshhound/web/templates/settings.html
@@ -1183,6 +1212,14 @@ msgstr ""
 msgid "Every monitor"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Every node heard, with signal trends"
+msgstr ""
+
+#: meshhound/web/templates/nodes.html
+msgid "Every node this MeshHound's radio has heard: from adverts, messages and answers. The trend shows the signal of each time it was heard, at most once a minute."
+msgstr ""
+
 #: meshhound/web/templates/maintenance.html
 #: meshhound/web/templates/settings.html
 msgid "Every week"
@@ -1215,6 +1252,10 @@ msgstr ""
 #: meshhound/web/templates/dashboard.html
 #, python-format
 msgid "Finish setting up MeshHound: <a href=\"%(root)s/setup/%(setup)s\">continue setup</a>"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "First heard"
 msgstr ""
 
 #: meshhound/web/templates/setup.html
@@ -1254,6 +1295,7 @@ msgid "Friday"
 msgstr ""
 
 #: meshhound/web/templates/account.html meshhound/web/templates/audit.html
+#: meshhound/web/templates/node.html
 msgid "From"
 msgstr ""
 
@@ -1302,6 +1344,14 @@ msgstr ""
 msgid "Have your job call this URL (GET or POST) every run. Add <code>?status=down&amp;msg=…</code> to report a failure."
 msgstr ""
 
+#: meshhound/web/templates/node.html
+msgid "Heard by it"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "Heard in the last 24 hours"
+msgstr ""
+
 #: meshhound/web/templates/_history.html
 msgid "History"
 msgstr ""
@@ -1312,6 +1362,10 @@ msgstr ""
 
 #: meshhound/web/templates/settings.html
 msgid "Home Assistant discovery"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "Hops"
 msgstr ""
 
 #: meshhound/web/templates/_radio_connection.html
@@ -1428,6 +1482,7 @@ msgstr ""
 msgid "Last change"
 msgstr ""
 
+#: meshhound/web/templates/node.html meshhound/web/templates/nodes.html
 #: meshhound/web/templates/radio.html
 msgid "Last heard"
 msgstr ""
@@ -1578,6 +1633,29 @@ msgstr ""
 msgid "Manage"
 msgstr ""
 
+#: meshhound/web/templates/nodes.html meshhound/web/templates/nodes_map.html
+#: meshhound/web/templates/radio.html
+msgid "Map"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+#, python-format
+msgid "Map of %(n)s nodes that advertise a position"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+msgid "Map tiles"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+#, python-format
+msgid "Map tiles from %(host)s."
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+msgid "Map tiles © <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors."
+msgstr ""
+
 #: meshhound/web/templates/chat.html
 msgid "Mesh chat"
 msgstr ""
@@ -1726,8 +1804,8 @@ msgstr ""
 #: meshhound/web/templates/_target_new.html meshhound/web/templates/alerts.html
 #: meshhound/web/templates/dashboard.html
 #: meshhound/web/templates/maintenance.html
-#: meshhound/web/templates/monitor_edit.html meshhound/web/templates/radio.html
-#: meshhound/web/templates/settings.html
+#: meshhound/web/templates/monitor_edit.html meshhound/web/templates/nodes.html
+#: meshhound/web/templates/radio.html meshhound/web/templates/settings.html
 msgid "Name"
 msgstr ""
 
@@ -1737,6 +1815,10 @@ msgstr ""
 
 #: meshhound/web/templates/settings.html
 msgid "Name of this MeshHound"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "Neighbours"
 msgstr ""
 
 #: meshhound/web/templates/api_token_new.html
@@ -1814,6 +1896,27 @@ msgstr ""
 msgid "No monitors yet."
 msgstr ""
 
+#: meshhound/web/nodes.py
+#, python-format
+msgid "No neighbour list: %(why)s"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+msgid "No node heard so far advertises a position."
+msgstr ""
+
+#: meshhound/web/templates/nodes.html
+msgid "No node heard yet. Repeaters send an advert every 12 hours by default, so this list fills up over a day."
+msgstr ""
+
+#: meshhound/web/templates/nodes.html
+msgid "No node heard yet. Set up the radio first."
+msgstr ""
+
+#: meshhound/web/nodes.py
+msgid "No node with that key has been heard"
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "No other sessions were open."
 msgstr ""
@@ -1846,8 +1949,17 @@ msgstr ""
 msgid "No tokens yet."
 msgstr ""
 
-#: meshhound/web/templates/radio.html
+#: meshhound/web/templates/node.html meshhound/web/templates/radio.html
 msgid "Node"
+msgstr ""
+
+#: meshhound/web/templates/nodes.html
+msgid "Nodes"
+msgstr ""
+
+#: meshhound/web/templates/node.html meshhound/web/templates/nodes.html
+#: meshhound/web/templates/nodes_map.html
+msgid "Nodes heard"
 msgstr ""
 
 #: meshhound/web/app.py meshhound/web/templates/monitor.html
@@ -1858,12 +1970,20 @@ msgstr ""
 msgid "None recorded."
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "None: drawn here, nothing leaves this network"
+msgstr ""
+
 #: meshhound/web/templates/monitor_edit.html
 msgid "Normal"
 msgstr ""
 
 #: meshhound/web/templates/_target_common.html
 msgid "Normal and critical"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "Not asked yet."
 msgstr ""
 
 #: meshhound/web/templates/base.html
@@ -1888,6 +2008,10 @@ msgstr ""
 msgid "Not sent: %(why)s"
 msgstr ""
 
+#: meshhound/web/nodes.py
+msgid "Not sent: the hourly mesh budget is used up. Try again later."
+msgstr ""
+
 #: meshhound/web/app.py
 #, python-format
 msgid "Not turned on: %(why)s."
@@ -1895,6 +2019,11 @@ msgstr ""
 
 #: meshhound/web/templates/monitor_edit.html
 msgid "Nothing"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+#, python-format
+msgid "Nothing in the last %(n)s days."
 msgstr ""
 
 #: meshhound/web/templates/audit.html
@@ -1965,6 +2094,19 @@ msgstr ""
 msgid "One admin runs MeshHound; users can see the status page and (if allowed) use mesh chat."
 msgstr ""
 
+#: meshhound/web/templates/node.html
+#, python-format
+msgid "One request and one answer over the mesh, counted in the hourly mesh budget (%(n)s left this hour). MeshHound logs in first with the password of a repeater health monitor for this node, if there is one."
+msgstr ""
+
+#: meshhound/web/nodes.py
+msgid "Online map tiles are off."
+msgstr ""
+
+#: meshhound/web/nodes.py
+msgid "Online map tiles are on."
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "Only Apprise targets have a saved URL."
 msgstr ""
@@ -1979,6 +2121,10 @@ msgstr ""
 
 #: meshhound/configio.py
 msgid "Only while the internet is down"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+msgid "OpenStreetMap"
 msgstr ""
 
 #: meshhound/web/dashboard.py
@@ -2091,6 +2237,14 @@ msgstr ""
 msgid "Port"
 msgstr ""
 
+#: meshhound/web/templates/node.html meshhound/web/templates/nodes.html
+msgid "Position"
+msgstr ""
+
+#: meshhound/web/templates/nodes_map.html
+msgid "Positions are only what each node advertises itself. MeshHound never works one out."
+msgstr ""
+
 #: meshhound/web/templates/_target_common.html
 msgid "Preview"
 msgstr ""
@@ -2150,8 +2304,8 @@ msgstr ""
 msgid "Quiet hours look like 22:00-07:00."
 msgstr ""
 
-#: meshhound/web/templates/base.html meshhound/web/templates/radio.html
-#: meshhound/web/templates/wizard.html
+#: meshhound/web/templates/base.html meshhound/web/templates/nodes.html
+#: meshhound/web/templates/radio.html meshhound/web/templates/wizard.html
 msgid "Radio"
 msgstr ""
 
@@ -2191,6 +2345,10 @@ msgstr ""
 
 #: meshhound/web/templates/alerts.html
 msgid "Recent deliveries"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "Recently heard"
 msgstr ""
 
 #: meshhound/web/templates/radio.html
@@ -2360,6 +2518,16 @@ msgstr ""
 msgid "SNR %(snr)s"
 msgstr ""
 
+#: meshhound/web/templates/nodes.html
+#, python-format
+msgid "SNR over the last %(days)s days, from %(lo)s to %(hi)s dB"
+msgstr ""
+
+#: meshhound/web/templates/nodes.html
+#, python-format
+msgid "SNR, %(n)s days"
+msgstr ""
+
 #: meshhound/maintenance.py
 msgid "Sat"
 msgstr ""
@@ -2370,7 +2538,8 @@ msgstr ""
 
 #: meshhound/web/templates/account.html meshhound/web/templates/alerts.html
 #: meshhound/web/templates/monitor_edit.html
-#: meshhound/web/templates/settings.html meshhound/web/templates/users.html
+#: meshhound/web/templates/nodes_map.html meshhound/web/templates/settings.html
+#: meshhound/web/templates/users.html
 msgid "Save"
 msgstr ""
 
@@ -2567,6 +2736,7 @@ msgstr ""
 msgid "Showing the newest %(n)s. Pick a shorter range to see the rest."
 msgstr ""
 
+#: meshhound/web/templates/node.html meshhound/web/templates/nodes.html
 #: meshhound/web/templates/radio.html
 msgid "Signal"
 msgstr ""
@@ -2751,6 +2921,11 @@ msgstr ""
 msgid "That isn't a room server on this radio."
 msgstr ""
 
+#: meshhound/web/nodes.py
+#, python-brace-format
+msgid "That isn't a tile address MeshHound can use: https, with {z}, {x} and {y}."
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "That monitor no longer exists."
 msgstr ""
@@ -2772,7 +2947,7 @@ msgid "The adapter: <code>usb:0</code> for the first one, <code>usb:0CF3:3004</c
 msgstr ""
 
 #: meshhound/web/templates/settings.html
-msgid "The detailed check list on each monitor's page. Uptime doesn't need them."
+msgid "The detailed check list on each monitor's page, and each time a mesh node was heard. Uptime doesn't need them."
 msgstr ""
 
 #: meshhound/web/templates/_target_common.html
@@ -2787,6 +2962,11 @@ msgstr ""
 msgid "The new passwords don't match."
 msgstr ""
 
+#: meshhound/web/templates/node.html
+#, python-format
+msgid "The nodes this repeater hears directly, as it reported them %(when)s. Times are counted back from then."
+msgstr ""
+
 #: meshhound/web/templates/chat.html
 msgid "The password is saved, so MeshHound logs in again after the radio reconnects."
 msgstr ""
@@ -2795,12 +2975,25 @@ msgstr ""
 msgid "The passwords don't match."
 msgstr ""
 
+#: meshhound/web/templates/node.html
+msgid "The radio isn't connected."
+msgstr ""
+
 #: meshhound/web/templates/chat.html
 msgid "The radio isn't connected: you can read history, but sending won't work."
 msgstr ""
 
+#: meshhound/web/nodes.py
+#, python-format
+msgid "The repeater reports %(n)s neighbours."
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "The request wasn't understood. Reload the page and try again."
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "The signal trend appears once the node has been heard twice with a signal reading."
 msgstr ""
 
 #: meshhound/web/app.py
@@ -2848,8 +3041,13 @@ msgstr ""
 msgid "Ticked monitors:"
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "Tile address"
+msgstr ""
+
 #: meshhound/web/templates/audit.html meshhound/web/templates/events.html
-#: meshhound/web/templates/monitor.html meshhound/web/templates/settings.html
+#: meshhound/web/templates/monitor.html meshhound/web/templates/node.html
+#: meshhound/web/templates/settings.html
 msgid "Time"
 msgstr ""
 
@@ -2997,7 +3195,7 @@ msgid "Two-step sign-in is off."
 msgstr ""
 
 #: meshhound/web/templates/api_docs.html meshhound/web/templates/monitor.html
-#: meshhound/web/templates/radio.html
+#: meshhound/web/templates/nodes.html meshhound/web/templates/radio.html
 msgid "Type"
 msgstr ""
 
@@ -3202,6 +3400,10 @@ msgstr ""
 msgid "Wi-Fi companion (TCP)"
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "With online tiles, the browser of everyone who opens this map asks the tile server for the map pieces it shows. The server then sees their IP address, the area on the map, and this MeshHound's address (not the page). Positions of nodes are never sent."
+msgstr ""
+
 #: meshhound/web/templates/settings.html
 msgid "Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private."
 msgstr ""
@@ -3267,8 +3469,20 @@ msgstr ""
 msgid "admin"
 msgstr ""
 
+#: meshhound/web/templates/node.html
+msgid "advert"
+msgstr ""
+
+#: meshhound/web/templates/nodes.html
+msgid "advertised"
+msgstr ""
+
 #: meshhound/web/templates/_history.html
 msgid "all up"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "answer"
 msgstr ""
 
 #: meshhound/web/templates/audit.html
@@ -3287,7 +3501,7 @@ msgstr ""
 msgid "can't be read: enter it again"
 msgstr ""
 
-#: meshhound/web/templates/radio.html
+#: meshhound/web/nodes.py meshhound/web/templates/radio.html
 msgid "companion"
 msgstr ""
 
@@ -3403,8 +3617,16 @@ msgstr ""
 msgid "less than a minute ago"
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "lines: neighbours a repeater reported"
+msgstr ""
+
 #: meshhound/web/templates/base.html meshhound/web/templates/dashboard.html
 msgid "maint."
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "message"
 msgstr ""
 
 #: meshhound/web/templates/_history.html
@@ -3452,6 +3674,10 @@ msgstr ""
 msgid "normal"
 msgstr ""
 
+#: meshhound/web/templates/node.html
+msgid "not advertised"
+msgstr ""
+
 #: meshhound/web/templates/maintenance.html
 msgid "now"
 msgstr ""
@@ -3480,8 +3706,16 @@ msgstr ""
 msgid "ongoing"
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "other"
+msgstr ""
+
 #: meshhound/web/templates/maintenance.html
 msgid "over"
+msgstr ""
+
+#: meshhound/web/templates/node.html
+msgid "path update"
 msgstr ""
 
 #: meshhound/i18n.py
@@ -3514,12 +3748,17 @@ msgstr ""
 msgid "queued"
 msgstr ""
 
+#: meshhound/web/nodes.py meshhound/web/templates/nodes_map.html
 #: meshhound/web/templates/radio.html
 msgid "repeater"
 msgstr ""
 
 #: meshhound/web/templates/radio.html
 msgid "room"
+msgstr ""
+
+#: meshhound/web/nodes.py meshhound/web/templates/nodes_map.html
+msgid "room server"
 msgstr ""
 
 #: meshhound/web/templates/alerts.html
@@ -3544,7 +3783,7 @@ msgstr ""
 msgid "sending"
 msgstr ""
 
-#: meshhound/web/templates/radio.html
+#: meshhound/web/nodes.py meshhound/web/templates/radio.html
 msgid "sensor"
 msgstr ""
 
@@ -3587,11 +3826,15 @@ msgstr ""
 msgid "the push address %(why)s"
 msgstr ""
 
+#: meshhound/web/templates/nodes_map.html
+msgid "this MeshHound"
+msgstr ""
+
 #: meshhound/web/templates/account.html
 msgid "this one"
 msgstr ""
 
-#: meshhound/i18n.py
+#: meshhound/i18n.py meshhound/web/nodes.py
 msgid "unknown"
 msgstr ""
 
