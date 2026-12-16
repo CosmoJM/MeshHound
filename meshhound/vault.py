@@ -12,7 +12,7 @@ import base64
 import os
 import secrets as rnd
 
-from Crypto.Cipher import AES  # pycryptodome, already needed by meshcore
+from Crypto.Cipher import AES  # nosec B413  # pycryptodome (maintained, already needed by meshcore), not the old pyCrypto
 
 PREFIX = "enc:v1:"
 KEY_FILE = "secret.key"
