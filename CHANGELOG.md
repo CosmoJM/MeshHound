@@ -5,6 +5,8 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Fixed
+- Creating a private channel on the Radio page ended in an error page instead of showing the new channel's secret
+  (the channel was created on the radio, but the secret was never shown).
 - Mesh alerts that were waiting for the radio go out as soon as it reconnects, instead of at their next 15-second retry.
 - "Check now", and deleting a monitor whose name has an emoji or other non-Latin-1 text, no longer end in an error
   page (the confirmation message couldn't be stored in its cookie).

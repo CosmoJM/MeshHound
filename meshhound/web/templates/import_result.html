@@ -1,4 +1,5 @@
-{% extends "base.html" %}{% block content %}
+{% extends "base.html" %}{% block title %}Import · MeshHound{% endblock %}
+{% block content %}
 <h1>Uptime Kuma import</h1>
 <div class="card"><h2 style="margin-top:0">Added ({{ res.added|length }})</h2>
 <ul>{% for n in res.added %}<li>{{ n }}</li>{% else %}<li class="muted">none</li>{% endfor %}</ul>
