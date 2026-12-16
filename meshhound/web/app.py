@@ -42,6 +42,11 @@ def clock(ts: float | None) -> Markup | str:
     )
 
 
+def mask_token(token: str) -> str:
+    """The first four characters and dots: enough to tell tokens apart, not enough to use one."""
+    return token[:4] + "•" * 8 if token else "(none yet)"
+
+
 def is_https(request: Request) -> bool:
     """Served over HTTPS, directly or through a trusted proxy (the proxy middleware has already applied it)."""
     return request.url.scheme == "https"
@@ -916,11 +921,15 @@ def create_app(
             "settings.html",
             u,
             s=s,
-            notify_url=f"{base}/api/notify",
             https=is_https(request),
             tls_fingerprint=request.app.state.tls_fingerprint,
             server_zone=describe_zone(""),
             alert_zone=describe_zone(s.get("time_zone", "")),
+            token_masked=mask_token(s.get("webhook_token") or ""),
+            webhook_cmd=lambda t: (
+                f"curl -X POST {base}/api/notify -H 'X-MeshHound-Token: {t}' "
+                """-H 'Content-Type: application/json' -d '{"text":"Garage door open"}'"""
+            ),
         )
 
     @app.post("/settings/general")

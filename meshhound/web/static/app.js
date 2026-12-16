@@ -62,6 +62,30 @@
       } catch (e) {}
     }, 5000);
   }
+  // Copy buttons. navigator.clipboard needs https (or localhost); plain http on a LAN uses the old way.
+  const copyText = async text => {
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* fall through */ }
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.append(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    return ok;
+  };
+  document.querySelectorAll("button[data-copy]").forEach(b => {
+    const label = b.textContent;
+    b.addEventListener("click", async () => {
+      if (await copyText(b.dataset.copy)) {
+        b.textContent = b.dataset.copied || "Copied";
+        setTimeout(() => { b.textContent = label; }, 2000);
+      } else {
+        window.prompt("Copy this:", b.dataset.copy);
+      }
+    });
+  });
   document.querySelectorAll("form[data-confirm]").forEach(f =>
     f.addEventListener("submit", e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
   const typeSel = document.querySelector("select[data-retype]");

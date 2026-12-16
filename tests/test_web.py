@@ -103,7 +103,7 @@ def test_push_monitor(client):
 def test_webhook_notify(client):
     setup_admin(client)
     html = client.get("/settings").text
-    token = re.search(r"X-MeshHound-Token: ([\w-]+)", html).group(1)
+    token = re.search(r"data-copy=\"([\w-]+)\"", html).group(1)
     assert client.post("/api/notify", json={"text": "hi"}).status_code == 401
     assert client.post("/api/notify", json={"text": "hi"}, headers={"X-MeshHound-Token": "bad"}).status_code == 401
     r = client.post("/api/notify", json={"text": "hi"}, headers={"X-MeshHound-Token": token})
@@ -190,7 +190,7 @@ def test_pages_render(client):
 
 def test_webhook_bad_input_and_login_throttle(client):
     setup_admin(client)
-    token = re.search(r"X-MeshHound-Token: ([\w-]+)", client.get("/settings").text).group(1)
+    token = re.search(r"data-copy=\"([\w-]+)\"", client.get("/settings").text).group(1)
     h = {"X-MeshHound-Token": token}
     assert (
         client.post("/api/notify", content=b"{bad json", headers={**h, "Content-Type": "application/json"}).status_code

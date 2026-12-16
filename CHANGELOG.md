@@ -2,6 +2,8 @@
 
 ## Unreleased
 ### Security
+- The Settings page no longer shows the webhook token in full: only its first four characters, with **Copy token**
+  and **Copy command** buttons.
 - A reverse proxy on another machine can now be trusted (`--forwarded-allow-ips`), so the session cookie is marked
   secure behind it too. Before, only a proxy on the same machine was believed.
 - Apprise URLs and the Bluetooth PIN are stored encrypted, with a key file (`secret.key`) in the data folder.

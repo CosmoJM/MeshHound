@@ -62,6 +62,7 @@ curl -X POST http://meshhound.lan:8787/api/notify \
   -H 'X-MeshHound-Token: <token from Settings>' -H 'Content-Type: application/json' \
   -d '{"text":"Freezer temperature high"}'
 ```
+**Settings → Copy command** copies this with your token filled in.
 Push monitors work like Kuma's: `GET http://meshhound.lan:8787/api/push/<token>` (add `?status=down&msg=…` to report a
 failure).
 

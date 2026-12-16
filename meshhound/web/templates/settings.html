@@ -32,7 +32,13 @@
 <h2>Send to the mesh from other apps (webhook)</h2>
 <div class="card">
   <p>POST a message and MeshHound relays it to your mesh targets, e.g. from Home Assistant, Uptime Kuma or a script:</p>
-  <p class="mono">curl -X POST {{ notify_url }} -H 'X-MeshHound-Token: {{ s.webhook_token }}' -H 'Content-Type: application/json' -d '{"text":"Garage door open"}'</p>
+  <p class="mono" style="word-break:break-all">{{ webhook_cmd(token_masked) }}</p>
+  <p>Token: <span class="mono" data-token-masked>{{ token_masked }}</span></p>
+  <div class="actions">
+    <button type="button" class="ghost" data-copy="{{ s.webhook_token }}" data-copied="Token copied">Copy token</button>
+    <button type="button" class="ghost" data-copy="{{ webhook_cmd(s.webhook_token) }}" data-copied="Command copied">Copy command</button>
+  </div>
+  <div class="help">Anyone with the token can send to your mesh. It's hidden here so it doesn't end up in a screenshot.</div>
   <form method="post" action="/settings/webhook-token" data-confirm="Make a new token? The old one stops working."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">New token</button></form>
 </div>
 <h2>Backup</h2>
