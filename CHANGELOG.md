@@ -18,6 +18,10 @@
 - Route security matrix (`tests/test_route_security.py`): every route must be classified (public, token, user,
   chat, admin), or the build fails. It checks anonymous redirects, role 403s, CSRF on every POST, that GETs change
   nothing, and push and webhook token handling.
+- Property and fuzz tests (`tests/test_properties.py`, Hypothesis, derandomized so every run checks the same inputs):
+  mesh text stays within the byte limit and valid UTF-8 for any names, prefixes and limits; the monitor state machine
+  matches a reference model (retries, incidents, alerts, flap filtering); monitor config cleaning and the Uptime Kuma
+  import fail only with a clear error on junk input.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

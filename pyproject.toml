@@ -33,7 +33,7 @@ dependencies = [
 
 [project.optional-dependencies]
 bumble = ["bumble>=0.0.200"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "coverage[toml]>=7.4", "ruff==0.17.7"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-timeout>=2.3", "hypothesis>=6.100", "coverage[toml]>=7.4", "ruff==0.17.7"]
 
 [project.scripts]
 meshhound = "meshhound.__main__:main"

@@ -49,3 +49,14 @@ header), `user`, `chat` or `admin`. Adding a route without a row there fails the
 deliberate decision. For each class the test checks the promised behaviour: anonymous visitors are sent to the login
 page, lower roles get 403, every POST needs the CSRF token, a GET changes nothing in the database, and the push and
 webhook endpoints accept only their own token.
+
+## Property tests
+`tests/test_properties.py` uses [Hypothesis](https://hypothesis.readthedocs.io/) to throw generated input at the parts
+that must never break: mesh messages (always within the byte limit and valid UTF-8, whatever the names), the monitor
+state machine (checked step by step against a small reference model), monitor config cleaning and the Uptime Kuma
+import (junk input gives a clear error, never a crash). Runs are derandomized: the same inputs every time, so a
+failure seen once is seen every time. To explore more widely while working on that code:
+
+```bash
+MESHHOUND_EXPLORE=1 pytest tests/test_properties.py   # fresh random inputs, ten times as many
+```
