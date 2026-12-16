@@ -9,6 +9,7 @@ import asyncio
 import functools
 import re
 import shutil
+import socket
 import ssl
 import time
 from collections.abc import Awaitable, Callable
@@ -16,6 +17,8 @@ from dataclasses import dataclass
 from typing import Any
 
 import httpx
+
+from . import icmp
 
 
 @dataclass
@@ -65,23 +68,44 @@ _PING_TIME = re.compile(r"time[=<]([\d.]+)\s*ms")
 
 
 async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
-    host = cfg["host"].strip()
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.\-:]*", host):
+    """ICMP echo: unprivileged ICMP socket first (no subprocess, no root), then the ping command."""
+    host = cfg["host"].strip().removeprefix("[").removesuffix("]")
+    if not re.fullmatch(r"[A-Za-z0-9:][A-Za-z0-9.\-:%]*", host):
         return Result(False, None, "invalid host")
+    try:
+        family, addr = await icmp.resolve(host)
+    except OSError:
+        return Result(False, None, "can't resolve host")
+    try:
+        ms = await icmp.ping(family, addr, timeout)
+    except icmp.NotAllowed:
+        return await _ping_command(addr, family, timeout)
+    except OSError as e:
+        return Result(False, None, (e.strerror or type(e).__name__)[:120])
+    return Result(True, ms, "reply") if ms is not None else Result(False, None, "no reply")
+
+
+NO_PING = (
+    "can't ping: ICMP not allowed for MeshHound and no ping command (see Troubleshooting); or use a TCP port monitor"
+)
+
+
+async def _ping_command(addr: str, family: int, timeout: float) -> Result:
     ping = shutil.which("ping")
     if not ping:
-        return Result(False, None, "ping not installed (install iputils-ping)")
+        return Result(False, None, NO_PING)
     wait = max(1, int(timeout))
     t0 = time.monotonic()
     proc = await asyncio.create_subprocess_exec(
         ping,
+        *(["-6"] if family == socket.AF_INET6 else []),
         "-c",
         "1",
         "-W",
         str(wait),
         "-n",
         "--",
-        host,
+        addr,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
     )
@@ -94,6 +118,8 @@ async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     if proc.returncode == 0:
         m = _PING_TIME.search(text)
         return Result(True, float(m.group(1)) if m else _ms(t0), "reply")
+    if "permission" in text.lower() or "operation not permitted" in text.lower():
+        return Result(False, None, NO_PING)
     last = text.strip().splitlines()[-1] if text.strip() else "no reply"
     return Result(False, None, "no reply" if "100% packet loss" in text or "0 received" in text else last[:120])
 
@@ -102,7 +128,8 @@ async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
 async def check_tcp(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     t0 = time.monotonic()
     try:
-        _, w = await asyncio.wait_for(asyncio.open_connection(cfg["host"].strip(), int(cfg["port"])), timeout)
+        host = cfg["host"].strip().removeprefix("[").removesuffix("]")
+        _, w = await asyncio.wait_for(asyncio.open_connection(host, int(cfg["port"])), timeout)
         w.close()
         try:
             await w.wait_closed()
@@ -209,13 +236,27 @@ async def check_dns(cfg: dict, timeout: float, ctx: Ctx) -> Result:
 DEFAULT_ANCHORS = "1.1.1.1:53, 8.8.8.8:53, 9.9.9.9:53"
 
 
+def parse_anchor(a: str) -> tuple[str, int]:
+    """'1.1.1.1:53', 'dns.example.com', '[2606:4700:4700::1111]:53' or a bare IPv6 address; port 53 by default."""
+    a = a.strip()
+    if a.startswith("["):
+        host, _, rest = a[1:].partition("]")
+        port = rest.removeprefix(":") or "53"
+    elif a.count(":") > 1:  # bare IPv6 address, no port
+        host, port = a, "53"
+    else:
+        host, _, port = a.partition(":")
+        port = port or "53"
+    if not host or not port.isdigit() or not 0 < int(port) < 65536:
+        raise ValueError(f"bad anchor '{a}': use host:port, or [IPv6]:port")
+    return host, int(port)
+
+
 async def check_internet(cfg: dict, timeout: float, ctx: Ctx) -> Result:
-    anchors = []
-    for a in (cfg.get("anchors") or DEFAULT_ANCHORS).split(","):
-        a = a.strip()
-        if a:
-            host, _, port = a.rpartition(":")
-            anchors.append((host or a, int(port) if host else 53))
+    try:
+        anchors = [parse_anchor(a) for a in (cfg.get("anchors") or DEFAULT_ANCHORS).split(",") if a.strip()]
+    except ValueError as e:
+        return Result(False, None, str(e))
     need = max(1, int(cfg.get("min_ok") or 1))
     results = await asyncio.gather(*(check_tcp({"host": h, "port": p}, timeout, ctx) for h, p in anchors))
     good = [r for r in results if r.ok]
@@ -269,7 +310,11 @@ async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
 
 
 TYPES: dict[str, dict] = {
-    "ping": {"label": "Ping (ICMP)", "check": check_ping, "fields": [Field("host", "Host or IP", required=True)]},
+    "ping": {
+        "label": "Ping (ICMP)",
+        "check": check_ping,
+        "fields": [Field("host", "Host or IP", required=True, help="IPv4 or IPv6, for example 192.168.1.1 or ::1.")],
+    },
     "tcp": {
         "label": "TCP port",
         "check": check_tcp,
@@ -302,7 +347,12 @@ TYPES: dict[str, dict] = {
         "label": "Internet reachable",
         "check": check_internet,
         "fields": [
-            Field("anchors", "Anchors (host:port, comma separated)", default=DEFAULT_ANCHORS),
+            Field(
+                "anchors",
+                "Anchors (host:port, comma separated)",
+                default=DEFAULT_ANCHORS,
+                help="IPv6 addresses go in brackets, for example [2606:4700:4700::1111]:53.",
+            ),
             Field("min_ok", "How many must answer", "int", 1),
         ],
     },

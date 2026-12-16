@@ -11,6 +11,7 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- IPv6 for ping and TCP port monitors, and for Internet anchors (`[2606:4700:4700::1111]:53`).
 - Room servers in Chat: rooms on the radio are listed next to people, with a login box (rooms often use the guest
   password `hello`). Posts show their author. **Remember** keeps the password encrypted and logs in again after the
   radio reconnects, two seconds apart per room.
@@ -24,6 +25,8 @@
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
 
 ### Changed
+- Ping monitors no longer need root or the `ping` command: MeshHound sends ICMP itself where the system allows it
+  (most do), falls back to the `ping` command, and otherwise says plainly what to change or suggests a TCP monitor.
 - When the internet comes back, each Apprise target gets one outage summary (how long it was down, what else went
   down and whether it's back) in place of every alert held during the outage. Turn it off under Alerts > Rules to get
   the held alerts as before. The separate "Internet back up" alert is no longer sent to Apprise, since the summary
@@ -33,6 +36,8 @@
   summaries stay.
 
 ### Fixed
+- An Internet anchor written as a bare IPv6 address was read as host and port; a mistyped anchor now says which one
+  is wrong instead of failing the whole check with an error.
 - The Radio page now reads every channel slot the radio has (MeshCore builds have 8 to 40), not just slots 0 to 7,
   and shows the board, firmware and slot count. Creating a private channel offers only free slots, up to the last one.
 - Changing the monitor type while adding or editing a monitor no longer reloads the page and loses what you typed.

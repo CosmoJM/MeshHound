@@ -31,6 +31,8 @@ the firmware version and board.
   is still reported correctly.
 
 ## Small boards
+- [ ] Ping (T-209) on Raspberry Pi OS and on the Cloud Key: unprivileged ICMP works without the `ping` command, and an
+  IPv6 ping to the router's link or ULA address answers.
 - [ ] Installer on a real Pi Zero 2 W (RAM headroom with 50 monitors) and on a Pi 5.
 - [ ] Idle memory and memory with 200 monitors on an armv7 board, using `tests/perf/harness.py`.
 - [ ] Each new radio-side feature against real firmware.
