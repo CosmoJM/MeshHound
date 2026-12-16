@@ -20,7 +20,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install "shellcheck-py==0.12.0.1"
-      - run: shellcheck install.sh tests/installer/*.sh
+      - run: shellcheck install.sh tests/installer/*.sh scripts/*.sh
 
   systemd:
     name: ${{ matrix.image }} ${{ matrix.mode }}

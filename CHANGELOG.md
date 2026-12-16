@@ -129,6 +129,11 @@
   kept, so the database stays small with many monitors.
 - A load and soak test harness (`tests/perf/harness.py`) and a weekly performance workflow; results are in
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
+- Reproducible installs: `constraints.txt` pins every library MeshHound uses (and Bumble's) to an exact version
+  that works on Python 3.11 to 3.14 and on amd64, arm64 and armv7. The installer uses it for fresh installs and
+  upgrades (an upgrade moves libraries to the pinned versions too), and so does the Docker image. Installing a
+  source without the file still works and says so. `scripts/update-constraints.sh` regenerates it, and a test checks
+  that it pins every dependency within the ranges in `pyproject.toml`.
 
 ### Changed
 - Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,
@@ -146,6 +151,9 @@
   summaries stay.
 
 ### Fixed
+- Apprise no longer breaks sends on Python 3.11 and 3.12 when warnings are turned into errors
+  (`PYTHONWARNINGS=error`): its `imghdr` import warning is ignored in the notifier. On 3.13 and 3.14, where
+  `imghdr` is gone, Apprise works without it.
 - On the Status page, the live refresh no longer overwrote a critical monitor's "critical" label with its status.
 - Bluetooth direct over USB (Bumble) always lets go of the adapter: after a failed connection attempt (it is opened
   again on the next try, so a replugged dongle recovers), when switching to another radio type and when MeshHound
@@ -222,6 +230,7 @@
 - Installer test matrix: `install.sh` in systemd containers on Debian 11 to 13 and Ubuntu 20.04 to 24.04 (fresh
   install, re-run, port change, upgrade from v0.1.1, uninstall, purge), without systemd, and weekly on arm64 and armv7.
   `shellcheck` runs on the installer scripts.
+- CI tests Python 3.11 to 3.14, with the pinned library versions from `constraints.txt`.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

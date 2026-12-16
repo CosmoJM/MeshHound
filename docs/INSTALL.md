@@ -31,6 +31,21 @@ yes only for boxes whose kernel is too old for BlueZ (it suggests yes on kernels
 Options: `--port 8787`, `--bumble`, `--version v0.1.0`, `--yes` (no questions), `--uninstall [--purge]`.
 To read the script first: `curl -fsSLO https://raw.githubusercontent.com/CosmoJM/meshhound/main/install.sh`.
 
+### Reproducible installs
+Each release has a `constraints.txt` that pins every library MeshHound uses, Bumble's included, to an exact
+version. The installer installs with it (`uv pip install -c constraints.txt …`) on a fresh install and on every
+re-run, so two boxes on the same release get the same libraries, and an upgrade moves them to the tested versions.
+The Docker image is built with it too. A source without the file (an older release, or a plain wheel) still
+installs; the installer says so in one line and takes the newest versions `pyproject.toml` allows.
+
+On armv7 a few libraries have no prebuilt wheels and are compiled during the install (the installer adds the build
+tools): `argon2-cffi-bindings`, `cffi`, `pycryptodome` and `pyyaml`, and with Bumble also `dbus-fast`, `grpcio` and
+`libusb-package`. `grpcio` takes a long time on a small board. With Bumble, armv7 gets Bumble 0.0.230, the newest
+release whose `libusb-package` can be built there; other machines get the newest Bumble.
+
+Maintainers regenerate the file with `scripts/update-constraints.sh` (`--upgrade` to move everything forward; it
+needs [uv](https://github.com/astral-sh/uv)); `tests/test_constraints.py` checks it against `pyproject.toml`.
+
 ## Docker
 ```bash
 mkdir meshhound && cd meshhound

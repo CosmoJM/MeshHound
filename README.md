@@ -47,6 +47,11 @@ It asks two questions, installs into `/opt/meshhound` with its own Python, and s
 `http://<that-box>:8787/` and the [setup wizard](#setup-wizard) walks you through it: create the admin account,
 connect the radio, make a private channel, add an alert target, add monitors.
 
+**Reproducible installs:** the installer and the Docker image install the exact library versions listed in
+`constraints.txt`, the ones that release was tested with on Python 3.11 to 3.14. To do the same by hand:
+`pip install -c constraints.txt ".[bumble]"` from a checkout. More in
+[docs/INSTALL.md](docs/INSTALL.md#reproducible-installs).
+
 **Docker:** see [docs/INSTALL.md](docs/INSTALL.md#docker). Everything else (upgrades, Bluetooth notes, uninstall) is
 in [docs/INSTALL.md](docs/INSTALL.md) too; reverse proxies are in [docs/PROXY.md](docs/PROXY.md).
 

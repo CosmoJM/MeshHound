@@ -13,6 +13,10 @@ authors = [{ name = "CosmoJM" }]
 keywords = ["meshcore", "lora", "monitoring", "uptime", "alerts", "off-grid", "homelab"]
 classifiers = [
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Operating System :: POSIX :: Linux",
   "Topic :: System :: Monitoring",
   "Framework :: FastAPI",

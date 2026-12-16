@@ -2,7 +2,7 @@
 # major bumps arrive as separate PRs because they can need code changes.
 version: 2
 updates:
-  # Runtime and dev dependencies in pyproject.toml.
+  # Runtime and dev dependencies in pyproject.toml, and the exact pins in constraints.txt.
   - package-ecosystem: pip
     directory: /
     schedule:
@@ -16,6 +16,10 @@ updates:
       # ruff is pinned in three places (pyproject.toml, ci.yml, .pre-commit-config.yaml);
       # bump it by hand in all three so lint stays consistent.
       - dependency-name: ruff
+      # constraints.txt holds these back on armv7 (see scripts/update-constraints.sh); regenerate it with that
+      # script rather than bumping single pins.
+      - dependency-name: bumble
+      - dependency-name: libusb-package
     groups:
       python-minor-patch:
         update-types: [minor, patch]

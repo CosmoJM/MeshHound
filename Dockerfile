@@ -6,9 +6,11 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends build-essential libffi-dev pkg-config libudev-dev \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md LICENSE constraints.txt ./
 COPY meshhound ./meshhound
-RUN pip wheel --no-cache-dir -w /wheels ".[bumble]"
+# constraints.txt pins every library to the tested versions (scripts/update-constraints.sh regenerates it)
+RUN pip wheel --no-cache-dir -c constraints.txt -w /wheels ".[bumble]" \
+ && cp constraints.txt /wheels/
 
 FROM python:3.12-slim
 RUN apt-get update \
@@ -16,7 +18,7 @@ RUN apt-get update \
  && setcap cap_net_raw+ep /usr/bin/ping \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /wheels /wheels
-RUN pip install --no-cache-dir --no-index --find-links /wheels "meshhound[bumble]" \
+RUN pip install --no-cache-dir --no-index --find-links /wheels -c /wheels/constraints.txt "meshhound[bumble]" \
  && rm -rf /wheels \
  && useradd --system --home /data --shell /usr/sbin/nologin meshhound \
  && mkdir -p /data && chown meshhound /data

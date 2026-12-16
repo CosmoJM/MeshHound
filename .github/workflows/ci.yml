@@ -23,14 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ["3.11", "3.12", "3.13"]
+        python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
-      # bumble too, so the Bluetooth-direct tests run against Bumble's software controller
-      - run: pip install -e ".[dev,bumble]"
+      # bumble too, so the Bluetooth-direct tests run against Bumble's software controller;
+      # constraints.txt gives the library versions install.sh and the Docker image ship
+      - run: pip install -c constraints.txt -e ".[dev,bumble]"
       - run: coverage run -m pytest -q
       - run: coverage report
   # the newest meshcore release, ignoring the pin: warns early when the library changes, never blocks a merge

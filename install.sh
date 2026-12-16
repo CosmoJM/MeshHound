@@ -146,12 +146,23 @@ if [ -z "$SOURCE" ]; then
 fi
 EXTRA=""; [ "$BUMBLE" = 1 ] && EXTRA="[bumble]"
 say "Installing MeshHound ($VERSION)"
+TMPSRC=$(mktemp -d); trap 'rm -rf "$TMPSRC"' EXIT
 if [ -d "$SOURCE" ]; then
-  TMPSRC=$(mktemp -d); trap 'rm -rf "$TMPSRC"' EXIT
   tar -C "$SOURCE" --exclude=.git --exclude=.venv --exclude=data --exclude="*.egg-info" -cf - . | tar -C "$TMPSRC" -xf -
   SPEC="meshhound$EXTRA @ file://$TMPSRC"
-else SPEC="meshhound$EXTRA @ $SOURCE"; fi
-"$PREFIX/bin/uv" pip install -q --python "$PREFIX/venv/bin/python" --reinstall-package meshhound "$SPEC"
+else
+  case "$SOURCE" in
+    *.tar.gz|*.tgz) # unpack it here, so its constraints.txt can be used too
+      curl -fsSL "$SOURCE" | tar -C "$TMPSRC" -xzf - --strip-components=1 || die "Couldn't download $SOURCE"
+      SPEC="meshhound$EXTRA @ file://$TMPSRC" ;;
+    *) SPEC="meshhound$EXTRA @ $SOURCE" ;;
+  esac
+fi
+# constraints.txt pins every library to the versions this release was tested with
+PIN=()
+if [ -f "$TMPSRC/constraints.txt" ]; then PIN=(-c "$TMPSRC/constraints.txt")
+else say "No constraints.txt in this source: using the newest library versions pyproject.toml allows"; fi
+"$PREFIX/bin/uv" pip install -q --python "$PREFIX/venv/bin/python" "${PIN[@]}" --reinstall-package meshhound "$SPEC"
 ln -sf "$PREFIX/venv/bin/meshhound" /usr/local/bin/meshhound
 "$PREFIX/bin/uv" cache clean -q 2>/dev/null || rm -rf "$PREFIX/cache"
 ok "$("$PREFIX/venv/bin/meshhound" --version) installed"

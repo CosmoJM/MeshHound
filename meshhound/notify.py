@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import warnings
 
 TIMEOUT = 120  # seconds for one send, including the child's start-up
 
@@ -57,14 +58,18 @@ async def check_url(url: str) -> tuple[bool, str]:
 
 
 def _handle(req: dict) -> dict:
-    import apprise
+    with warnings.catch_warnings():  # this child is single-threaded, so changing the filters here is safe
+        # Apprise 2.x imports imghdr while loading its plugins (to stand in for it on 3.13+, where it was removed).
+        # On 3.11 and 3.12 that import warns, which would fail every send under PYTHONWARNINGS=error.
+        warnings.filterwarnings("ignore", message="'imghdr' is deprecated", category=DeprecationWarning)
+        import apprise
 
-    a = apprise.Apprise()
-    if not a.add(str(req.get("url") or "")):
-        return {"ok": False, "info": UNKNOWN_URL}
-    if req.get("action") == "check":
-        return {"ok": True, "info": "ok"}
-    ok = bool(a.notify(body=str(req.get("body") or ""), title=str(req.get("title") or "")))
+        a = apprise.Apprise()
+        if not a.add(str(req.get("url") or "")):
+            return {"ok": False, "info": UNKNOWN_URL}
+        if req.get("action") == "check":
+            return {"ok": True, "info": "ok"}
+        ok = bool(a.notify(body=str(req.get("body") or ""), title=str(req.get("title") or "")))
     return {"ok": ok, "info": "sent" if ok else "service refused the message"}
 
 
