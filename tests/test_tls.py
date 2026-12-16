@@ -4,6 +4,7 @@ import os
 import shutil
 import stat
 import subprocess
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,8 +22,8 @@ def test_self_signed_is_made_once_and_kept_private(tmp_path):
     assert cert == str(tmp_path / "tls" / "cert.pem") and os.path.exists(key)
     assert stat.S_IMODE(os.stat(key).st_mode) == 0o600
     assert stat.S_IMODE(os.stat(tmp_path / "tls").st_mode) == 0o700
-    before = open(cert).read()
-    assert tls.self_signed(str(tmp_path)) == (cert, key) and open(cert).read() == before  # reused, not remade
+    before = Path(cert).read_text()
+    assert tls.self_signed(str(tmp_path)) == (cert, key) and Path(cert).read_text() == before  # reused, not remade
     tls.check_pair(cert, key)
     text = subprocess.run(["openssl", "x509", "-in", cert, "-noout", "-text"], capture_output=True, text=True).stdout
     assert "DNS:meshhound.local" in text and "IP Address:127.0.0.1" in text
@@ -37,7 +38,7 @@ def test_fingerprint_matches_openssl(tmp_path):
     assert tls.fingerprint(cert) == out.strip().split("=", 1)[1]
     # the first certificate of a chain file is the server's own
     chain = tmp_path / "chain.pem"
-    chain.write_text(open(cert).read() + open(cert).read())
+    chain.write_text(Path(cert).read_text() * 2)
     assert tls.fingerprint(str(chain)) == tls.fingerprint(cert)
 
 
