@@ -254,6 +254,12 @@ class Hub:
             "INSERT INTO results(monitor_id, ts, ok, ms, msg) VALUES(?,?,?,?,?)",
             (mid, now, int(res.ok), res.ms, res.msg),
         )
+        await self.db.conn.execute(
+            "INSERT INTO results_hourly(monitor_id, hour, checks, ok, ms_sum, ms_n) VALUES(?,?,1,?,?,?) "
+            "ON CONFLICT(monitor_id, hour) DO UPDATE SET checks=checks+1, ok=ok+excluded.ok, "
+            "ms_sum=ms_sum+excluded.ms_sum, ms_n=ms_n+excluded.ms_n",
+            (mid, int(now // 3600) * 3600, int(res.ok), res.ms or 0, res.ms is not None),
+        )
         await self.db.conn.commit()
         st = await self._state(mid)
         status, fails, since = st.get("status", "pending"), st.get("fails", 0), st.get("since")
@@ -582,7 +588,8 @@ class Hub:
         while True:
             await asyncio.sleep(3600)
             try:
-                await self.db.prune(int(await self.db.get_setting("retention_days") or 30))
+                s = await self.db.settings()
+                await self.db.prune(int(s["retention_days"]), int(s["raw_retention_days"]))
                 await self.radio.refresh()
             except asyncio.CancelledError:
                 raise
@@ -590,6 +597,26 @@ class Hub:
                 log.exception("housekeeping")
 
     # --- dashboard data ------------------------------------------------------
+    async def uptime(self, seconds: float, monitor_id: int | None = None) -> dict[int, tuple[float | None, int | None]]:
+        """Uptime % and average response ms per monitor over roughly the last `seconds`, from the hourly summaries.
+
+        Whole hours are counted, so "24 h" covers the current hour and the 24 before it.
+        """
+        since = int((time.time() - seconds) // 3600) * 3600
+        ids = "?" if monitor_id is not None else "SELECT id FROM monitors"
+        rows = await self.db.all(
+            "SELECT monitor_id, SUM(ok) ok, SUM(checks) n, SUM(ms_sum) ms_sum, SUM(ms_n) ms_n FROM results_hourly "
+            f"WHERE monitor_id IN ({ids}) AND hour >= ? GROUP BY monitor_id",  # nosec B608  # fixed text
+            (monitor_id, since) if monitor_id is not None else (since,),
+        )
+        return {
+            r["monitor_id"]: (
+                round(r["ok"] * 100 / r["n"], 2) if r["n"] else None,
+                round(r["ms_sum"] / r["ms_n"]) if r["ms_n"] else None,
+            )
+            for r in rows
+        }
+
     async def dashboard(self) -> list[dict]:
         # One query for every monitor and its last 30 results (newest first, read through the (monitor_id, ts)
         # index), instead of one query per monitor, which queued behind the checks' writes with many monitors.
@@ -600,17 +627,9 @@ class Hub:
             "FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id "
             "ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE"
         )
-        day = time.time() - 86400
-        stats = {
-            r["monitor_id"]: r
-            for r in await self.db.all(
-                "SELECT monitor_id, AVG(ok) up, AVG(ms) ms FROM results WHERE ts>? GROUP BY monitor_id", (day,)
-            )
-        }
+        stats = await self.uptime(86400)
         for m in mons:
-            st = stats.get(m["id"], {})
-            m["uptime24"] = None if st.get("up") is None else round(st["up"] * 100, 2)
-            m["avg_ms"] = None if st.get("ms") is None else round(st["ms"])
+            m["uptime24"], m["avg_ms"] = stats.get(m["id"], (None, None))
             m["bars"] = [int(c) for c in reversed(m.pop("recent") or "")]  # oldest first
             m["status"] = m["status"] or ("paused" if m["paused"] else "pending")
             m["config"] = json.loads(m["config"])

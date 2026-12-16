@@ -8,6 +8,9 @@
     <div><div class="muted">Importance</div>{{ m.criticality }}</div>
     <div><div class="muted">State since</div>{{ m.since|ago }}</div>
   </div>
+  <div class="row">
+    {% for label, (up, ms) in uptime %}<div><div class="muted">Uptime, {{ label }}</div>{{ '–' if up is none else up|string + '%' }}{% if ms is not none %} <span class="muted">· {{ ms }} ms</span>{% endif %}</div>{% endfor %}
+  </div>
   <p class="muted">{{ m.last_msg or '' }}</p>
   {% if dep %}<p>Depends on <a href="/monitors/{{ dep.id }}">{{ dep.name }}</a>: while that is down, this one won't alert on its own.</p>{% endif %}
   {% if push_url %}<label>Push URL</label><div class="mono">{{ push_url }}</div>

@@ -5,7 +5,10 @@
 <form method="post" action="/settings/general" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <div class="row"><div><label for="f-instance_name">Name of this MeshHound</label><input id="f-instance_name" name="instance_name" value="{{ s.instance_name }}"></div>
-  <div><label for="f-retention_days">Keep history for (days)</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}"></div></div>
+  <div><label for="f-retention_days">Keep history for (days)</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}" inputmode="numeric">
+    <div class="help">Uptime summaries, the event log, mesh messages and sent alerts. 90 or more keeps 90-day uptime.</div></div>
+  <div><label for="f-raw_retention_days">Keep every single check for (days)</label><input id="f-raw_retention_days" name="raw_retention_days" value="{{ s.raw_retention_days }}" inputmode="numeric">
+    <div class="help">The detailed check list on each monitor's page. Uptime doesn't need them.</div></div></div>
   <div class="actions"><button class="primary">Save</button></div>
 </form>
 <h2>Import from Uptime Kuma</h2>

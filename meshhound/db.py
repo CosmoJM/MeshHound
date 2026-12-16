@@ -53,6 +53,17 @@ MIGRATIONS: list[str] = [
         id INTEGER PRIMARY KEY, ts REAL NOT NULL, level TEXT NOT NULL, source TEXT NOT NULL, text TEXT NOT NULL);
     CREATE INDEX events_ts ON events(ts);
     """,
+    # 2: hourly summaries of check results (T-201), so uptime over 90 days doesn't need every check kept
+    """
+    CREATE TABLE results_hourly (
+        monitor_id INTEGER NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+        hour INTEGER NOT NULL, checks INTEGER NOT NULL, ok INTEGER NOT NULL,
+        ms_sum REAL NOT NULL DEFAULT 0, ms_n INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (monitor_id, hour)) WITHOUT ROWID;
+    INSERT INTO results_hourly(monitor_id, hour, checks, ok, ms_sum, ms_n)
+        SELECT monitor_id, CAST(ts / 3600 AS INTEGER) * 3600, COUNT(*), SUM(ok), COALESCE(SUM(ms), 0), COUNT(ms)
+        FROM results GROUP BY 1, 2;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -61,7 +72,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "mesh_budget_per_hour": 10,  # max mesh messages per hour (airtime etiquette)
     "mesh_max_bytes": 130,
     "quiet_hours": "",  # e.g. "22:00-07:00": only critical alerts during this window
-    "retention_days": 30,
+    "retention_days": 90,  # events, mesh messages, sent alerts and hourly uptime summaries
+    "raw_retention_days": 7,  # every single check result (the hourly summaries outlive them)
     "radio": {"type": "none"},  # see radio/manager.py
     "mesh_commands": False,  # answer !status from allowed contacts
     "mesh_command_contacts": [],  # public-key prefixes allowed to send commands
@@ -137,9 +149,12 @@ class DB:
             "INSERT INTO events(ts,level,source,text) VALUES(?,?,?,?)", (time.time(), level, source, text)
         )
 
-    async def prune(self, days: int) -> None:
-        cut = time.time() - days * 86400
-        for table, col in (("results", "ts"), ("events", "ts"), ("mesh_messages", "ts")):
+    async def prune(self, days: int, raw_days: int | None = None) -> None:
+        now = time.time()
+        cut = now - days * 86400
+        await self.conn.execute("DELETE FROM results WHERE ts < ?", (now - min(raw_days or days, days) * 86400,))
+        await self.conn.execute("DELETE FROM results_hourly WHERE hour < ?", (cut,))
+        for table, col in (("events", "ts"), ("mesh_messages", "ts")):
             await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))  # nosec B608  # literal names
         await self.conn.execute(
             "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped') AND created < ?", (cut,)

@@ -31,6 +31,7 @@ TARGET_KINDS = {
     "apprise": "Regular notification (Apprise URL)",
 }
 TARGET_MODES = {"always": "Always", "outage_only": "Only while the internet is down"}
+UPTIME_SPANS = (("24 hours", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90))
 
 
 class Redirect(Exception):
@@ -333,6 +334,8 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             raise HTTPException(404)
         results = await db.all("SELECT * FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 60", (mid,))
         incidents = await db.all("SELECT * FROM incidents WHERE monitor_id=? ORDER BY started DESC LIMIT 20", (mid,))
+        hub = hub_(request)
+        uptime = [(label, (await hub.uptime(days * 86400, mid)).get(mid, (None, None))) for label, days in UPTIME_SPANS]
         dep = await db.one("SELECT id, name FROM monitors WHERE id=?", (m["depends_on"],)) if m["depends_on"] else None
         base = str(request.base_url).rstrip("/")
         return page(
@@ -343,6 +346,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             cfg=loads(m["config"]),
             results=results,
             incidents=incidents,
+            uptime=uptime,
             dep=dep,
             # the push URL holds a write credential: admins only
             push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] and u["role"] == "admin" else None,
@@ -817,9 +821,12 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         db = db_(request)
         await db.set_setting("instance_name", (f.get("instance_name") or "MeshHound").strip()[:40])
         try:
-            await db.set_setting("retention_days", max(1, min(3650, int(f.get("retention_days") or 30))))
+            days = max(1, min(3650, int(f.get("retention_days") or 90)))
+            raw = max(1, min(days, int(f.get("raw_retention_days") or 7)))
         except ValueError:
-            return go("/settings", "Retention must be a number of days.")
+            return go("/settings", "Keep history for: enter a number of days.")
+        await db.set_setting("retention_days", days)
+        await db.set_setting("raw_retention_days", raw)
         return go("/settings", "Saved.")
 
     @app.post("/settings/webhook-token")
