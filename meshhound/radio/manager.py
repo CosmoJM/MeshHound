@@ -11,7 +11,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from . import compat
+from . import compat, links
 
 log = logging.getLogger("meshhound.radio")
 DEFAULT_CHANNELS = 8  # older firmware without a channel count in its device info
@@ -53,7 +53,12 @@ def valid_bumble_transport(spec: str) -> bool:
 
 
 class RadioManager:
-    BACKOFF = (5, 10, 30, 60, 120, 300)
+    BACKOFF = (5, 10, 20, 40, 80, 160, 300)  # seconds between tries; back to the start after a good connection
+    COMMAND_TIMEOUT = 10.0  # the radio's answer to one command
+    TCP_CONNECT_TIMEOUT = 30.0  # a Wi-Fi radio that is gone can leave a TCP connect hanging for minutes
+    LINK_IDLE = 180.0  # after this long with nothing from the radio, ask it for its battery to see the link is alive
+    PROBE_TIMEOUT = 10.0
+    QUICK_DROP = 15.0  # a Bluetooth link lost this soon after connecting, twice in a row, hints at a stale pairing
 
     def __init__(
         self,
@@ -81,6 +86,12 @@ class RadioManager:
         self.device_info: dict = {}
         self.library: dict = {}  # installed meshcore version and any warning about it
         self.room_logins: dict[str, float] = {}  # room key prefix (12 hex) -> when we logged in on this link
+        self.hint = ""  # what the last error means: permission, busy, missing, stale_bond (see links.classify)
+        self.attempt = 0  # failed tries since the last good connection
+        self.retry_at: float | None = None
+        self.address: str | None = None  # the Bluetooth radio's address once connected (for Remove pairing)
+        self._last_seen = 0.0  # monotonic time of the last frame from the radio
+        self._quick_drops = 0
 
     # --- lifecycle ---------------------------------------------------------
     async def configure(self, cfg: dict) -> None:
@@ -124,13 +135,13 @@ class RadioManager:
                 if not valid_bumble_transport(transport):
                     raise ValueError(f"not a Bluetooth adapter: {transport[:40]!r}")
                 self._cx = BumbleConnection(
-                    transport,
-                    address=c.get("address") or None,
-                    pin=c.get("pin") or None,
-                    keystore=os.path.join(c.get("data_dir", "."), "bumble-keys.json"),
+                    transport, address=c.get("address") or None, pin=c.get("pin") or None, keystore=self._keystore()
                 )
             return self._cx
         raise ValueError(f"unknown radio type {t!r}")
+
+    def _keystore(self) -> str:
+        return os.path.join(self.cfg.get("data_dir", "."), "bumble-keys.json")
 
     async def _set_state(self, state: str, detail: str = "") -> None:
         changed = state != self.state
@@ -148,17 +159,23 @@ class RadioManager:
             return
         from meshcore import EventType, MeshCore
 
-        attempt = 0
+        kind = self.cfg.get("type")
+        self.attempt = 0
         while True:
             await self._set_state("connecting")
             self._lost.clear()
+            self.retry_at = None
+            linked_at = None
             try:
                 cx = self._make_connection()
-                mc = MeshCore(cx, default_timeout=10)
-                res = await mc.connect()
+                mc = MeshCore(cx, default_timeout=self.COMMAND_TIMEOUT)
+                limit = self.TCP_CONNECT_TIMEOUT if kind == "tcp" else None
+                res = await asyncio.wait_for(mc.connect(), limit)
                 if res is None:
                     raise ConnectionError("radio did not answer")
                 self.mc = mc
+                linked_at = self._last_seen = time.monotonic()
+                mc.subscribe(None, self._on_any)
                 mc.subscribe(EventType.DISCONNECTED, self._on_disconnect)
                 mc.subscribe(EventType.CHANNEL_MSG_RECV, self._on_rx)
                 mc.subscribe(EventType.CONTACT_MSG_RECV, self._on_rx)
@@ -172,20 +189,58 @@ class RadioManager:
                 await mc.start_auto_message_fetching()
                 self.self_info = dict(mc.self_info or {})
                 await self.refresh()
-                self.connected, self.since, attempt = True, time.time(), 0
+                addr = str(getattr(cx, "address", "") or "").upper()
+                self.address = addr if links.MAC_RE.fullmatch(addr) else self.address
+                self.connected, self.since, self.attempt = True, time.time(), 0
+                self.hint = "stale_bond" if self._quick_drops >= 2 else ""  # until a link lasts
                 await self._set_state("connected", f"{self.self_info.get('name', '?')}")
-                await self._lost.wait()
+                await self._watch(mc)
                 raise ConnectionError("link lost")
             except asyncio.CancelledError:
                 raise
             except Exception as e:
                 self.connected = False
                 await self._teardown()
-                wait = self.BACKOFF[min(attempt, len(self.BACKOFF) - 1)]
-                attempt += 1
-                await self._set_state("waiting", f"{type(e).__name__}: {e}"[:200])
-                log.warning("radio: %s; retry in %ss", e, wait)
+                self.hint, why = await asyncio.to_thread(links.explain, kind, self.cfg, e)
+                if kind in ("ble", "bumble") and not self.hint:
+                    if linked_at is not None:
+                        quick = time.monotonic() - linked_at < self.QUICK_DROP
+                        self._quick_drops = self._quick_drops + 1 if quick else 0
+                    if self._quick_drops >= 2:
+                        why = "The radio drops the link right after connecting. " + links.STALE_BOND_TEXT
+                        self.hint = "stale_bond"
+                wait = self.BACKOFF[min(self.attempt, len(self.BACKOFF) - 1)]
+                self.attempt += 1
+                self.retry_at = time.time() + wait
+                await self._set_state("waiting", why)
+                log.warning("radio: %s; retry in %ss (attempt %s)", why, wait, self.attempt)
                 await asyncio.sleep(wait)
+
+    async def _watch(self, mc) -> None:
+        """Return when the link is lost: the library noticed, or the radio stopped answering (a half-open TCP
+        link after its Wi-Fi dropped sends nothing and reports nothing). Only a link that has been silent for
+        LINK_IDLE is probed, with a battery read: local to the radio, nothing goes out over the mesh."""
+        while not self._lost.is_set():
+            idle = time.monotonic() - self._last_seen
+            if idle < self.LINK_IDLE or self._send_lock.locked():
+                try:
+                    await asyncio.wait_for(self._lost.wait(), max(self.LINK_IDLE - idle, 1.0))
+                except TimeoutError:
+                    pass
+                continue
+            for _ in range(2):  # one lost frame isn't a lost link
+                asked = time.monotonic()
+                try:
+                    await asyncio.wait_for(mc.commands.get_bat(), self.PROBE_TIMEOUT)
+                except Exception:
+                    pass
+                if self._last_seen >= asked:
+                    break
+            else:
+                raise ConnectionError(f"the radio stopped answering (silent for {round(idle)} s)")
+
+    async def _on_any(self, ev) -> None:
+        self._last_seen = time.monotonic()
 
     async def _teardown(self) -> None:
         mc, self.mc = self.mc, None
@@ -352,7 +407,30 @@ class RadioManager:
             "library_version": self.library.get("version"),
             "library_warning": self.library.get("warning", ""),
             "contacts": len(self.contacts()),
+            "hint": self.hint,
+            "attempt": self.attempt,
+            "retry_in": max(0, round(self.retry_at - time.time())) if self.retry_at and not self.connected else None,
         }
+
+    async def remove_pairing(self) -> tuple[bool, str]:
+        """Forget the Bluetooth radio's pairing (BlueZ bond or Bumble's saved keys), then reconnect, which pairs again."""
+        t = self.cfg.get("type")
+        if t not in ("ble", "bumble"):
+            return False, "Only a Bluetooth radio has a pairing to remove."
+        addr = (self.cfg.get("address") or self.address or "").upper()
+        if t == "ble" and not links.MAC_RE.fullmatch(addr):
+            return False, "Enter the radio's Bluetooth address (AA:BB:CC:DD:EE:FF) in the form below first."
+        cfg = dict(self.cfg)
+        await self.stop()
+        try:
+            if t == "ble":
+                ok, why = await links.remove_bluez_bond(addr)
+            else:
+                ok, why = await asyncio.to_thread(links.remove_bumble_keys, self._keystore(), addr)
+        finally:
+            self._quick_drops = 0
+            await self.configure(cfg)
+        return ok, why
 
     # --- sending -----------------------------------------------------------
     async def send_channel(self, idx: int, text: str) -> tuple[bool, str]:

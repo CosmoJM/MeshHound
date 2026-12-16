@@ -67,6 +67,18 @@ Windows (WSL2) and macOS, and says which of them have been tested.
    Mark the router as **critical**, and make the other monitors **depend on** it.
 4. Optional: set **quiet hours** (and your time zone if MeshHound runs in Docker), add family members under **Settings → Users**, and import your Uptime Kuma backup.
 
+## Connecting the radio
+- **USB cable:** the Radio page lists plugged-in radios with their USB chip (CH340, CP210x, FTDI, ESP32-S3 or nRF52
+  native USB) and saves the `/dev/serial/by-id/…` name, which doesn't change after a reboot. If MeshHound isn't
+  allowed to open the port, or another program holds it, or the radio is unplugged, the Radio page and the event log
+  say so in plain words, with the command that fixes it (usually adding the `meshhound` user to the `dialout` group).
+- **Wi-Fi (TCP):** if the radio drops off the network, MeshHound notices within a few minutes even when the
+  connection just goes quiet, and reconnects with a growing wait (5 s up to 5 minutes). The Radio page shows
+  "Reconnecting in 40 s (attempt 3)". Alerts waiting for the radio go out once it is back, each one once.
+- **Bluetooth:** some firmware uses the PIN `123456`, others show a random PIN on the radio's screen. After a radio
+  is re-flashed or reset it forgets the pairing; the Radio page then offers **Remove pairing**, and MeshHound pairs
+  again. More in [docs/HARDWARE.md](docs/HARDWARE.md#connecting-the-radio).
+
 ## Setup wizard
 After you create the admin account, five short pages walk you through the rest. Each one has **Skip** and **Back**.
 1. **Radio:** connect by Bluetooth, USB cable or your network. USB serial devices that are plugged in are listed. You

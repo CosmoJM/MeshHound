@@ -71,6 +71,56 @@ L1 and SenseCAP T1000-E, LilyGO T-Deck / T-Echo. Flash **companion** firmware (B
 
 Power it from the same UPS or battery as MeshHound. A radio with a GPS screen isn't needed; a small, cheap board is fine.
 
+## Connecting the radio
+
+### USB serial
+Plug the radio in and open the Radio page (or the setup wizard): every USB serial device is listed with its chip and
+its USB vendor:product ID.
+
+| Chip | USB ID | Shows up as | Typical boards |
+|---|---|---|---|
+| CP210x | 10c4:ea60 | `/dev/ttyUSB0` | Heltec V3, many ESP32 boards |
+| CH340 / CH9102 | 1a86:7523 / 1a86:55d4 | `/dev/ttyUSB0` (some kernels: `ttyACM0` for CH9102) | LilyGO and cheap ESP32 boards |
+| FTDI | 0403:6001 / 0403:6015 | `/dev/ttyUSB0` | USB-UART adapters |
+| ESP32-S3 native USB | 303a:1001 | `/dev/ttyACM0` | Heltec V4, T-Deck |
+| nRF52 native USB | 239a:… | `/dev/ttyACM0` | RAK4631, T114, WIO Tracker L1, T-Echo |
+
+`/dev/ttyUSB0` and `/dev/ttyACM0` are handed out in plug-in order, so they can change after a reboot or when you plug
+in another device. MeshHound saves the `/dev/serial/by-id/usb-…` name instead when there is one, and warns when the
+saved port is a `ttyUSB`/`ttyACM` name.
+
+**Permission.** Serial ports belong to the `dialout` group (`uucp` on Arch). The installer adds the `meshhound` user
+to it. If MeshHound can't open the port, the Radio page and the event log say which user it runs as and the command:
+`sudo usermod -aG dialout meshhound`, then `sudo systemctl restart meshhound` (group changes need a restart).
+In Docker, pass the device and its group in `compose.yml`:
+
+```yaml
+    devices:
+      - /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0:/dev/ttyUSB0
+    group_add: ["20"]   # the device's group id on the host: stat -c %g /dev/ttyUSB0
+```
+
+**Busy.** Only one program can use the port. Close the MeshCore app or flasher, `screen`/`minicom`, and on desktop
+Linux make sure ModemManager isn't probing it. **Not there:** the radio is unplugged or came back under another name.
+MeshHound keeps retrying in both cases.
+
+### Wi-Fi (TCP)
+A Wi-Fi companion listens on port 5000. When its Wi-Fi drops, the connection often doesn't close: it just goes quiet.
+MeshHound asks the radio for its battery level when the link has been silent for 3 minutes (this stays between
+MeshHound and the radio; nothing is sent over the mesh) and treats two unanswered asks as a lost link. It then
+reconnects after 5 s, 10 s, 20 s and so on, up to 5 minutes between tries, and starts from 5 s again after a good
+connection. Give the radio a fixed address (a DHCP reservation in your router).
+
+### Bluetooth PIN and re-pairing
+Some companion firmware pairs with the default PIN `123456`; others show a random 6-digit PIN on the radio's screen
+when pairing starts (set a fixed one in the MeshCore app if you can). After the radio is re-flashed or reset, it
+forgets the pairing but this machine still has the old keys, and connecting fails with "Authentication failed" or
+drops right after connecting. The Radio page then says **The radio may have forgotten this pairing** and shows
+**Remove pairing** (admins). That runs `bluetoothctl remove <address>` for BlueZ, or deletes the saved keys from
+`bumble-keys.json` in the data folder for the direct USB (Bumble) mode, then reconnects, which pairs again. For BlueZ
+MeshHound needs to know the address: enter it in the form, or let it connect once. By hand:
+`bluetoothctl remove AA:BB:CC:DD:EE:FF`.
+
 ## Firmware versions
 MeshHound talks to the radio through the [meshcore](https://pypi.org/project/meshcore/) Python library (tested with
 2.3.25 to 2.3.x; see below). The radio reports two versions, both shown on the Radio page: the **firmware** version

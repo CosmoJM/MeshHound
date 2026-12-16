@@ -14,7 +14,10 @@
   {% if radio.firmware_warning %}<p class="help warn">{{ radio.firmware_warning }}</p>{% endif %}
   {% elif radio.type == 'none' %}<p>No radio set up yet. Pick how MeshHound talks to your MeshCore companion radio below.</p>
   {% elif radio.state == 'error' %}<p>Can't use the radio: <span class="muted">{{ radio.error }}</span></p>
-  {% else %}<p>Not connected{% if radio.error %}: <span class="muted">{{ radio.error }}</span>{% endif %}. MeshHound keeps retrying on its own.</p>{% endif %}
+  {% else %}<p>Not connected{% if radio.error %}: <span class="muted">{{ radio.error }}</span>{% endif %}</p>
+  <p class="help">{% if radio.retry_in is not none %}Reconnecting in {{ radio.retry_in }} s (attempt {{ radio.attempt }}).{% else %}MeshHound keeps retrying on its own.{% endif %}</p>
+  {% if radio.hint == 'stale_bond' and user.role == 'admin' %}<form method="post" action="{{ root }}/radio/unpair"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Remove pairing</button> <span class="help">Forgets the pairing on this machine, then connects and pairs again.</span></form>{% endif %}
+  {% endif %}
   {% if radio.library_warning %}<p class="help warn">{{ radio.library_warning }}</p>{% endif %}
   {% if user.role == 'admin' and radio.connected %}
   <div class="actions">

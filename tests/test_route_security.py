@@ -84,7 +84,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
         tuple(f"/setup/{s}" for s in ("radio", "channel", "target", "monitors", "done")),
     ),
     ("POST", "/radio/settings"): (ADMIN, ("/radio/settings",)),
-    ("POST", "/radio/{action}"): (ADMIN, ("/radio/advert", "/radio/refresh", "/radio/channel")),
+    ("POST", "/radio/{action}"): (ADMIN, ("/radio/advert", "/radio/refresh", "/radio/channel", "/radio/unpair")),
     ("GET", "/events"): (ADMIN, ("/events",)),
     ("GET", "/users"): (ADMIN, ("/users",)),
     ("POST", "/users/new"): (ADMIN, ("/users/new",)),

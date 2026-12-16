@@ -27,6 +27,7 @@ from ..core import CRIT_ORDER, Hub, human_duration
 from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config, secret_fields
+from ..radio import links
 from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
@@ -1027,6 +1028,7 @@ def create_app(
         u = await user(request)
         cfg = dict(await db_(request).get_setting("radio") or {})
         cfg.pop("pin", None)
+        ports = await wizard.serial_ports()
         return page(
             request,
             "radio.html",
@@ -1035,7 +1037,8 @@ def create_app(
             cfg=cfg,
             contacts=contact_list(request),
             new_channel=request.query_params.get("secret"),
-            ports=await wizard.serial_ports(),
+            ports=ports,
+            port_hint=links.port_hint(cfg.get("serial_port", ""), ports) if cfg.get("type") == "serial" else "",
         )
 
     @app.post("/radio/settings")
@@ -1065,13 +1068,16 @@ def create_app(
             if not cfg["host"]:
                 return go(back, "Enter the radio's IP address.")
         elif t == "serial":
-            cfg["serial_port"] = (f.get("serial_port") or "").strip()
+            typed = (f.get("serial_port") or "").strip()
+            cfg["serial_port"] = links.stable_path(typed, await wizard.serial_ports())
             cfg["baud"] = int(f.get("baud") or 115200)
             if not cfg["serial_port"]:
                 return go(back, "Enter the serial port, e.g. /dev/ttyUSB0.")
         await db.set_setting("radio", cfg)
         await db.log("admin", f"{u['username']} changed the radio connection ({t})")
         await hub_(request).apply_radio_settings()
+        if t == "serial" and cfg["serial_port"] != typed:
+            return go(back, f"Saved as {cfg['serial_port']}, a name that stays the same after a reboot. Connecting…")
         return go(back, "Saved. Connecting…" if t != "none" else "Radio disabled.")
 
     @app.post("/radio/{action}")
@@ -1085,6 +1091,12 @@ def create_app(
         if action == "refresh":
             await radio.refresh()
             return go("/radio", "Refreshed.")
+        if action == "unpair":
+            ok, info = await radio.remove_pairing()
+            await db_(request).log(
+                "admin", f"{u['username']} removed the Bluetooth pairing: {info}", "info" if ok else "warn"
+            )
+            return go("/radio", info)
         if action == "channel":
             name = (f.get("name") or "").strip()
             try:
@@ -1126,7 +1138,9 @@ def create_app(
         if step == "radio":
             cfg = dict(await db.get_setting("radio") or {})
             cfg.pop("pin", None)
-            ctx.update(cfg=cfg, ports=await wizard.serial_ports())
+            ports = await wizard.serial_ports()
+            hint = links.port_hint(cfg.get("serial_port", ""), ports) if cfg.get("type") == "serial" else ""
+            ctx.update(cfg=cfg, ports=ports, port_hint=hint)
         elif step == "channel":
             used = {c["idx"] for c in radio["channels"]}
             ctx["free"] = next((i for i in range(1, radio["max_channels"]) if i not in used), None)

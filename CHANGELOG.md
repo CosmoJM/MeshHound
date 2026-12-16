@@ -21,6 +21,14 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Radio connections: the Radio page lists USB serial radios with their chip (CH340, CH9102, CP210x, FTDI, ESP32-S3 or
+  nRF52 native USB) and USB ID, saves the stable `/dev/serial/by-id/…` name, and warns about a `ttyUSB`/`ttyACM` name.
+  A serial port MeshHound may not open, one held by another program, or an unplugged radio gets a plain message on the
+  Radio page and in the event log, with the `dialout` (or `uucp`) command or the Docker `devices:`/`group_add:` lines.
+  A link that goes quiet (a Wi-Fi radio that dropped off) is found with a battery read after 3 silent minutes;
+  reconnects wait 5 s doubling to 5 minutes, and the Radio page shows "Reconnecting in 40 s (attempt 3)". The Bluetooth
+  form explains the default PIN `123456` and on-screen PINs, and a stale pairing (a re-flashed radio) gets a **Remove
+  pairing** button that runs `bluetoothctl remove`, or clears Bumble's saved keys, and pairs again.
 - Reverse proxies and sub-paths: `meshhound serve --root-path /meshhound` (or `MESHHOUND_ROOT_PATH`, or the
   installer's `--root-path`) serves MeshHound under `example.com/meshhound/`. Links, forms, redirects, scripts,
   cookies (`Path=/meshhound`), the manifest and the push and webhook URLs all keep the prefix, whether or not the

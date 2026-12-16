@@ -14,6 +14,15 @@ the firmware version and board.
 - [ ] Bumble pairing with a PIN (the automated tests pair without one).
 - [ ] USB serial companion: Heltec V3 (CP210x) and RAK4631 (ttyACM).
 - [ ] Wi-Fi/TCP companion: reconnect after the radio reboots and after the Wi-Fi drops.
+- [ ] Serial discovery (T-402): a CH340/CH9102 board and a CP210x board (for example Heltec V3) show their chip and
+  USB ID on the Radio page, and saving `/dev/ttyUSB0` stores the `/dev/serial/by-id/…` name. Remove the `meshhound`
+  user from `dialout` (or open the port in `screen`, or unplug it) and check the plain message for each case.
+- [ ] Wi-Fi companion dropping off (T-402): switch off the access point (not the radio) for 10 minutes. MeshHound shows
+  "the radio stopped answering" within about 3½ minutes, counts up "Reconnecting in … (attempt n)", reconnects when
+  the Wi-Fi is back, and sends an alert queued meanwhile exactly once.
+- [ ] Re-flashed BLE radio (T-402): pair, re-flash or factory-reset the radio, and check that the Radio page shows
+  **Remove pairing**, that it works as the `meshhound` user (BlueZ D-Bus policy for the `bluetooth` group), and that
+  MeshHound pairs again. Note which firmware uses `123456` and which shows a random PIN.
 - [ ] Setup wizard (T-214): on a fresh install, the radio step lists a plugged-in USB radio under the serial port
   (`/dev/serial/by-id/…`, `/dev/ttyUSB0` or `/dev/ttyACM0`) and connects with it; the channel step's key joins from
   the phone app; the suggested *Router/gateway* monitor shows the router's real address (Pi on Wi-Fi and on Ethernet,

@@ -16,9 +16,9 @@ services:
 
     # --- Wi-Fi (TCP) radios need nothing extra. ---
     # --- USB serial radio: uncomment and point at your device ---
-    # devices:
-    #   - /dev/ttyUSB0:/dev/ttyUSB0
-    # group_add: ["dialout"]
+    # devices:                        # the /dev/serial/by-id/ name stays the same after a reboot (ls /dev/serial/by-id)
+    #   - /dev/serial/by-id/usb-…-if00-port0:/dev/ttyUSB0
+    # group_add: ["dialout"]           # or the device's group id: stat -c %g /dev/ttyUSB0
     # --- Docker container monitors: read the README first. The socket gives MeshHound wide access to Docker;
     #     a socket proxy (tecnativa/docker-socket-proxy with CONTAINERS=1) is the safer choice. ---
     # volumes:

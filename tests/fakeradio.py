@@ -11,7 +11,8 @@
 * advert pushes, self adverts;
 * logins to room servers and repeaters, and status and telemetry requests to repeaters (``Contact.status``,
   ``Contact.telemetry``; a node with a password answers only after a good login);
-* dropping the link on demand, and switching the radio off and on (connections refused while off);
+* dropping the link on demand, switching the radio off and on (connections refused while off), and going silent
+  (``silent = True``: links stay open but nothing is answered, like a Wi-Fi radio that dropped off the network);
 * firmware differences: the companion protocol version in the device info (``protocol``: below 3 it sends only the
   version, from 10 the path hash mode), 2- and 3-byte path hashes (``Contact.path_hash_size``), and the same ACK
   pushed more than once (``ack_copies``).
@@ -198,6 +199,7 @@ class FakeCompanion:
         self.ack_copies = ack_copies  # ACK pushes per acknowledged DM (multi-acks can bring the same one twice)
         self.suggested_timeout_ms = suggested_timeout_ms
         self.refuse_commands: set[int] = set()  # command codes answered with ERROR
+        self.silent = False  # receive commands but answer none (a half-open link)
         self.contacts: dict[str, Contact] = {}
         self.channels: list[tuple[str, bytes]] = [("", bytes(16))] * max_channels
         self.channels[0] = ("Public", bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72"))
@@ -386,6 +388,8 @@ class FakeCompanion:
         cmd = p[0]
         self.commands.append(cmd)
         self._changed.set()
+        if self.silent:
+            return
         if cmd in self.refuse_commands:
             self._write(w, bytes([RESP_ERROR, ERR_UNSUPPORTED]))
             return

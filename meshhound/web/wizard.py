@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import glob
 import socket
 import struct
+
+from ..radio import links
 
 STEPS = ("radio", "channel", "target", "monitors", "done")
 TITLES = {
@@ -17,7 +18,6 @@ TITLES = {
 }
 FINISHED = ("done", "skipped")  # setup_step values that hide the "Finish setup" banner
 PATHS = {f"/setup/{s}" for s in STEPS}
-SERIAL_GLOBS = ("/dev/serial/by-id/*", "/dev/ttyUSB*", "/dev/ttyACM*")
 
 
 def safe_next(value: object, default: str) -> str:
@@ -68,13 +68,9 @@ async def default_gateway(path: str = "/proc/net/route") -> str | None:
         return None
 
 
-async def serial_ports() -> list[str]:
-    """USB serial devices that look like a radio, for the port field's suggestions."""
-
-    def scan() -> list[str]:
-        return [p for g in SERIAL_GLOBS for p in sorted(glob.glob(g))]
-
-    return await asyncio.to_thread(scan)
+async def serial_ports() -> list[dict]:
+    """USB serial devices that look like a radio, for the port field's suggestions: ``{path, device, label}``."""
+    return await links.serial_ports()
 
 
 def suggestions(gateway: str | None, web_port: int) -> list[dict]:
