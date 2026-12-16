@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-12)
+- Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).
+- Lighter install: plain `uvicorn` instead of `uvicorn[standard]`.
+
 ## 0.1.0 (2026-12)
 First public release.
 - Monitors: ping, TCP port, HTTP(S) (status codes, keyword, TLS expiry), DNS, internet reachable, push/heartbeat,
