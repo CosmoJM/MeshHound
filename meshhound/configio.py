@@ -23,6 +23,7 @@ TARGET_KINDS = {
     "mesh_channel": "MeshCore channel",
     "mesh_dm": "MeshCore direct message",
     "apprise": "Regular notification (Apprise URL)",
+    "webpush": "Browser push (subscribed browsers)",
 }
 TARGET_MODES = {
     "always": "Always",
@@ -96,6 +97,7 @@ async def export_config(db: DB, with_secrets: bool) -> dict:
     s.pop("webhook_token", None)
     s.pop("room_passwords", None)  # sealed with this install's key; useless anywhere else
     s.pop("setup_step", None)  # this install's own progress
+    s.pop("push_vapid", None)  # browsers subscribed to this install's key, not a copy's
     s.pop("instance_id", None)  # names this install to Home Assistant; a copy must not reuse it
     if isinstance(s.get("mqtt"), dict):
         pw = s["mqtt"].get("password") or ""

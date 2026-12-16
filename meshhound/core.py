@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
-from . import backup, maintenance, messages
+from . import backup, maintenance, messages, webpush
 from .db import DB, loads
 from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
 from .mqtt_out import Publisher
@@ -301,11 +301,14 @@ class Change:
     ts: float = field(default_factory=time.time)
 
 
-async def enqueue(db: DB, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
-    """Add a message to the outbox. The Hub's worker sends it (at once if woken, else within 5 s)."""
+async def enqueue(
+    db: DB, target_id: int, body: str, title: str | None = None, status: str = "queued", link: str | None = None
+) -> int:
+    """Add a message to the outbox. The Hub's worker sends it (at once if woken, else within 5 s). `link`: the page
+    a browser push notification opens ("/monitors/3")."""
     return await db.execute(
-        "INSERT INTO outbox(target_id, created, title, body, status, next_try) VALUES(?,?,?,?,?,?)",
-        (target_id, time.time(), title, body, status, time.time()),
+        "INSERT INTO outbox(target_id, created, title, body, status, next_try, link) VALUES(?,?,?,?,?,?,?)",
+        (target_id, time.time(), title, body, status, time.time(), link),
     )
 
 
@@ -718,7 +721,8 @@ class Hub:
                     f"Acknowledge it on its page in MeshHound, or send !ack {name} over the mesh, to stop reminders."
                 )
                 title, body = await self._templated(t, ctx, f"{s['instance_name']}: {name} still down", body, s)
-                await self.enqueue(t["id"], body, title=title, status="held" if outage else "queued")
+                held = "held" if outage else "queued"
+                await self.enqueue(t["id"], body, title=title, status=held, link=f"/monitors/{m['id']}")
         if to:
             await self.db.log(
                 "alert", f"Reminder {step} of {steps}: {name} still down, sent to {', '.join(t['name'] for t in to)}"
@@ -860,7 +864,8 @@ class Hub:
             else:
                 title, body = long_text(sel)
                 title, body = await self._templated(t, ctx, f"{s['instance_name']}: {title}", body, s)
-                await self.enqueue(t["id"], body, title=title, status="held" if outage else "queued")
+                link = f"/monitors/{sel[0].monitor_id}" if len(sel) == 1 else "/"
+                await self.enqueue(t["id"], body, title=title, status="held" if outage else "queued", link=link)
 
     async def _templated(self, t: dict, ctx: dict, title: str | None, body: str, s: dict) -> tuple[str | None, str]:
         """The target's templates over the built-in text; a template that fails is logged and the built-in text sent."""
@@ -919,8 +924,10 @@ class Hub:
             queued += 1
         return queued
 
-    async def enqueue(self, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
-        oid = await enqueue(self.db, target_id, body, title, status)
+    async def enqueue(
+        self, target_id: int, body: str, title: str | None = None, status: str = "queued", link: str | None = None
+    ) -> int:
+        oid = await enqueue(self.db, target_id, body, title, status, link)
         self._outbox_wake.set()
         return oid
 
@@ -1051,7 +1058,7 @@ class Hub:
         if outage:
             await self.db.execute(
                 "UPDATE outbox SET status='held' WHERE status='queued' AND target_id IN "
-                "(SELECT id FROM targets WHERE kind='apprise')"
+                "(SELECT id FROM targets WHERE kind NOT IN ('mesh_channel','mesh_dm'))"
             )
         else:
             await self.release_held()
@@ -1111,6 +1118,18 @@ class Hub:
                 except Exception as e:
                     ok, info = False, f"{type(e).__name__}: {e}"[:150]
                 if ok:
+                    await self._finish(o, "sent")
+                else:
+                    await self._retry(o, info)
+            elif o["kind"] == "webpush":
+                await self._claim(o)
+                try:
+                    ok, info = await webpush.deliver(self.db, o["title"] or "MeshHound", o["body"], o["link"])
+                except Exception as e:
+                    ok, info = False, f"{type(e).__name__}: {e}"[:150]
+                if ok is None:
+                    await self._finish(o, "dropped", info)
+                elif ok:
                     await self._finish(o, "sent")
                 else:
                     await self._retry(o, info)

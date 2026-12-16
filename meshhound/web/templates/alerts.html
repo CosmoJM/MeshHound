@@ -12,7 +12,7 @@
     <label for="t{{ t.id }}-name">Name</label><input id="t{{ t.id }}-name" name="name" value="{{ t.name }}">
     {% if t.kind == 'mesh_channel' %}<label for="t{{ t.id }}-channel_idx">Channel</label><select id="t{{ t.id }}-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}" {{ 'selected' if c.idx == t.cfg.channel_idx }}>{{ c.idx }}: {{ c.name }}</option>{% else %}<option value="{{ t.cfg.channel_idx }}">slot {{ t.cfg.channel_idx }} (radio offline)</option>{% endfor %}</select>
     {% elif t.kind == 'mesh_dm' %}<label for="t{{ t.id }}-contact">Contact public key</label><input id="t{{ t.id }}-contact" name="contact" value="{{ t.cfg.contact }}">
-    {% else %}<label for="t{{ t.id }}-url">Apprise URL</label><input id="t{{ t.id }}-url" name="url" value="{{ t.url }}" autocomplete="off" placeholder="saved ({{ t.masked }}): leave blank to keep">
+    {% elif t.kind == 'apprise' %}<label for="t{{ t.id }}-url">Apprise URL</label><input id="t{{ t.id }}-url" name="url" value="{{ t.url }}" autocomplete="off" placeholder="saved ({{ t.masked }}): leave blank to keep">
     <div class="help">Saved encrypted. Use Show URL to see it.</div>{% endif %}
     {% include "_target_common.html" %}
     <label><input type="checkbox" name="enabled" {{ 'checked' if t.enabled }}>Enabled</label>

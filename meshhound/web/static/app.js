@@ -2,6 +2,10 @@
 (function () {
   // Served under a sub-path behind a proxy (e.g. /meshhound), every URL starts with ROOT; it's "" at the site root.
   const ROOT = document.documentElement.dataset.root || "";
+  const store = {
+    get: k => { try { return localStorage.getItem("mh." + k); } catch (e) { return null; } },
+    set: (k, v) => { try { localStorage.setItem("mh." + k, v); } catch (e) { /* private mode */ } },
+  };
   // Anything the script moves on screen jumps instead of gliding when the viewer asks for less motion.
   const motion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   const glide = () => (motion.matches ? "auto" : "smooth");
@@ -27,10 +31,6 @@
   const dash = document.querySelector(".dash");
   let applyDash = () => {};
   if (dash) {
-    const store = {
-      get: k => { try { return localStorage.getItem("mh." + k); } catch (e) { return null; } },
-      set: (k, v) => { try { localStorage.setItem("mh." + k, v); } catch (e) { /* private mode */ } },
-    };
     const $ = s => document.querySelector(s);
     const q = $("[data-dash-q]"), sort = $("[data-dash-sort]"), probs = $("[data-dash-problems]"), compact = $("[data-dash-compact]");
     const tools = [q, sort, probs.parentElement, compact.parentElement, ...document.querySelectorAll("[data-dash-mode]")];
@@ -157,13 +157,25 @@
     });
     applyDash();
   }
+  // "Last updated ... ago" while the server can't be reached (T-315); the tiles keep their last data meanwhile.
+  const ago = ms => { const m = Math.floor(ms / 60000); return m < 1 ? "less than a minute ago" : m === 1 ? "1 minute ago" : m < 120 ? `${m} minutes ago` : `${Math.floor(m / 60)} hours ago`; };
+  const staleNote = document.querySelector("[data-stale]");
+  let lastGood = Date.now();
+  const stale = down => {
+    const text = down ? `Last updated ${ago(Date.now() - lastGood)}, can't reach MeshHound.` : "";
+    if (staleNote && staleNote.textContent !== text) staleNote.textContent = text;  // role=status: said only when it changes
+  };
   const grid = document.querySelector("[data-live-dashboard]");
   if (grid) {
     setInterval(async () => {
+      let r;
+      try { r = await fetch(ROOT + "/api/status", { credentials: "same-origin" }); } catch (e) { r = null; }
+      if (!r || r.status >= 500) { stale(true); return; }
       try {
-        const r = await fetch(ROOT + "/api/status", { credentials: "same-origin" });
         if (!r.ok) return;
         const d = await r.json();
+        lastGood = Date.now();
+        stale(false);
         for (const m of d.monitors) {
           const el = grid.querySelector(`[data-id="${m.id}"]`);
           if (!el) { location.reload(); return; }
@@ -186,7 +198,7 @@
         applyDash();
         const ob = document.querySelector("[data-outage]");
         if (ob) ob.hidden = !d.outage;
-      } catch (e) { /* offline: try again next tick */ }
+      } catch (e) { /* a broken answer: try again next tick */ }
     }, 10000);
   }
   const chat = document.querySelector("[data-chat]");
@@ -213,6 +225,76 @@
       } catch (e) {}
     }, 5000);
   }
+  // Installable app and offline page (T-315). The service worker needs https or localhost.
+  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register(ROOT + "/sw.js", { scope: ROOT + "/" }).catch(() => {});
+  const forget = () => { if (window.caches) caches.delete("mh-status").catch(() => {}); };  // the last status is one account's
+  document.querySelectorAll('form[action$="/logout"]').forEach(f => f.addEventListener("submit", forget));
+  if (location.pathname === ROOT + "/login") forget();
+  const offer = document.querySelector("[data-install]");
+  let installing = null;
+  window.addEventListener("beforeinstallprompt", e => {
+    e.preventDefault();
+    if (!offer || store.get("install") === "no") return;
+    installing = e;
+    offer.hidden = false;
+  });
+  if (offer) {
+    offer.querySelector("[data-install-go]").addEventListener("click", async () => {
+      offer.hidden = true;
+      if (installing) { installing.prompt(); await installing.userChoice; installing = null; }
+    });
+    offer.querySelector("[data-install-no]").addEventListener("click", () => { offer.hidden = true; store.set("install", "no"); });
+  }
+  const offline = document.querySelector("[data-offline]");
+  if (offline && window.caches) (async () => {
+    const r = await caches.match(ROOT + "/api/status").catch(() => null);
+    if (!r) return;
+    const d = await r.json(), list = offline.querySelector("[data-offline-list]"), when = Date.parse(r.headers.get("date"));
+    offline.querySelector("[data-offline-when]").textContent = `Last known status, updated ${when ? ago(Date.now() - when) : "earlier"}:`;
+    for (const m of d.monitors) {
+      const li = document.createElement("li"), pill = document.createElement("span");
+      pill.className = "pill " + m.status; pill.textContent = m.status;
+      li.append(m.name + " ", pill); list.append(li);
+    }
+    offline.querySelector("[data-offline-last]").hidden = false;
+  })();
+  // Browser notifications on the Account page (T-315).
+  const push = document.querySelector("[data-push]");
+  if (push) (async () => {
+    const say = t => { push.querySelector("[data-push-state]").textContent = t; };
+    const on = push.querySelector("[data-push-on]"), off = push.querySelector("[data-push-off]");
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    push.querySelector("[data-ios-hint]").hidden = !ios || navigator.standalone === true;
+    if (!window.isSecureContext) return say("Not available here: browser notifications need MeshHound on HTTPS (or opened as localhost).");
+    if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window))
+      return say(ios ? "Add MeshHound to the Home Screen first (below), then turn notifications on there." : "This browser can't show push notifications.");
+    if (!push.dataset.key) return say("Browser notifications aren't available: see the server log.");
+    say("Checking…");
+    const reg = await navigator.serviceWorker.ready;
+    const show = sub => { on.hidden = !!sub; off.hidden = !sub; say(sub ? "On in this browser." : "Off in this browser."); };
+    const tell = async (sub, what) => {
+      const body = new FormData(), j = sub.toJSON();
+      body.set("csrf", push.dataset.csrf); body.set("do", what); body.set("endpoint", j.endpoint);
+      if (j.keys) { body.set("p256dh", j.keys.p256dh); body.set("auth", j.keys.auth); }
+      return (await fetch(ROOT + "/account/push", { method: "POST", body, credentials: "same-origin" })).json();
+    };
+    show(await reg.pushManager.getSubscription());
+    on.addEventListener("click", async () => {
+      try {
+        if (await Notification.requestPermission() !== "granted") return say("Notifications are blocked for this site: allow them in the browser's site settings.");
+        const key = Uint8Array.from(atob(push.dataset.key.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        const r = await tell(sub, "subscribe");
+        if (!r.ok) { await sub.unsubscribe(); return say(r.msg); }
+        show(sub);
+      } catch (e) { say("Couldn't turn notifications on: " + e.message); }
+    });
+    off.addEventListener("click", async () => {
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await tell(sub, "unsubscribe").catch(() => {}); await sub.unsubscribe(); }
+      show(null);
+    });
+  })();
   // Copy buttons. navigator.clipboard needs https (or localhost); plain http on a LAN uses the old way.
   const copyText = async text => {
     if (navigator.clipboard && window.isSecureContext) {

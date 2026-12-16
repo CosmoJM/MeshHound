@@ -164,3 +164,8 @@ summary::-webkit-details-marker{color:var(--muted)}
 transition-duration:.01ms!important;scroll-behavior:auto!important}}
 /* message template preview (T-312): long lines wrap instead of scrolling sideways */
 pre.preview{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0}pre.preview:empty{display:none}
+/* T-315: "can't reach MeshHound" floats over the page (no layout jump); the install offer sits in the header */
+.stale{position:fixed;left:50%;bottom:calc(1rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:6;max-width:calc(100% - 2rem);background:#4a1a1d;border:1px solid var(--down);border-radius:14px;padding:.6rem 1rem;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+.stale:empty{padding:0;border:0;box-shadow:none}
+@media (prefers-color-scheme:light){:root.auto .stale{background:#fde4e4}}
+.install{display:flex;gap:.2rem;margin-left:auto;flex-shrink:0}.install[hidden]{display:none}

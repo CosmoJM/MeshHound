@@ -135,7 +135,7 @@ async def apply(
 ) -> tuple[str | None, str, str | None]:
     """(title, body, problem): the target's templates over the built-in text. A template that fails or gives no
     text leaves the built-in text in its place and is named in `problem`. Mesh text is cut to `limit` bytes."""
-    mesh = kind != "apprise"
+    mesh = kind in ("mesh_channel", "mesh_dm")
     problem = None
     for key in FIELDS["mesh" if mesh else "apprise"]:
         src = cfg.get(key) or ""

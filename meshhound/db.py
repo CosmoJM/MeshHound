@@ -153,6 +153,14 @@ MIGRATIONS: list[str] = [
     ALTER TABLE monitors ADD COLUMN managed INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE targets ADD COLUMN managed INTEGER NOT NULL DEFAULT 0;
     """,
+    # 16: browser push (T-315): each account's subscribed browsers, and the page an alert opens when it's clicked
+    """
+    CREATE TABLE push_subs (
+        id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        endpoint TEXT NOT NULL UNIQUE, p256dh TEXT NOT NULL, auth TEXT NOT NULL, origin TEXT NOT NULL DEFAULT '',
+        browser TEXT NOT NULL DEFAULT '', created REAL NOT NULL);
+    ALTER TABLE outbox ADD COLUMN link TEXT;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -194,6 +202,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "discovery": True,
         "prefix": "homeassistant",
     },
+    "push_private_endpoints": False,  # browser push may post to private/local addresses (self-hosted push service)
     "metrics": "token",  # Prometheus /metrics (T-311): off, token (an API token or a login) or open (no login)
     "setup_step": "done",  # setup wizard progress (T-214): a step name, "done" or "skipped"; new installs start at radio
 }

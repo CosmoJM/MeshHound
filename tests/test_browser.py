@@ -63,6 +63,7 @@ PAGES = (
     "/api/docs",
     "/users",
     "/account",
+    "/offline",
     "/setup/radio",
     "/setup/channel",
     "/setup/target",

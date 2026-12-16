@@ -130,3 +130,14 @@ CI drives Chromium only. Note the device, OS and browser version.
   new chat messages jump into view instead of scrolling.
 - [ ] A screen reader (VoiceOver or TalkBack): the skip link, the Status page's Arrange arrows and a sideways-scrolling
   table (read as "… (scrolls sideways)") are announced.
+
+## Installed app and browser notifications (T-315)
+- [ ] Android, Chrome, over HTTPS: **Install MeshHound** appears, installs with the hound icon, opens full screen; ×
+  hides the button for good. Turn notifications on (Account page), add a Browser push target, take a monitor down:
+  the notification arrives with the screen off and opens that monitor's page.
+- [ ] iPhone on iOS 16.4 or later: Add to Home Screen, open it from there, turn notifications on, get an alert while
+  the app is closed; in Safari itself the Account page says to add it to the Home Screen first.
+- [ ] Firefox desktop: notifications arrive (Mozilla's push service) and clicking one focuses an open MeshHound tab.
+- [ ] Stop the server with the Status page open: within 10 s the "can't reach MeshHound" note appears and its minutes
+  count up; start it again and the note goes. Reload while it's stopped: the offline page lists the last status.
+- [ ] Upgrade MeshHound: after a reload the new style sheet and script are used (the old cache is replaced).

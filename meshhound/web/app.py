@@ -28,10 +28,10 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, backup, configfile, configio, maintenance, messages, mqtt_out, totp
+from .. import __version__, auth, backup, configfile, configio, maintenance, messages, mqtt_out, totp, webpush
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, TARGET_MODES, seal_secrets
-from ..core import CRIT_ORDER, Hub, human_duration, preview
+from ..core import CRIT_ORDER, MESH_KINDS, Hub, human_duration, preview
 from ..db import DB, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config, secret_fields
@@ -172,6 +172,10 @@ def create_app(
     async def lifespan(app: FastAPI):
         db = DB(db_path)
         await db.open()
+        try:
+            await webpush.vapid_keys(db)  # made once, here, so pages only ever read them
+        except VaultError as e:
+            log.warning("browser push is unavailable: %s", e)
         await configfile.apply_file(db, yaml_path, bool(config_path))  # before the monitors start
         hub = Hub(db, data_dir)
         app.state.db, app.state.hub = db, hub
@@ -1058,6 +1062,8 @@ def create_app(
             if len(c) < 12:
                 return go(back, "Pick a contact (or paste at least 12 characters of its public key).")
             cfg = {"contact": c}
+        elif kind == "webpush":
+            cfg = {}
         else:
             url = (f.get("url") or "").strip()
             if not url and tid:  # left blank: keep the saved URL
@@ -1102,7 +1108,7 @@ def create_app(
 
     def target_extras(kind: str, f: dict) -> dict | str:
         """Templates, the UP-message choice and the digest time from the target form (T-312), or what's wrong."""
-        keys = messages.FIELDS["apprise" if kind == "apprise" else "mesh"]
+        keys = messages.FIELDS["mesh" if kind in MESH_KINDS else "apprise"]
         extra: dict[str, Any] = {k: (f.get(k) or "").replace("\r\n", "\n").strip() for k in keys}
         extra["send_up"] = f.get("send_up") != "off"
         if kind == "apprise":
@@ -1668,8 +1674,55 @@ def create_app(
             required=u["role"] == "admin" and await db.get_setting("admin_two_step"),
             mine=mine,
             contacts=[c for c in contact_list(request) if c.get("type") == 1],
+            push_key=((await db.get_setting("push_vapid")) or {}).get("public", ""),
+            push_count=(await db.one("SELECT COUNT(*) n FROM push_subs WHERE user_id=?", (u["id"],)))["n"],
             **extra,
         )
+
+    @app.post("/account/push")
+    async def account_push(request: Request):
+        """Browser notifications for this browser (T-315): app.js sends the subscription the browser made. JSON,
+        except "clear" (a plain form: forget all of this account's browsers)."""
+        u = await user(request)
+        f = await form(request, u)
+        db, do, endpoint = db_(request), f.get("do"), str(f.get("endpoint") or "")
+        if do == "clear":
+            await db.execute("DELETE FROM push_subs WHERE user_id=?", (u["id"],))
+            await db.log("account", f"{u['username']} turned off browser notifications on all their browsers")
+            return go("/account#push", "Browser notifications are off on all your browsers.")
+        if do == "unsubscribe":
+            await db.execute("DELETE FROM push_subs WHERE user_id=? AND endpoint=?", (u["id"], endpoint))
+            return JSONResponse({"ok": True, "msg": "Off in this browser."})
+        if do != "subscribe":
+            raise HTTPException(400)
+        p256dh, secret = str(f.get("p256dh") or ""), str(f.get("auth") or "")
+        why = await webpush.check_endpoint(endpoint, bool(await db.get_setting("push_private_endpoints")))
+        why = why and f"the push address {why}"
+        try:  # the browser's keys must work before they are saved
+            await asyncio.to_thread(webpush.encrypt, b"", p256dh, secret)
+        except ValueError:
+            why = why or "the browser's keys don't work"
+        mine = await db.one("SELECT COUNT(*) n FROM push_subs WHERE user_id=? AND endpoint!=?", (u["id"], endpoint))
+        if not why and mine["n"] >= 20:
+            why = "it's on for 20 of your browsers already: turn it off on one first"
+        if why:
+            return JSONResponse({"ok": False, "msg": f"Not turned on: {why}."}, 400)
+        await db.execute(
+            "INSERT INTO push_subs(user_id, endpoint, p256dh, auth, origin, browser, created) VALUES(?,?,?,?,?,?,?) "
+            "ON CONFLICT(endpoint) DO UPDATE SET user_id=excluded.user_id, p256dh=excluded.p256dh, auth=excluded.auth, "
+            "origin=excluded.origin, browser=excluded.browser, created=excluded.created",
+            (
+                u["id"],
+                endpoint,
+                p256dh,
+                secret,
+                f"{request.url.scheme}://{request.url.netloc}",
+                auth.describe_agent(client_info(request)[1]),
+                time.time(),
+            ),
+        )
+        await db.log("account", f"{u['username']} turned on browser notifications")
+        return JSONResponse({"ok": True, "msg": "On in this browser."})
 
     @app.post("/account/2fa")
     async def account_two_step(request: Request):
@@ -2108,17 +2161,40 @@ def create_app(
     @app.get("/manifest.webmanifest")
     async def manifest(request: Request):
         root = root_of(request.scope)
+        # no "maskable" icon: the hound fills the icon almost to its corners, so a round mask would cut it
+        icons = [{"src": f"{root}/static/icon-{n}.png", "sizes": f"{n}x{n}", "type": "image/png"} for n in (192, 512)]
         return JSONResponse(
             {
                 "name": "MeshHound",
                 "short_name": "MeshHound",
+                "id": root + "/",
                 "start_url": root + "/",
+                "scope": root + "/",
                 "display": "standalone",
                 "background_color": "#091A23",
                 "theme_color": "#0C1F28",
-                "icons": [{"src": root + "/static/icon-192.png", "sizes": "192x192", "type": "image/png"}],
+                "icons": icons,
             },
             media_type="application/manifest+json",
         )
+
+    with open(os.path.join(HERE, "static", "sw.js"), encoding="utf-8") as f:
+        service_worker_js = f.read().replace("__VERSION__", __version__)
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def service_worker(request: Request):
+        """The service worker (T-315), served from the root so it can look after every page under it."""
+        root = root_of(request.scope)  # checked by clean_root_path: only URL-safe characters
+        return Response(
+            service_worker_js.replace("__ROOT__", root),
+            media_type="text/javascript",
+            headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": root + "/"},
+        )
+
+    @app.get("/offline", response_class=HTMLResponse, include_in_schema=False)
+    async def offline(request: Request):
+        """What the service worker shows when MeshHound can't be reached; the same for everyone, so it's cached."""
+        ctx = {"user": None, "flash": None, "path": "/offline", "root": root_of(request.scope)}
+        return tpl.TemplateResponse(request, "offline.html", ctx)  # not page(): a flash message must not be cached
 
     return app

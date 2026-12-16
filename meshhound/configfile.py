@@ -58,6 +58,7 @@ TARGET_FIELDS = {
     "mesh_channel": {"channel_idx", "send_up", "text_tpl"},
     "mesh_dm": {"contact", "send_up", "text_tpl"},
     "apprise": {"url", "send_up", "title_tpl", "body_tpl", "digest_every", "digest_at", "digest_day"},
+    "webpush": {"send_up", "title_tpl", "body_tpl"},  # sends to every subscribed browser; nothing else to set
 }
 VAR = re.compile(r"\$(\$?)\{([^}]*)\}")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -230,7 +231,7 @@ def _target(item, i: int, env, warnings: list[str]) -> dict:
         if len(str(raw.get("contact") or "").strip()) < 12:
             raise ConfigError(f"{label}, contact: at least 12 characters of the contact's public key")
         cfg["contact"] = str(raw["contact"]).strip().lower()
-    else:
+    elif kind == "apprise":
         cfg["url"] = str(raw.get("url") or "").strip()
         if not cfg["url"]:
             warnings.append(f"{label}: url is blank; the URL saved in MeshHound is kept (an error if none is)")

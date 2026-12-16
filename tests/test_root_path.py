@@ -141,6 +141,17 @@ def test_bare_root_static_manifest_and_api_errors(world):
     assert r.status_code == 404 and r.json()["ok"] is False
 
 
+def test_service_worker_and_manifest_under_the_root(world):
+    """The worker is served from the root path, so its scope is the whole app and nothing outside it (T-315)."""
+    sw = world.client.get(f"{ROOT}/sw.js")
+    assert sw.headers["service-worker-allowed"] == f"{ROOT}/"
+    assert f'const ROOT = "{ROOT}"' in sw.text
+    m = world.client.get(f"{ROOT}/manifest.webmanifest").json()
+    assert m["scope"] == m["start_url"] == m["id"] == f"{ROOT}/"
+    assert {i["src"] for i in m["icons"]} == {f"{ROOT}/static/icon-192.png", f"{ROOT}/static/icon-512.png"}
+    assert f'href="{ROOT}/static/style.css' in world.client.get(f"{ROOT}/offline").text
+
+
 def test_no_root_path_is_unchanged(tmp_path):
     with TestClient(create_app(str(tmp_path / "p.db"), str(tmp_path), start_hub=False)) as c:
         r = c.get("/", follow_redirects=False)

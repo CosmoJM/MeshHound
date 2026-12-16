@@ -10,6 +10,7 @@
     <div class="help">Direct messages are acknowledged; MeshHound retries if no ACK comes back.</div></div>
   <div data-kind="apprise"><label for="new-url">Apprise URL</label><input id="new-url" name="url" placeholder="ntfys://ntfy.sh/your-topic  ·  tgram://bot-token/chat-id  ·  pover://user@token">
     <div class="help">Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. While the internet is down these wait; when it's back you get one summary of the outage.</div></div>
+  <div data-kind="webpush"><div class="help">Goes to every browser and phone where someone turned on browser notifications on their Account page (needs HTTPS). While the internet is down these wait, like Apprise.</div></div>
   {% include "_target_common.html" %}
   <div class="actions"><button class="primary">Add target</button></div>
 </form>

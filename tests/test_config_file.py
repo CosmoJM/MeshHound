@@ -217,3 +217,12 @@ def test_config_check(tmp_path, capsys, monkeypatch):
     assert main(["config", "check", str(bad)]) == 1
     assert "monitor 'A', type: unknown type 'nope'" in capsys.readouterr().err
     assert main(["config", "check", str(tmp_path / "missing.yaml")]) == 1
+
+
+async def test_a_browser_push_target_needs_no_url(db):
+    text = doc(targets=[{"name": "Phones", "kind": "webpush", "config": {"send_up": False}}])
+    await apply(db, validate(text, ENV))
+    t = await db.one("SELECT kind, config, managed FROM targets WHERE name='Phones'")
+    assert t["kind"] == "webpush" and t["managed"] == 1 and "url" not in json.loads(t["config"])
+    with pytest.raises(ConfigError, match="unknown field 'url'"):
+        validate(doc(targets=[{"name": "Phones", "kind": "webpush", "config": {"url": "x"}}]), ENV)

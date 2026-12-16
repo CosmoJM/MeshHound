@@ -31,6 +31,13 @@
   now still work) and removed when it leaves the file; `managed: exclusive` makes the file the whole list. `${NAME}`
   reads secrets from the environment. A bad file is logged and changes nothing. `meshhound config check` checks a
   file. The installer's service gets `ExecReload`.
+- Install as an app and browser notifications (T-315): a service worker keeps the static files and an offline page
+  (with the last known status), the Status page shows "Last updated … ago, can't reach MeshHound" while the server
+  doesn't answer, Chrome/Edge/Android get an **Install MeshHound** button and iPhones a hint on the Account page, and
+  the app manifest has a 512 px icon and a scope that follows `--root-path`. A new **Browser push** alert target sends
+  Web Push notifications (RFC 8291 encryption, VAPID keys made once and the private key stored encrypted) to every
+  browser that turned them on from its Account page; a browser's subscription is removed when the push service says
+  it's gone or the account is deleted. Push addresses must be public https addresses. Needs HTTPS or localhost.
 - Read-only API and Prometheus metrics: admins make API tokens under **Settings → API and metrics** (shown once,
   stored as a SHA-256 fingerprint, last use shown, revoke at any time; making and revoking is logged). A token sent
   as `Authorization: Bearer mh_...` reads `GET /api/monitors`, `/api/monitors/<id>` (with 24-hour uptime),

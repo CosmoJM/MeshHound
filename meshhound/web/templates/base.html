@@ -26,6 +26,7 @@
     <a href="{{ root }}/account" class="{{ 'on' if path.startswith('/account') }}" title="Account">{{ user.username }}</a>
   </nav>
   {% endif %}
+  <span class="install" data-install hidden><button class="ghost" data-install-go>Install MeshHound</button><button class="ghost" data-install-no aria-label="Don't offer to install">×</button></span>
 </div></header>
 <main id="main" tabindex="-1">
 {% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}

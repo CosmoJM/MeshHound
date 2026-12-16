@@ -3,7 +3,7 @@
   <div><label for="{{ pfx }}min_criticality">Send alerts of</label><select id="{{ pfx }}min_criticality" name="min_criticality">{% for c, l in [('info','All (info and up)'),('normal','Normal and critical'),('critical','Critical only')] %}<option value="{{ c }}" {{ 'selected' if c == (tc.min_criticality or 'normal') }}>{{ l }}</option>{% endfor %}</select></div>
   <div><label for="{{ pfx }}mode">When</label><select id="{{ pfx }}mode" name="mode">{% for k, v in TARGET_MODES.items() %}<option value="{{ k }}" {{ 'selected' if k == (tc.mode or 'always') }}>{{ v }}</option>{% endfor %}</select></div>
 </div>
-{% set tcfg = tc.cfg if tc else {} %}{% set apprise = not tc or tc.kind == 'apprise' %}{% set mesh = not tc or tc.kind != 'apprise' %}
+{% set tcfg = tc.cfg if tc else {} %}{% set apprise = not tc or tc.kind == 'apprise' %}{% set mesh = not tc or tc.kind in ('mesh_channel', 'mesh_dm') %}{% set titled = not tc or not mesh %}
 <div class="row">
   <div><label for="{{ pfx }}send_up">UP messages (back up)</label><select id="{{ pfx }}send_up" name="send_up"><option value="on">Send them</option><option value="off" {{ 'selected' if tcfg.send_up is false }}>Don't send them</option></select></div>
   {% if apprise %}<div {{ 'data-kind=apprise' if not tc }}><label for="{{ pfx }}digest_every">Digest</label><select id="{{ pfx }}digest_every" name="digest_every"><option value="daily">Daily</option><option value="weekly" {{ 'selected' if tcfg.digest_every == 'weekly' }}>Weekly</option></select></div>
@@ -13,7 +13,7 @@
 {% if apprise %}<div class="help" {{ 'data-kind=apprise' if not tc }}>The digest settings count when "When" is the digest: alerts are collected and one summary goes out at that time (in the alert time zone).</div>{% endif %}
 <details><summary>Message template</summary>
   {% if mesh %}<div {{ 'data-kind="mesh_channel mesh_dm"'|safe if not tc }}><label for="{{ pfx }}text_tpl">Mesh text</label><textarea id="{{ pfx }}text_tpl" name="text_tpl" rows="2" maxlength="1000">{{ tcfg.text_tpl }}</textarea></div>{% endif %}
-  {% if apprise %}<div {{ 'data-kind=apprise' if not tc }}><label for="{{ pfx }}title_tpl">Title</label><input id="{{ pfx }}title_tpl" name="title_tpl" maxlength="1000" value="{{ tcfg.title_tpl }}">
+  {% if titled %}<div {{ 'data-kind="apprise webpush"'|safe if not tc }}><label for="{{ pfx }}title_tpl">Title</label><input id="{{ pfx }}title_tpl" name="title_tpl" maxlength="1000" value="{{ tcfg.title_tpl }}">
   <label for="{{ pfx }}body_tpl">Body</label><textarea id="{{ pfx }}body_tpl" name="body_tpl" rows="4" maxlength="1000">{{ tcfg.body_tpl }}</textarea></div>{% endif %}
   <div class="help">Blank keeps the built-in text. Jinja syntax, for example <code>{% raw %}{{ prefix }} {{ event|upper }}: {{ monitor.name }} ({{ reason }}){% endraw %}</code>. Names: event, monitor (name, type, tags, criticality, url, host), reason, duration, since, instance, prefix, count, downs, ups, alerts. Mesh text is cut to the mesh message size.</div>
   <button type="button" class="ghost" data-preview>Preview</button><pre class="preview" data-preview-out aria-live="polite"></pre>

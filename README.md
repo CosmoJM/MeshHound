@@ -380,6 +380,27 @@ Anyone with an account can add their own alert target on their **Account** page:
 it only hears about an outage when an admin picks that person as a step of the on-call list above. That keeps the
 mesh quiet and leaves who is on call to the admin.
 
+## Install as an app and browser notifications
+MeshHound can be installed like an app on phones and computers, and can send alerts as browser notifications. Both
+need MeshHound on **HTTPS** with a certificate the browser trusts (or opened as `localhost`): a reverse proxy
+([docs/PROXY.md](docs/PROXY.md)) or `--cert`/`--key`. The self-signed `--tls` certificate works only on devices
+set to trust it.
+
+- **Install:** Chrome, Edge and Android show an **Install MeshHound** button in the header (× hides it for good in
+  that browser). On iPhone and iPad, open it in Safari, tap **Share → Add to Home Screen**.
+- **Offline:** if the server stops answering, the Status page keeps the last data with a "Last updated … ago, can't
+  reach MeshHound" note until it's back. Opening MeshHound with no connection shows an offline page with the last
+  known status. Only the style sheet, script, icons, that page and the last status are kept in the browser, never
+  other pages; the status is forgotten when you log out.
+- **Browser notifications:** an admin adds a **Browser push** target under **Alerts** (with the usual alert level,
+  "when" and message templates). Then anyone can press **Turn on in this browser** on their **Account** page.
+  Every browser that did gets the target's alerts; clicking one opens the monitor. On iPhone and iPad this works in
+  the Home Screen app only (iOS 16.4 or later). Alerts go through the browser maker's push service (Google, Mozilla,
+  Apple), encrypted so only the browser can read them; while the internet is down they wait, like Apprise alerts.
+- MeshHound only sends to public https push addresses, so an account can't make it post into your network. For a
+  push service of your own on the LAN, import a config file with `settings: {push_private_endpoints: true}`
+  under **Settings**.
+
 ## Two-step sign-in
 Each account can turn on two-step sign-in on its **Account** page: after the password, MeshHound asks for a 6-digit
 code from an authenticator app on your phone (any app that does TOTP codes). MeshHound can't draw a QR code, so it
