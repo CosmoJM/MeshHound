@@ -56,6 +56,22 @@ uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
    Mark the router as **critical**, and make the other monitors **depend on** it.
 4. Optional: set **quiet hours** (and your time zone if MeshHound runs in Docker), add family members under **Settings → Users**, and import your Uptime Kuma backup.
 
+## Importing from Uptime Kuma
+**Settings → Import from Uptime Kuma** takes the JSON file from Kuma's **Settings → Backup → Export**. Monitors of the
+types MeshHound has come over; the rest are listed with the reason. The sections below say what each type brings.
+
+Kuma's notifications come over too, as regular-notification (Apprise) alert targets: ntfy, Telegram, Discord,
+Pushover, Gotify, Slack, email (SMTP) and webhooks (JSON or form data). Their URLs and passwords are stored encrypted,
+like any Apprise URL. Each new target gets every alert of normal importance and up; change that on the **Alerts**
+page and press **Test**. Some things to know:
+- A notification that was turned off in Kuma is added turned off.
+- One whose URL is already a target is skipped, so importing the same backup twice is safe.
+- Other providers, and ones with a setting missing, are listed under **Notifications not imported** with the reason.
+- Kuma links notifications to single monitors; MeshHound's targets get alerts for every monitor, so those links are
+  not imported.
+- Email without Kuma's **Secure** setting uses STARTTLS when it logs in, so a password never goes out unencrypted.
+- A webhook receives Apprise's message format, not Kuma's, and a Kuma webhook with a custom body is not imported.
+
 ## Sending your own messages to the mesh
 ```bash
 curl -X POST http://meshhound.lan:8787/api/notify \

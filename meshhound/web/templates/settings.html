@@ -25,7 +25,7 @@
 <h2>Import from Uptime Kuma</h2>
 <form method="post" action="/settings/import-kuma" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <p>In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. HTTP, keyword, TCP port, ping, DNS and push monitors come across; notifications don't (add them as Apprise targets).</p>
+  <p>In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. Monitors of the types MeshHound has come across, and common notifications (ntfy, Telegram, Discord, Pushover, Gotify, Slack, email, webhooks) become Apprise alert targets.</p>
   <input type="file" name="file" accept=".json,application/json" aria-label="Uptime Kuma backup file" required>
   <div class="actions"><button class="primary">Import</button></div>
 </form>

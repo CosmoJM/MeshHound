@@ -1253,7 +1253,13 @@ def create_app(
         for m in await db_(request).all("SELECT id, type FROM monitors"):
             if m["id"] not in hub._tasks:
                 await hub.reload_monitor(m["id"])
-        await db_(request).log("admin", f"{u['username']} imported {len(res['added'])} monitor(s) from Uptime Kuma")
+        await db_(request).log(
+            "admin",
+            (
+                f"{u['username']} imported {len(res['added'])} monitor(s) and {len(res['targets_added'])} alert target(s) "
+                "from Uptime Kuma"
+            ),
+        )
         return page(request, "import_result.html", u, res=res)
 
     @app.get("/settings/export")

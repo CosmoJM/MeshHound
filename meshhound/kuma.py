@@ -1,7 +1,8 @@
 """Import monitors from an Uptime Kuma backup (Settings → Backup → Export, JSON).
 
 Kuma's JSON export (v1.x) has a top-level "monitorList"; newer versions may wrap it. Unsupported monitor types are
-reported, not guessed. Notifications are not imported (Kuma stores them per service; re-add them as Apprise URLs).
+reported, not guessed. Common notification providers become Apprise alert targets (see kuma_notify); Kuma's per-monitor
+notification links are ignored, as MeshHound's targets apply to every monitor.
 """
 
 from __future__ import annotations
@@ -11,8 +12,10 @@ import secrets
 import time
 
 from .db import DB
+from .kuma_notify import Unmapped, notifications, to_apprise
 from .monitors import clean_config, secret_fields
 from .monitors.web import METHODS, OPERATORS
+from .vault import VaultError
 
 # Kuma's smtpSecurity -> MeshHound's TLS mode. Kuma has no TLS-certificate or domain-expiry monitor types to import,
 # and no Home Assistant (only through an HTTP or JSON query monitor, which import as those) or NUT UPS types.
@@ -270,4 +273,36 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
         added.append(m["name"])
         if m.get("note"):
             notes.append(f"{m['name']}: {m['note']}")
-    return {"added": added, "skipped": skipped, "notes": notes}
+    t_added, t_skipped = await _import_targets(db, data, notes)
+    return {"added": added, "skipped": skipped, "notes": notes, "targets_added": t_added, "targets_skipped": t_skipped}
+
+
+async def _import_targets(db: DB, data, notes: list[str]) -> tuple[list[str], list[str]]:
+    """One Apprise alert target per Kuma notification that maps; an off one is added turned off."""
+    added, skipped = [], []
+    have = set()
+    for t in await db.all("SELECT config FROM targets WHERE kind='apprise'"):
+        try:
+            have.add(db.vault.open(str(json.loads(t["config"]).get("url") or "")))
+        except (ValueError, AttributeError, VaultError):
+            continue
+    for n in notifications(data):
+        label = (_text(n.get("name")).strip() or "?")[:80]
+        try:
+            name, url = to_apprise(n)
+        except Unmapped as e:
+            skipped.append(f"{label}: {e}")
+            continue
+        if url in have:
+            skipped.append(f"{name}: an alert target with the same URL already exists")
+            continue
+        on = n.get("active", True) in (True, 1, "1")
+        await db.execute(
+            "INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) VALUES(?,?,?,?,?,?,?)",
+            (name, "apprise", json.dumps({"url": db.vault.seal(url)}), int(on), "normal", "always", time.time()),
+        )
+        have.add(url)
+        added.append(name)
+        if not on:
+            notes.append(f"{name}: this notification was off in Uptime Kuma, so its alert target was added turned off")
+    return added, skipped

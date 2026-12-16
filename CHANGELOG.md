@@ -21,6 +21,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- The Uptime Kuma import brings over notifications as Apprise alert targets: ntfy, Telegram, Discord, Pushover,
+  Gotify, Slack, email (SMTP) and webhooks. URLs are stored encrypted; ones already present are skipped, ones turned off
+  in Kuma are added turned off, and the rest are listed with the reason.
 - **MQTT topic** monitor: subscribes to a topic (wildcards allowed) and judges the first message, retained ones
   included, optionally reading a value with a JSON path; optional login (password encrypted) and TLS. It never
   publishes. **SNMP value** monitor: one SNMP v1/v2c GET with an encrypted community string, compared like the JSON
