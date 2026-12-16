@@ -10,6 +10,9 @@
 - A fake MeshCore companion radio for tests (`tests/fakeradio.py`, see `docs/TESTING.md`) and radio integration tests:
   connect, contacts and channels, channel send/receive, DM ACK and no ACK, link loss with reconnect, and alerts queued
   while the radio is down. A per-test timeout stops a hung test from stalling CI.
+- Route security matrix (`tests/test_route_security.py`): every route must be classified (public, token, user,
+  chat, admin), or the build fails. It checks anonymous redirects, role 403s, CSRF on every POST, that GETs change
+  nothing, and push and webhook token handling.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

@@ -8,10 +8,10 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 ## M1: test bed
 | Task | Status | PR | Notes |
 |---|---|---|---|
-| T-106 Coverage and lint | pr | | ruff (lint + format) and coverage gate at 55% (branch coverage). One-time reformat of the codebase. Follow-ups: the async `open`/`os.path` calls in `db.open()` are startup-only and marked `noqa`. |
-| T-101 Fake MeshCore companion radio | pr | | `tests/fakeradio.py` + `tests/test_radio.py` (12 tests, about 2 s). Fixed: alerts waiting for the radio now go out on reconnect. Coverage 62%, gate 60%. |
+| T-106 Coverage and lint | pr | #1 | ruff (lint + format) and coverage gate at 55% (branch coverage). One-time reformat of the codebase. Follow-ups: the async `open`/`os.path` calls in `db.open()` are startup-only and marked `noqa`. |
+| T-101 Fake MeshCore companion radio | pr | #2 | `tests/fakeradio.py` + `tests/test_radio.py` (12 tests, about 2 s). Fixed: alerts waiting for the radio now go out on reconnect. Coverage 62%, gate 60%. |
 | T-102 End-to-end flow tests | todo | | |
-| T-104 Route security matrix | todo | | |
+| T-104 Route security matrix | pr | | Every route classified; 262 cases, about 10 s. Two app bugs pinned as strict xfail and fixed in the next PR: non-admins can see a monitor's push URL (a write credential), and flash messages with non-Latin-1 text ("…", emoji names) crash with a 500. |
 | T-108 Docker checks on every PR | todo | | |
 | T-105 Browser E2E | todo | | |
 | T-103 Property and fuzz tests | todo | | |

@@ -1,0 +1,356 @@
+"""Route security matrix: every route the app registers is classified, and each class behaves as promised.
+
+Adding a route without adding it to ROUTES fails test_every_route_is_classified.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass, field
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.routing import Mount, Route
+
+from meshhound.web.app import COOKIE, create_app
+
+PUBLIC = "public"  # anyone, no session
+TOKEN = "token"  # no session; a secret token in the URL or a header
+USER = "user"  # any logged-in account
+CHAT = "chat"  # logged in and allowed to chat (admins always are)
+ADMIN = "admin"  # admins only
+SESSION = (USER, CHAT, ADMIN)
+
+# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {token} are filled from the World below.
+# The static mount is listed as ("MOUNT", prefix).
+ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
+    ("MOUNT", "/static"): (PUBLIC, ("/static/style.css",)),
+    ("GET", "/openapi.json"): (PUBLIC, ("/openapi.json",)),  # FastAPI default; lists routes, no data
+    ("GET", "/healthz"): (PUBLIC, ("/healthz",)),
+    ("GET", "/manifest.webmanifest"): (PUBLIC, ("/manifest.webmanifest",)),
+    ("GET", "/setup"): (PUBLIC, ("/setup",)),
+    ("POST", "/setup"): (PUBLIC, ("/setup",)),
+    ("GET", "/login"): (PUBLIC, ("/login",)),
+    ("POST", "/login"): (PUBLIC, ("/login",)),
+    ("GET", "/api/push/{token}"): (TOKEN, ("/api/push/{token}",)),
+    ("POST", "/api/push/{token}"): (TOKEN, ("/api/push/{token}",)),
+    ("POST", "/api/notify"): (TOKEN, ("/api/notify",)),
+    ("POST", "/logout"): (USER, ("/logout",)),
+    ("GET", "/"): (USER, ("/",)),
+    ("GET", "/api/status"): (USER, ("/api/status",)),
+    ("GET", "/monitors/{mid}"): (USER, ("/monitors/{mid}",)),
+    ("GET", "/radio"): (USER, ("/radio",)),
+    ("GET", "/account"): (USER, ("/account",)),
+    ("POST", "/account"): (USER, ("/account",)),
+    ("GET", "/chat"): (CHAT, ("/chat",)),
+    ("GET", "/api/chat"): (CHAT, ("/api/chat",)),
+    ("POST", "/chat/send"): (CHAT, ("/chat/send",)),
+    ("GET", "/monitors/new"): (ADMIN, ("/monitors/new",)),
+    ("POST", "/monitors/new"): (ADMIN, ("/monitors/new",)),
+    ("GET", "/monitors/{mid}/edit"): (ADMIN, ("/monitors/{mid}/edit",)),
+    ("POST", "/monitors/{mid}/edit"): (ADMIN, ("/monitors/{mid}/edit",)),
+    ("POST", "/monitors/{mid}/{action}"): (
+        ADMIN,
+        ("/monitors/{mid}/delete", "/monitors/{mid}/pause", "/monitors/{mid}/resume", "/monitors/{mid}/check"),
+    ),
+    ("GET", "/alerts"): (ADMIN, ("/alerts",)),
+    ("POST", "/alerts/settings"): (ADMIN, ("/alerts/settings",)),
+    ("POST", "/targets/new"): (ADMIN, ("/targets/new",)),
+    ("POST", "/targets/{tid}/{action}"): (
+        ADMIN,
+        ("/targets/{tid}/edit", "/targets/{tid}/delete", "/targets/{tid}/test"),
+    ),
+    ("POST", "/radio/settings"): (ADMIN, ("/radio/settings",)),
+    ("POST", "/radio/{action}"): (ADMIN, ("/radio/advert", "/radio/refresh", "/radio/channel")),
+    ("GET", "/events"): (ADMIN, ("/events",)),
+    ("GET", "/users"): (ADMIN, ("/users",)),
+    ("POST", "/users/new"): (ADMIN, ("/users/new",)),
+    ("POST", "/users/{uid}/{action}"): (ADMIN, ("/users/{uid}/delete", "/users/{uid}/password")),
+    ("GET", "/settings"): (ADMIN, ("/settings",)),
+    ("POST", "/settings/general"): (ADMIN, ("/settings/general",)),
+    ("POST", "/settings/webhook-token"): (ADMIN, ("/settings/webhook-token",)),
+    ("POST", "/settings/import-kuma"): (ADMIN, ("/settings/import-kuma",)),
+    ("GET", "/settings/export"): (ADMIN, ("/settings/export",)),
+    ("POST", "/settings/import"): (ADMIN, ("/settings/import",)),
+}
+
+SAMPLE_ACCESS = {(m if m != "MOUNT" else "GET", s): a for (m, _), (a, samples) in ROUTES.items() for s in samples}
+# GET routes that may change state on purpose (push heartbeats are GET-or-POST, as in Uptime Kuma).
+GET_MAY_WRITE = {("GET", "/api/push/{token}")}
+# Which access classes each logged-in role may use.
+ALLOWED = {"viewer": {USER}, "chatter": {USER, CHAT}, "admin": {USER, CHAT, ADMIN}}
+# Config tables a read-only request must leave alone (check results and logs are written by the hub on its own).
+CONFIG_TABLES = ("users", "sessions", "monitors", "targets", "settings", "outbox", "mesh_messages")
+PASSWORD = "correct horse"
+
+
+# Known app bugs, one sample each, applied where noted. Strict xfail: delete the entry once the app is fixed.
+KNOWN_BUGS = {
+    ("POST", "/monitors/{mid}/check"): "the 'Checking now…' flash cookie isn't latin-1, so the response raises",
+}
+
+
+def cases(*access: str, method: str | None = None, bugs: bool = False) -> list:
+    """Concrete (method, sample) params for routes in the given access classes."""
+    return [
+        pytest.param(
+            m if m != "MOUNT" else "GET",
+            s,
+            id=f"{m} {s}",
+            marks=[pytest.mark.xfail(strict=True, reason=KNOWN_BUGS[m, s])] if bugs and (m, s) in KNOWN_BUGS else [],
+        )
+        for (m, _), (a, samples) in ROUTES.items()
+        if a in access and (method is None or m == method)
+        for s in samples
+    ]
+
+
+def app_routes(app) -> set[tuple[str, str]]:
+    out = set()
+    for r in app.routes:
+        if isinstance(r, Mount):
+            out.add(("MOUNT", r.path))
+        elif isinstance(r, Route):
+            out |= {(m, r.path) for m in r.methods - {"HEAD"}}
+        else:
+            raise AssertionError(f"unexpected route type {type(r).__name__} at {r.path}")
+    return out
+
+
+def csrf_of(html: str) -> str:
+    return re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+
+
+@dataclass
+class World:
+    """A running app with one admin, two plain users, a push monitor and an alert target."""
+
+    client: TestClient
+    db_path: str
+    ids: dict = field(default_factory=dict)
+    sessions: dict = field(default_factory=dict)  # role -> (cookie, csrf)
+
+    def call(self, method: str, path: str, who: str | None = None, csrf: str | None = None, **kw):
+        self.client.cookies.clear()
+        if who:
+            self.client.cookies.set(COOKIE, self.sessions[who][0])
+        if method == "POST":
+            kw["data"] = {**kw.get("data", {}), **({"csrf": csrf} if csrf else {})}
+        return self.client.request(method, path.format(**self.ids), follow_redirects=False, **kw)
+
+    def login(self, who: str, username: str) -> None:
+        self.client.cookies.clear()
+        r = self.client.post("/login", data={"username": username, "password": PASSWORD}, follow_redirects=False)
+        assert r.status_code == 303, r.text
+        cookie = r.cookies[COOKIE]
+        self.sessions[who] = (cookie, None)
+        self.sessions[who] = (cookie, csrf_of(self.call("GET", "/account", who).text))
+
+    def sql(self, query: str, args: tuple = ()) -> list[tuple]:
+        with sqlite3.connect(self.db_path) as con:
+            return con.execute(query, args).fetchall()
+
+    def snapshot(self) -> dict[str, list]:
+        return {t: sorted(self.sql(f"SELECT * FROM {t}"), key=repr) for t in CONFIG_TABLES}
+
+
+def build_world(client: TestClient, db_path: str, plain_users: bool = True) -> World:
+    w = World(client, db_path)
+    r = client.post("/setup", data={"username": "admin", "password": PASSWORD, "password2": PASSWORD})
+    assert r.status_code == 200
+    w.login("admin", "admin")
+    t = w.sessions["admin"][1]
+    users = (("viewer", ""), ("chatter", "on")) if plain_users else (("viewer", ""),)
+    for name, chat in users:
+        w.call(
+            "POST",
+            "/users/new",
+            "admin",
+            t,
+            data={"username": name, "password": PASSWORD, "role": "user", "can_chat": chat},
+        )
+    if plain_users:
+        w.login("viewer", "viewer")
+        w.login("chatter", "chatter")
+    w.call("POST", "/monitors/new", "admin", t, data={"type": "push", "name": "Backup job", "interval": "60"})
+    w.call("POST", "/targets/new", "admin", t, data={"kind": "mesh_channel", "name": "Ops", "channel_idx": "0"})
+    ((mid, token),) = w.sql("SELECT id, push_token FROM monitors")
+    ((tid,),) = w.sql("SELECT id FROM targets")
+    ((uid,),) = w.sql("SELECT id FROM users WHERE username='viewer'")
+    w.ids = {"mid": mid, "tid": tid, "uid": uid, "token": token}
+    return w
+
+
+def webhook_token(w: World) -> str:
+    ((raw,),) = w.sql("SELECT value FROM settings WHERE key='webhook_token'")
+    return json.loads(raw)
+
+
+def is_csrf_refusal(r) -> bool:
+    return r.status_code == 400 and "Form expired" in r.text
+
+
+@pytest.fixture(scope="module")
+def world(tmp_path_factory):
+    d = tmp_path_factory.mktemp("matrix")
+    with TestClient(create_app(str(d / "m.db"), str(d))) as c:
+        yield build_world(c, str(d / "m.db"))
+
+
+@pytest.fixture
+def fresh(tmp_path):
+    """A throwaway world for requests that really change things."""
+    with TestClient(create_app(str(tmp_path / "f.db"), str(tmp_path))) as c:
+        yield build_world(c, str(tmp_path / "f.db"), plain_users=False)
+
+
+@pytest.fixture(scope="module")
+def empty(tmp_path_factory):
+    """An app before first-run setup: no accounts at all."""
+    d = tmp_path_factory.mktemp("empty")
+    with TestClient(create_app(str(d / "e.db"), str(d))) as c:
+        yield World(c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "token": "x"})
+
+
+# --- the table matches the app ----------------------------------------------------------------------
+
+
+def test_every_route_is_classified(world):
+    routes = app_routes(world.client.app)
+    assert routes - ROUTES.keys() == set(), "new route(s): add them to ROUTES with their access class"
+    assert ROUTES.keys() - routes == set(), "ROUTES lists route(s) the app no longer has"
+
+
+def test_only_get_and_post():
+    assert {m for m, _ in ROUTES} <= {"GET", "POST", "MOUNT"}
+
+
+def test_get_requests_change_nothing(world):
+    """State changes go through POST (and so through CSRF); a GET never writes config."""
+    before = world.snapshot()
+    for (m, _), (access, samples) in ROUTES.items():
+        if m in ("GET", "MOUNT") and (m, _) not in GET_MAY_WRITE:
+            who = None if access in (PUBLIC, TOKEN) else "admin"
+            for s in samples:
+                assert world.call("GET", s, who).status_code < 400, s
+    assert world.snapshot() == before
+
+
+# --- anonymous ---------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("method", "path"), cases(*SESSION))
+def test_anonymous_is_sent_to_login(world, method, path):
+    """JSON session routes (/api/status, /api/chat) redirect too; only the token endpoints answer 401."""
+    r = world.call(method, path)
+    assert r.status_code == 303
+    assert r.headers["location"] == "/login?next=" + path.format(**world.ids)
+
+
+@pytest.mark.parametrize(("method", "path"), cases(*SESSION))
+def test_anonymous_before_setup_is_sent_to_setup(empty, method, path):
+    r = empty.call(method, path)
+    assert r.status_code == 303 and r.headers["location"] == "/setup"
+
+
+@pytest.mark.parametrize(("method", "path"), cases(PUBLIC))
+def test_public_routes_answer_anonymously(world, method, path):
+    r = world.call(method, path)
+    assert r.status_code < 400
+    assert "next=" not in r.headers.get("location", "")
+
+
+def test_setup_is_closed_once_an_admin_exists(world):
+    r = world.call("POST", "/setup", data={"username": "intruder", "password": PASSWORD, "password2": PASSWORD})
+    assert r.status_code == 303 and r.headers["location"] == "/login"
+    assert world.sql("SELECT id FROM users WHERE username='intruder'") == []
+
+
+def test_static_mount_stays_inside_its_folder(world):
+    assert world.call("GET", "/static/%2e%2e/app.py").status_code == 404
+    assert world.call("GET", "/static/../app.py").status_code == 404
+
+
+# --- roles -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("who", ["viewer", "chatter", "admin"])
+@pytest.mark.parametrize(("method", "path"), cases(*SESSION))
+def test_role_matrix(world, who, method, path):
+    """Allowed GETs render; anything above the role is 403 (checked before CSRF, so no token is sent)."""
+    access = SAMPLE_ACCESS[method, path]
+    r = world.call(method, path, who)
+    if access not in ALLOWED[who]:
+        assert r.status_code == 403, r.text
+    elif method == "GET":
+        assert r.status_code == 200, r.text
+    else:
+        assert is_csrf_refusal(r), r.text  # past the role check, stopped by CSRF
+
+
+# --- CSRF --------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("method", "path"), cases(*SESSION, method="POST"))
+def test_post_without_csrf_is_refused(world, method, path):
+    assert is_csrf_refusal(world.call(method, path, "admin"))
+    assert is_csrf_refusal(world.call(method, path, "admin", csrf="not-the-token"))
+    # another session's token doesn't count either
+    assert is_csrf_refusal(world.call(method, path, "admin", csrf=world.sessions["viewer"][1]))
+
+
+@pytest.mark.parametrize(("method", "path"), cases(*SESSION, method="POST", bugs=True))
+def test_post_with_csrf_gets_past_the_checks(fresh, method, path):
+    """The sample ids resolve and the right token is accepted, so the refusals above aren't 404s in disguise."""
+    r = fresh.call(method, path, "admin", fresh.sessions["admin"][1])
+    assert r.status_code not in (401, 403, 404, 405, 422), r.text
+    assert not is_csrf_refusal(r)
+    assert not r.headers.get("location", "").startswith(("/login?next=", "/setup"))
+
+
+# --- token endpoints ---------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_push_accepts_only_its_token(world, method):
+    assert world.call(method, "/api/push/").status_code == 404
+    for bad in ("nope", world.ids["token"][:-1], webhook_token(world)):
+        r = world.call(method, f"/api/push/{bad}", "admin")  # a session doesn't stand in for the token
+        assert r.status_code == 404 and r.json()["ok"] is False
+    assert world.call(method, "/api/push/{token}").json() == {"ok": True}
+
+
+def test_notify_accepts_only_its_token(world):
+    good = webhook_token(world)
+    for headers in ({}, {"X-MeshHound-Token": "bad"}, {"X-MeshHound-Token": world.ids["token"]}):
+        assert world.call("POST", "/api/notify", json={"text": "hi"}, headers=headers).status_code == 401
+    assert world.call("POST", "/api/notify", "admin", json={"text": "hi"}).status_code == 401
+    r = world.call("POST", "/api/notify", json={"text": "hi"}, headers={"X-MeshHound-Token": good})
+    assert r.status_code == 200 and r.json()["ok"]
+    assert world.call("POST", f"/api/notify?token={good}", json={"text": "hi"}).status_code == 200
+
+
+def test_notify_refuses_everything_without_a_configured_token(fresh):
+    fresh.sql("UPDATE settings SET value='\"\"' WHERE key='webhook_token'")
+    assert webhook_token(fresh) == ""
+    r = fresh.call("POST", "/api/notify", json={"text": "hi"}, headers={"X-MeshHound-Token": ""})
+    assert r.status_code == 401
+
+
+def test_regenerated_webhook_token_retires_the_old_one(fresh):
+    old = webhook_token(fresh)
+    fresh.call("POST", "/settings/webhook-token", "admin", fresh.sessions["admin"][1])
+    new = webhook_token(fresh)
+    assert new != old
+    h = {"X-MeshHound-Token": old}
+    assert fresh.call("POST", "/api/notify", json={"text": "hi"}, headers=h).status_code == 401
+    h = {"X-MeshHound-Token": new}
+    assert fresh.call("POST", "/api/notify", json={"text": "hi"}, headers=h).status_code == 200
+
+
+@pytest.mark.xfail(strict=True, reason="monitor page shows the push URL (a write credential) to non-admin users")
+def test_push_token_is_admin_only(world):
+    assert world.ids["token"] in world.call("GET", "/monitors/{mid}", "admin").text
+    assert world.ids["token"] not in world.call("GET", "/monitors/{mid}", "viewer").text

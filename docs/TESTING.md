@@ -42,3 +42,10 @@ Run it on its own to click through the UI without a radio: `python tests/fakerad
 
 It is a test double, not an emulator: no airtime, routing or encryption. Anything that depends on real radio behaviour
 goes on the hardware checklist in the work plan.
+
+## Route security matrix
+`tests/test_route_security.py` lists every route with its access class: `public`, `token` (a secret in the URL or a
+header), `user`, `chat` or `admin`. Adding a route without a row there fails the build, so each new route gets a
+deliberate decision. For each class the test checks the promised behaviour: anonymous visitors are sent to the login
+page, lower roles get 403, every POST needs the CSRF token, a GET changes nothing in the database, and the push and
+webhook endpoints accept only their own token.
