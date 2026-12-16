@@ -1,0 +1,74 @@
+name: Hardware report
+description: Tell us how MeshHound ran on a board, radio or Bluetooth adapter, good or bad.
+title: "[Hardware]: "
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports like this fill the tables in docs/HARDWARE.md. Leave out serial numbers, MAC addresses, node names
+        and public keys.
+  - type: input
+    id: host
+    attributes:
+      label: Host machine
+      description: What MeshHound runs on, its operating system and architecture.
+      placeholder: UniFi Cloud Key Gen1, Debian 11, armv7
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Radio board
+      placeholder: Seeed WIO Tracker L1
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Radio firmware
+      description: Firmware type and version.
+      placeholder: MeshCore companion (BLE) 1.x
+    validations:
+      required: true
+  - type: dropdown
+    id: link
+    attributes:
+      label: Link type
+      options:
+        - USB serial
+        - Bluetooth (BlueZ)
+        - Bluetooth direct over USB (Bumble)
+        - Wi-Fi companion (TCP)
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Bluetooth adapter (if any)
+      description: Name and USB id from `lsusb`, like `0cf3:3004`.
+  - type: input
+    id: version
+    attributes:
+      label: MeshHound version
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: checkboxes
+    id: worked
+    attributes:
+      label: What worked?
+      options:
+        - label: Connecting and reconnecting after the radio restarts
+        - label: Pairing with a PIN
+        - label: Reading contacts and channels
+        - label: Sending channel alerts
+        - label: Sending direct messages (with an ACK)
+        - label: Receiving messages and commands from the mesh
+        - label: Repeater status or telemetry
+  - type: textarea
+    id: notes
+    attributes:
+      label: What didn't work, and anything else
+      description: Errors, how long it ran, range, power draw. Paste `meshhound doctor` output if it helps (remove personal details).
+      render: text

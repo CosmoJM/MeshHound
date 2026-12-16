@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/CosmoJM/meshhound/security/policy
+    about: Please don't open a public issue. See the security policy for a private report.
+  - name: Install, hardware and radio docs
+    url: https://github.com/CosmoJM/meshhound/tree/main/docs
+    about: Installing, connecting a radio and troubleshooting.

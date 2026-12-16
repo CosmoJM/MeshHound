@@ -1,0 +1,45 @@
+name: Feature request
+description: An idea for something MeshHound could do.
+title: "[Feature]: "
+labels: ["feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        MeshHound runs on small boxes and shares radio airtime with other people, so new features stay light and
+        anything that sends over the mesh must respect the hourly budget and be off by default if it could get chatty.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      placeholder: When the power goes out I want to know how long the UPS has left.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+      description: How it would work, which page it belongs on, what the alert would say.
+    validations:
+      required: true
+  - type: dropdown
+    id: mesh
+    attributes:
+      label: Does it send anything over the mesh?
+      options:
+        - "No"
+        - Only when something goes down or comes back
+        - Yes, on a schedule or more often (explain below)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What do you do today instead?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Helping out
+      options:
+        - label: I'd like to work on this myself.

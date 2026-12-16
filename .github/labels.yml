@@ -1,0 +1,50 @@
+# Repository labels. Apply by hand with scripts/sync-labels.sh (needs the gh CLI, logged in with write access).
+# Editing this file changes nothing on GitHub until a maintainer runs the script.
+- name: bug
+  color: "d73a4a"
+  description: Something doesn't work as it should
+- name: feature
+  color: "a2eeef"
+  description: A new feature or improvement
+- name: hardware
+  color: "5319e7"
+  description: Host boards, Bluetooth adapters and other devices
+- name: radio
+  color: "e78b4b"
+  description: MeshCore radios, firmware and the radio link
+- name: docs
+  color: "0075ca"
+  description: README, docs/ and examples
+- name: security
+  color: "b60205"
+  description: Security hardening (report vulnerabilities privately, see SECURITY.md)
+- name: good first issue
+  color: "7057ff"
+  description: A small, well-described task for a first contribution
+- name: help wanted
+  color: "008672"
+  description: The maintainers would welcome a pull request
+- name: needs info
+  color: "fbca04"
+  description: Waiting for more details from the reporter
+- name: needs-decision
+  color: "d85a0a"
+  description: Bigger or unclear; needs a maintainer decision before work starts
+- name: mesh etiquette
+  color: "163a2c"
+  description: Changes what goes over the air (budget, byte limit, chattiness)
+- name: ui
+  color: "c5def5"
+  description: Pages, layout, accessibility and themes
+- name: installer
+  color: "bfdadc"
+  description: install.sh, Docker image and packaging
+- name: dependencies
+  color: "0366d6"
+  description: Dependency updates
+- name: duplicate
+  color: "cfd3d7"
+  description: Already reported
+- name: wontfix
+  color: "ffffff"
+  description: Out of scope or won't be changed

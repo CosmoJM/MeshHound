@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in MeshHound doesn't work as it should.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Before you paste anything, **remove personal details**: real names, home addresses or
+        public IPs, node names, public keys, tokens, passwords and Apprise URLs. Replace them with `192.168.1.x`,
+        `example.com` or "Phone A". Security problems go through the security policy, not here.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you saw instead.
+      placeholder: I added a ping monitor for 192.168.1.10, unplugged it, and no mesh alert came.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Go to Status → + Add monitor
+        2. ...
+  - type: input
+    id: version
+    attributes:
+      label: MeshHound version
+      description: "`meshhound --version`, or the version in the page footer."
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How is it installed?
+      options:
+        - One-line installer
+        - Docker
+        - Home Assistant add-on
+        - pip / from source
+        - Other (say below)
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Machine, operating system and architecture.
+      placeholder: Raspberry Pi 4, Debian 12, arm64
+    validations:
+      required: true
+  - type: input
+    id: radio
+    attributes:
+      label: Radio, firmware and link
+      description: Board, MeshCore firmware version and how MeshHound talks to it. "No radio" is fine.
+      placeholder: Heltec V3, companion firmware 1.x, USB serial
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`meshhound doctor` output"
+      description: |
+        Run it as the service user: `sudo -u meshhound meshhound --data /var/lib/meshhound doctor`
+        (Docker: `docker compose exec meshhound meshhound doctor`). Check it for personal details first.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The lines around the problem, from `journalctl -u meshhound` or `docker compose logs`. Remove personal details.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I removed names, addresses, IPs, node names, keys and tokens from everything above.
+          required: true
+        - label: I looked for an open issue about the same problem.

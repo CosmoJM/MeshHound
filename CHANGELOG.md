@@ -234,6 +234,10 @@
 - The Uptime Kuma import brings over the IP family of HTTP monitors and the port of DNS monitors.
 - `docs/design/multi-radio.md`: a design note for running more than one companion radio (data model, per-mesh
   budget, Bluetooth and serial limits, failover risks, a phased plan and open questions). Nothing is built yet.
+- Contributor files: `CONTRIBUTING.md` (setup, tests and checks, pull request rules, mesh etiquette, migrations and
+  the route security matrix), a code of conduct, issue forms for bugs (with `meshhound doctor` output), features and
+  hardware reports, a pull request template, and the label list in `.github/labels.yml` with
+  `scripts/sync-labels.sh` to apply it by hand.
 
 ### Changed
 - Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,
