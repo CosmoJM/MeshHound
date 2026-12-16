@@ -163,6 +163,7 @@ class Hub:
         self._outbox_wake = asyncio.Event()
         self._outbox_lock = asyncio.Lock()
         self._release_lock = asyncio.Lock()
+        self._stop_sending_at: float | None = None  # shutting down: start no new sends after this (monotonic)
         self.last_push: dict[int, float] = {}
         self._check_now: dict[int, asyncio.Event] = {}
         self.started = time.time()
@@ -172,6 +173,7 @@ class Hub:
         if not await self.db.get_setting("webhook_token"):
             await self.db.set_setting("webhook_token", secrets.token_urlsafe(24))
         self.nodes = {r["pubkey"]: r for r in await self.db.all("SELECT * FROM mesh_nodes")}
+        await self._recover_outbox()
         await self.apply_radio_settings()
         for m in await self.db.all("SELECT * FROM monitors"):
             self._start_monitor(m)
@@ -179,14 +181,62 @@ class Hub:
         self._bg.append(asyncio.create_task(self._housekeeping(), name="housekeeping"))
         await self.db.log("system", "MeshHound started")
 
+    SEND_GRACE = 5.0  # seconds to keep sending on shutdown (Docker stops a container after 10 s)
+    STOP_LIMIT = 8.0  # after this, a send still running is cut off
+
     async def stop(self) -> None:
-        tasks = list(self._tasks.values()) + self._bg + ([self._flush_task] if self._flush_task else [])
-        for t in tasks:
+        """Stop checks, keep the alert batch, finish the send in progress, then stop the rest.
+
+        Alerts still waiting in the batch are written to the outbox so they go out on the next start if not now;
+        the outbox keeps sending for a few seconds. A send cut off part-way is marked on the next start
+        (see `_recover_outbox`), never sent twice.
+        """
+        checks = list(self._tasks.values()) + ([self._flush_task] if self._flush_task else [])
+        for t in checks:
             t.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*checks, return_exceptions=True)
         self._tasks.clear()
+        try:
+            if self._pending:
+                await self.flush_alerts()
+            self._stop_sending_at = time.monotonic() + self.SEND_GRACE
+            if self._bg:  # started: send what's due for a few more seconds
+                self._outbox_wake.set()
+                await asyncio.wait_for(self._outbox_idle(), self.STOP_LIMIT)
+                left = await self.db.one("SELECT COUNT(*) n FROM outbox WHERE status IN ('queued','held')")
+                await self.db.log("system", f"MeshHound stopped ({left['n']} alert(s) waiting to be sent)")
+        except Exception:
+            log.exception("error while stopping; unsent alerts stay in the outbox")
+        for t in self._bg:
+            t.cancel()
+        await asyncio.gather(*self._bg, return_exceptions=True)
         self._bg.clear()
         await self.radio.stop()
+
+    async def _outbox_idle(self) -> None:
+        """Wait for the outbox to send what is due (until the grace time ends), or for the send in progress."""
+        while True:
+            async with self._outbox_lock:
+                await self._process_outbox()
+                due = await self.db.one(
+                    "SELECT COUNT(*) n FROM outbox WHERE status='queued' AND next_try<=?", (time.time(),)
+                )
+            if not due["n"] or time.monotonic() >= (self._stop_sending_at or 0):
+                return
+            await asyncio.sleep(0.1)
+
+    async def _recover_outbox(self) -> None:
+        """A row left as 'sending' means MeshHound stopped part-way through sending it. It may have gone out, so it
+        isn't sent again (no duplicates); it is marked so the Alerts page and the event log show it."""
+        rows = await self.db.all("SELECT id FROM outbox WHERE status='sending'")
+        if rows:
+            await self.db.execute(
+                "UPDATE outbox SET status='interrupted', last_error=? WHERE status='sending'",
+                ("MeshHound stopped while sending this; not sent again, so it can't arrive twice",),
+            )
+            await self.db.log(
+                "alerts", f"{len(rows)} alert(s) were being sent when MeshHound stopped; not resent", "warn"
+            )
 
     async def apply_radio_settings(self) -> None:
         cfg = dict(await self.db.get_setting("radio") or {"type": "none"})
@@ -556,6 +606,8 @@ class Hub:
         )
         budget = int(await self.db.get_setting("mesh_budget_per_hour") or 10)
         for o in rows:
+            if self._stop_sending_at is not None and time.monotonic() >= self._stop_sending_at:
+                return  # shutting down: what's left is sent on the next start
             cfg = loads(o["tconfig"])
             if o["kind"] in MESH_KINDS:
                 if now - o["created"] > 12 * 3600:
@@ -574,10 +626,14 @@ class Hub:
                         ((first or now) + 3601, "hourly mesh budget used", o["id"]),
                     )
                     continue
-                if o["kind"] == "mesh_channel":
-                    ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
-                else:
-                    ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"])
+                await self._claim(o)
+                try:
+                    if o["kind"] == "mesh_channel":
+                        ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
+                    else:
+                        ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"])
+                except Exception as e:
+                    ok, info = False, f"{type(e).__name__}: {e}"[:150]
                 await self._log_tx(
                     "chan" if o["kind"] == "mesh_channel" else "dm", cfg, o["body"], info if ok else "failed: " + info
                 )
@@ -586,13 +642,21 @@ class Hub:
                 else:
                     await self._retry(o, info)
             elif o["kind"] == "apprise":
-                ok, info = await self._apprise(cfg.get("url", ""), o["title"] or "MeshHound", o["body"])
+                await self._claim(o)
+                try:
+                    ok, info = await self._apprise(cfg.get("url", ""), o["title"] or "MeshHound", o["body"])
+                except Exception as e:
+                    ok, info = False, f"{type(e).__name__}: {e}"[:150]
                 if ok:
                     await self._finish(o, "sent")
                 else:
                     await self._retry(o, info)
             else:
                 await self._finish(o, "failed", f"unknown target kind {o['kind']}")
+
+    async def _claim(self, o: dict) -> None:
+        """Mark the row as being sent, so a stop part-way through can be told apart from 'not sent yet'."""
+        await self.db.execute("UPDATE outbox SET status='sending' WHERE id=?", (o["id"],))
 
     async def _finish(self, o: dict, status: str, err: str | None = None) -> None:
         await self.db.execute(
@@ -608,7 +672,7 @@ class Hub:
             await self._finish(o, "failed", err)
             return
         await self.db.execute(
-            "UPDATE outbox SET attempts=?, next_try=?, last_error=? WHERE id=?",
+            "UPDATE outbox SET status='queued', attempts=?, next_try=?, last_error=? WHERE id=?",
             (attempts, time.time() + 30 * 2**attempts, err, o["id"]),
         )
 

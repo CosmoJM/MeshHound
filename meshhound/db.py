@@ -164,7 +164,7 @@ class DB:
         for table, col in (("events", "ts"), ("mesh_messages", "ts")):
             await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))  # nosec B608  # literal names
         await self.conn.execute(
-            "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped','summarized') AND created < ?",
+            "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped','summarized','interrupted') AND created < ?",
             (cut,),
         )
         await self.conn.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))

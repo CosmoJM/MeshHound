@@ -24,6 +24,10 @@
   summaries stay.
 
 ### Fixed
+- Stopping or restarting MeshHound no longer loses alerts still waiting to be grouped: they are sent before it stops
+  (it keeps sending for up to 5 seconds, inside Docker's 10-second stop time) or, if time runs out, on the next start.
+- An alert that was being sent at the moment MeshHound stopped is no longer at risk of arriving twice. After the
+  restart it shows as "interrupted" on the Alerts page, with a warning in the event log, instead of being sent again.
 - A "MeshCore node last heard" monitor now goes by when MeshHound's own radio last heard the node (an advert, a path
   update or a message), not by the time in the node's advert, which comes from the node's clock and can be wrong or
   zero. Time when the radio wasn't connected doesn't count against the node, so a node isn't reported down just
