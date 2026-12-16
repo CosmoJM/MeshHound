@@ -193,7 +193,8 @@ async def test_dependency_folding_across_batches(lab):
     # the stub answers per path: fail Router and NAS together and keep Printer up for now
     failing = {"/router", "/nas"}
     lab.web.status_for = lambda path: 503 if path in failing else 200
-    await until(lambda: lab.mesh(), what="first batch")
+    # Apprise sends from a worker thread, so it can land a moment after the mesh message
+    await until(lambda: lab.mesh() and lab.apprise(), what="first batch")
     assert lab.mesh() == ["MH DOWN: Router+1"]
     assert lab.apprise() == ["DOWN  Router: HTTP 503 (+1 dependent)"]
 
