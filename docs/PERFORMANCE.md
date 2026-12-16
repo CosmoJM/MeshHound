@@ -69,7 +69,21 @@ Three things miss the targets or would hurt on a Pi Zero 2 W:
 3. **`/api/status` sometimes takes 2 seconds.** The dashboard runs one database query per monitor for the status
    bars (T-202), and those queue behind the check results being written.
 
-These are being fixed in that order; the results below will be updated as each fix lands.
+These are fixed in turn below.
+
+### One shared TLS context for HTTP checks
+HTTP checks now share one TLS context instead of building one each. Same load test as the baseline:
+
+| Measure | Baseline | Now |
+|---|---|---|
+| RSS with 200 monitors | 190 to 194 MB | 93 to 95 MB, steady |
+| CPU | 6.4% | 1.7% |
+| `/api/status` latency | 58 ms median, 2.0 s p95 | 53 ms median, 65 ms p95 |
+| Event-loop lag | 3.7 ms p95, 29 ms at most | 2.9 ms p95, 4.6 ms at most |
+
+Building a TLS context loads the whole CA bundle, which also took CPU time on the event loop, so the slow status
+requests were mostly waiting for that, not for the database. The dashboard's one-query-per-monitor (T-202) is still
+worth fixing for slower storage.
 
 ## Not measured yet
 - A real Raspberry Pi Zero 2 W or any armv7 board (see the hardware checklist in the work plan).
