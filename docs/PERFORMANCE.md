@@ -90,6 +90,21 @@ Apprise now runs in a short-lived helper process for each send and each URL chec
 the server. Idle RSS with an Apprise target: **63 MB** (was 85 MB), now under the 80 MB target. Each notification
 starts a new Python process, which takes about a second on a Pi; alerts are already batched, so that's rare.
 
+### All together (with the one-query dashboard, T-202)
+The same 30-minute run with 200 monitors, with every fix above:
+
+| Measure | Baseline | Now |
+|---|---|---|
+| Idle RSS | 85 MB (with an Apprise target) | 62 MB |
+| RSS with 200 monitors | 190 to 194 MB | 68 to 70 MB, steady |
+| CPU | 6.4% | 1.6% |
+| `/api/status` latency | 58 ms median, 2.0 s p95 | 18 ms median, 26 ms p95 |
+| Event-loop lag | 3.7 ms p95, 29 ms at most | 2.9 ms p95, 4.6 ms at most |
+| Database growth | | 0.9 MB an hour |
+
+All checks ran on time (228 a minute, against 200 expected, because failing monitors retry sooner), no API request
+failed, and the server ran to the end.
+
 ## Not measured yet
 - A real Raspberry Pi Zero 2 W or any armv7 board (see the [hardware checklist](HARDWARE-CHECKLIST.md)).
 - The 5.5-hour soak with the radio dropping every 10 minutes; its first run will be the weekly CI run.
