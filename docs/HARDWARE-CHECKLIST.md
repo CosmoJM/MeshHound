@@ -60,3 +60,9 @@ the firmware version and board.
   …)" and a container with a failing health check shows "unhealthy".
 - [ ] Home Assistant entity (T-304c): a real long-lived token reads a sensor with its unit; a revoked token says
   "401: check the token".
+- [ ] MQTT topic (T-304d): against Mosquitto (plain and with TLS on 8883) and the Home Assistant MQTT add-on, a
+  retained status topic and a `+` wildcard topic are read; a wrong password says "bad username or password". Note
+  the broker and version.
+- [ ] SNMP value (T-304d): against a real switch, printer or UPS network card, v2c and v1 read sysUpTime
+  (1.3.6.1.2.1.1.3.0) and sysName (1.3.6.1.2.1.1.5.0) as `snmpget` shows them; a wrong community says "no answer".
+  Note the device model.

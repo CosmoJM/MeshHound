@@ -395,6 +395,7 @@ async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     return Result(True, None, f"{ago}; radio connected {int(quiet)} min ago, waiting for an advert")
 
 
+from .iot import SNMP_VERSIONS, check_mqtt, check_snmp, validate_mqtt, validate_snmp  # noqa: E402
 from .net import (  # noqa: E402  (these build on Result, Field and Ctx above)
     MAIL_PROTOCOLS,
     check_domain,
@@ -593,6 +594,52 @@ TYPES: dict[str, dict] = {
             Field("password", "Password (optional)", "secret", help="Stored encrypted."),
             Field("min_runtime", "Down when battery runtime is below (minutes, 0 = off)", "int", 5),
             Field("on_battery", "Down when it runs on battery", "bool", True),
+        ],
+    },
+    "mqtt": {
+        "label": "MQTT topic",
+        "check": check_mqtt,
+        "validate": validate_mqtt,
+        "fields": [
+            Field("host", "Broker host or IP", required=True),
+            Field("port", "Port (blank = 1883, or 8883 with TLS)", "int", ""),
+            Field(
+                "topic",
+                "Topic",
+                required=True,
+                help="For example home/ups/status. + matches one level and # the rest. A retained message counts.",
+            ),
+            Field("json_path", "JSON path (optional)", help="Read a value out of a JSON message, like data.state."),
+            Field("operator", "Condition", "select", "==", options=OPERATORS),
+            Field(
+                "expected",
+                "Expected value (blank = any message is up)",
+                help="Numbers compare as numbers; contains matches part of the message.",
+            ),
+            Field("username", "Username (optional)"),
+            Field("password", "Password (optional)", "secret", help="Stored encrypted."),
+            Field("tls", "Use TLS", "bool", False),
+            Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
+        ],
+    },
+    "snmp": {
+        "label": "SNMP value (v1/v2c)",
+        "check": check_snmp,
+        "validate": validate_snmp,
+        "fields": [
+            Field("host", "Host or IP", required=True),
+            Field("port", "Port", "int", 161, required=True),
+            Field("version", "SNMP version", "select", "v2c", options=SNMP_VERSIONS, help="SNMPv3 isn't supported."),
+            Field("community", "Community string", "secret", help="Blank = public. Stored encrypted."),
+            Field(
+                "oid",
+                "OID",
+                required=True,
+                default="1.3.6.1.2.1.1.3.0",
+                help="Dotted numbers, for example 1.3.6.1.2.1.1.3.0 (the device's uptime).",
+            ),
+            Field("operator", "Condition", "select", "==", options=OPERATORS),
+            Field("expected", "Expected value (blank = any answer is up)", help="Numbers compare as numbers."),
         ],
     },
     "dns": {

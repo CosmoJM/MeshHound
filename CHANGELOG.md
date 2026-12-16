@@ -21,6 +21,11 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **MQTT topic** monitor: subscribes to a topic (wildcards allowed) and judges the first message, retained ones
+  included, optionally reading a value with a JSON path; optional login (password encrypted) and TLS. It never
+  publishes. **SNMP value** monitor: one SNMP v1/v2c GET with an encrypted community string, compared like the JSON
+  query monitor; TimeTicks also show as an uptime. Both are built in, with no new dependency. SNMPv3 isn't
+  supported. The Uptime Kuma import maps MQTT and SNMP v1/v2c monitors.
 - **Docker container** monitor: reads a container's state through the Docker socket or a TCP address (such as a
   socket proxy); down when it isn't running or, optionally, isn't healthy. The README explains the socket's risks.
 - **Home Assistant entity** monitor: reads an entity's state over the REST API with a long-lived token (stored

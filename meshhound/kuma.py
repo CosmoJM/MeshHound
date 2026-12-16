@@ -16,6 +16,7 @@ from .monitors.web import METHODS, OPERATORS
 
 # Kuma's smtpSecurity -> MeshHound's TLS mode. Kuma has no TLS-certificate or domain-expiry monitor types to import,
 # and no Home Assistant (only through an HTTP or JSON query monitor, which import as those) or NUT UPS types.
+# MQTT over WebSocket and SNMPv3 monitors are skipped with a reason.
 SMTP_SECURITY = {"secure": "implicit", "starttls": "starttls", "nostarttls": "none"}
 
 
@@ -128,6 +129,32 @@ def convert(km: dict, docker_hosts: dict | None = None) -> tuple[dict | None, st
             note = "its Docker host isn't in the backup, so it uses /var/run/docker.sock; check it"
         cfg = {"container": _text(km.get("docker_container")), "docker_host": daemon or "", "require_healthy": True}
         mtype = "docker"
+    elif t == "mqtt":
+        found = _mqtt(km)
+        if isinstance(found, str):
+            return None, found
+        cfg, mtype = found, "mqtt"
+    elif t == "snmp":
+        version = {"1": "v1", "2c": "v2c"}.get(_text(km.get("snmpVersion")) or "2c")
+        if version is None:
+            return None, "SNMPv3 isn't supported (only v1 and v2c)"
+        op = _text(km.get("jsonPathOperator")) or "=="
+        if op not in OPERATORS:
+            return None, f"SNMP condition '{op[:10]}' isn't supported"
+        # Kuma's form keeps the community string in the radiusPassword column
+        community = next((_text(km.get(k)) for k in ("radiusPassword", "snmpCommunityString") if _text(km.get(k))), "")
+        if not community:
+            note = "the backup has no community string, so it uses public; check it"
+        cfg = {
+            "host": _text(km.get("hostname")),
+            "port": int(km.get("port") or 161),
+            "version": version,
+            "community": community,
+            "oid": _text(km.get("snmpOid")),
+            "operator": op,
+            "expected": _text(km.get("expectedValue")),
+        }
+        mtype = "snmp"
     else:
         return None, f"type '{t}' isn't supported yet"
     # the same checks and bounds as the monitor form
@@ -145,6 +172,36 @@ def convert(km: dict, docker_hosts: dict | None = None) -> tuple[dict | None, st
         ),
         **({"note": note} if note else {}),
     }, ""
+
+
+def _mqtt(km: dict) -> dict | str:
+    """A Kuma MQTT monitor's settings, or why it can't be imported. Kuma's hostname may start with mqtt:// or
+    mqtts://; its keyword check passes when the message contains the success message (blank = any message)."""
+    host = _text(km.get("hostname")).strip()
+    scheme, sep, rest = host.partition("://")
+    scheme = scheme.lower() if sep else "mqtt"
+    if scheme not in ("mqtt", "mqtts"):
+        return "MQTT over WebSocket isn't supported"
+    host = (rest if sep else host).split("/")[0]
+    if host.count(":") == 1:  # mqtt://host:port
+        host = host.split(":")[0]
+    cfg = {
+        "host": host,
+        "port": int(km.get("port") or 0) or "",
+        "topic": _text(km.get("mqttTopic")),
+        "username": _text(km.get("mqttUsername")),
+        "password": _text(km.get("mqttPassword")),
+        "tls": scheme == "mqtts",
+    }
+    how = _text(km.get("mqttCheckType")) or "keyword"
+    if how == "keyword":
+        return cfg | {"operator": "contains", "expected": _text(km.get("mqttSuccessMessage"))}
+    if how != "json-query":
+        return f"MQTT check '{how[:20]}' isn't supported"
+    op = _text(km.get("jsonPathOperator")) or "=="  # Kuma 1.x compares the text: ==
+    if op not in OPERATORS:
+        return f"JSON query condition '{op[:10]}' isn't supported"
+    return cfg | {"json_path": _text(km.get("jsonPath")), "operator": op, "expected": _text(km.get("expectedValue"))}
 
 
 def _text(v) -> str:

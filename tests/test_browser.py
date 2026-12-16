@@ -44,6 +44,8 @@ PAGES = (
     "/monitors/new?type=docker",
     "/monitors/new?type=homeassistant",
     "/monitors/new?type=nut",
+    "/monitors/new?type=mqtt",
+    "/monitors/new?type=snmp",
     "/alerts",
     "/maintenance",
     "/radio",

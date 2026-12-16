@@ -8,7 +8,7 @@ up, you can also use your home MeshCore node from your phone's browser.
 
 ## What it does
 - **Watches anything:** ping, TCP ports, websites (status code, keyword, certificate expiry), DNS records,
-  Docker containers, Home Assistant entities, a UPS through NUT, "is the internet up?", push/heartbeat URLs for cron jobs and backups, **MeshCore nodes going quiet** (e.g. your
+  Docker containers, Home Assistant entities, a UPS through NUT, MQTT topics, SNMP values, "is the internet up?", push/heartbeat URLs for cron jobs and backups, **MeshCore nodes going quiet** (e.g. your
   solar repeater), and a **repeater's health** (battery, noise, airtime, restarts) with charts.
 - **Alerts over the mesh:** to a **private channel** (your family's phones running the MeshCore app) or as **direct
   messages** with delivery ACKs and retries. Messages are short (≤ 130 bytes) and grouped:
@@ -147,6 +147,23 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
   path or TCP address comes along; otherwise the monitor uses `/var/run/docker.sock` and the import page lists it
   under **Check these**. Kuma has no NUT monitor, and no Home Assistant one except through HTTP or JSON query
   monitors, which import as those.
+
+## MQTT topics and SNMP values
+- **MQTT topic** connects to your broker (port 1883, or 8883 with **Use TLS**), subscribes to a topic and waits for
+  the first message until the timeout; a retained message counts. `+` and `#` wildcards work. Leave the expected
+  value blank to be up on any message, or compare it like the JSON query monitor (`==`, `<`, `contains`, numbers as
+  numbers). A **JSON path** like `data.state` reads one value out of a JSON message. It shows
+  `home/ups/status = OL`, or is down with `no message on home/ups/status within 10 s` or
+  `connection refused by broker (bad username or password)`. It only reads: it never publishes. The password is
+  stored encrypted.
+- **SNMP value** sends one SNMP GET (v1 or v2c) to a switch, printer, NAS or UPS card and shows the answer, like
+  `1.3.6.1.2.1.1.3.0 = 123456 (up 20 min)`. Give the OID as dotted numbers; names like `sysUpTime.0` aren't
+  understood. The community string is stored encrypted, and blank means `public`. Leave the expected value blank to
+  be up on any answer. It is down when the device has no such object, or with `no answer` (a wrong community string
+  usually looks like this, since devices don't reply to it). **SNMPv3 isn't supported.**
+- Neither needs an extra package: MeshHound speaks both protocols itself, to stay small on a Pi.
+- The Uptime Kuma import brings over MQTT monitors (keyword and JSON query checks; not MQTT over WebSocket) and SNMP
+  v1 and v2c monitors with their community string. SNMPv3 monitors are skipped.
 
 ## Watching a repeater's health
 The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,
