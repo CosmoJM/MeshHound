@@ -94,8 +94,10 @@ class Metrics:
         return "\n".join(self.lines) + "\n"
 
 
-async def metrics_text(db, hub) -> str:
-    """Five indexed queries and no per-monitor work, so a 15 s scrape stays cheap on a Pi Zero."""
+async def metrics_text(db, hub, names: bool = True) -> str:
+    """Five indexed queries and no per-monitor work, so a 15 s scrape stays cheap on a Pi Zero.
+
+    `names=False` (metrics open to anyone) leaves monitor names out: they often name hosts and services."""
     mons = await db.all(
         "SELECT m.id, m.name, m.type, m.paused, s.status, s.last_check, s.last_ms FROM monitors m "
         "LEFT JOIN monitor_state s ON s.monitor_id=m.id ORDER BY m.id"
@@ -106,7 +108,7 @@ async def metrics_text(db, hub) -> str:
         "SELECT COUNT(*) n FROM mesh_messages WHERE ts > ? AND direction='out' AND sender='MeshHound'",
         (time.time() - 3600,),
     )
-    ids = [({"id": m["id"], "name": m["name"], "type": m["type"]}, m) for m in mons]
+    ids = [({"id": m["id"], **({"name": m["name"]} if names else {}), "type": m["type"]}, m) for m in mons]
     up = {"up": 1, "down": 0}
     out = Metrics()
     out.add(
@@ -296,7 +298,7 @@ def register(app: FastAPI, *, reader, user, form, page, go) -> None:
                     401,
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-        text = await metrics_text(db, request.app.state.hub)
+        text = await metrics_text(db, request.app.state.hub, names=mode != "open")
         return PlainTextResponse(text, media_type="text/plain; version=0.0.4; charset=utf-8")
 
     # --- admin: tokens and the metrics setting ------------------------------------------------------------------

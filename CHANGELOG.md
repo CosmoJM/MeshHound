@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+### Security
+- Sign-in, two-step code and first-admin forms sent by a page on another website are refused (login CSRF), using the
+  browser's `Sec-Fetch-Site` header, or `Origin` on older browsers.
+- `/api/notify` takes the webhook token only in the `X-MeshHound-Token` header. `?token=` in the address is refused
+  with a hint, since addresses end up in proxy and server logs. **If a webhook uses `?token=`, move it to the header.**
+- `/metrics` open without a login no longer shows monitor names (only id and type); with a token or a login it does.
+
 ### Mesh network
 - Radio → **Every node heard** (T-307): each node the radio has heard, with its last SNR, RSSI and hops and a 7-day
   SNR chart; a page per node with SNR and RSSI charts and the times it was heard. The heard log keeps one entry a

@@ -448,7 +448,9 @@ def test_notify_accepts_only_its_token(world):
     assert world.call("POST", "/api/notify", "admin", json={"text": "hi"}).status_code == 401
     r = world.call("POST", "/api/notify", json={"text": "hi"}, headers={"X-MeshHound-Token": good})
     assert r.status_code == 200 and r.json()["ok"]
-    assert world.call("POST", f"/api/notify?token={good}", json={"text": "hi"}).status_code == 200
+    # a token in the address ends up in logs: refused, even the right one, with a hint
+    r = world.call("POST", f"/api/notify?token={good}", json={"text": "hi"})
+    assert r.status_code == 401 and "X-MeshHound-Token" in r.json()["msg"]
 
 
 def test_notify_refuses_everything_without_a_configured_token(fresh):

@@ -239,3 +239,28 @@ def test_private_channel_created_page(client, monkeypatch):
     assert "Private channel “Family” created" in r.text
     assert re.search(r'<p class="mono"[^>]*>[0-9a-f]{32}</p>', r.text)
     assert calls == [(2, "Family", 16)]
+
+
+def test_login_and_setup_refuse_forms_sent_from_another_website(client):
+    """Login CSRF: a page on another site must not be able to sign the browser in (or create the first admin)."""
+    other = {"Sec-Fetch-Site": "cross-site"}
+    r = client.post(
+        "/setup", data={"username": "evil", "password": "correct horse", "password2": "correct horse"}, headers=other
+    )
+    assert r.status_code == 403
+    setup_admin(client)
+    client.post("/logout", data={"csrf": csrf(client.get("/").text)})
+    creds = {"username": "admin", "password": "correct horse"}
+    for headers in (
+        other,
+        {"Sec-Fetch-Site": "same-site"},  # a neighbouring subdomain is another site too
+        {"Origin": "https://evil.example"},  # older browsers send only Origin
+        {"Origin": "null"},
+    ):
+        r = client.post("/login", data=creds, headers=headers, follow_redirects=False)
+        assert r.status_code == 403 and "another website" in r.text, headers
+        assert client.post("/login/code", data={"code": "123456"}, headers=headers).status_code == 403
+    for headers in ({"Sec-Fetch-Site": "same-origin"}, {"Sec-Fetch-Site": "none"}, {"Origin": "http://testserver"}, {}):
+        client.cookies.clear()
+        r = client.post("/login", data=creds, headers=headers, follow_redirects=False)
+        assert r.status_code == 303, headers

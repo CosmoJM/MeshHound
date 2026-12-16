@@ -241,8 +241,12 @@ def test_metrics_modes(w):
     assert w.call("GET", "/metrics").status_code == 401  # default: a token or a login
     assert w.call("GET", "/metrics", "admin").status_code == 200
     assert 'role="alert">Anyone who can reach this port' not in w.call("GET", "/settings", "admin").text
+    named = w.call("GET", "/metrics", "admin").text
+    assert 'name="' in named
     assert admin_post(w, "/settings/metrics", metrics="open").status_code == 303
-    assert w.call("GET", "/metrics").status_code == 200
+    r = w.call("GET", "/metrics")
+    assert r.status_code == 200 and 'name="' not in r.text  # open to anyone: monitor names left out
+    assert r.text.count("meshhound_monitor_up{") == named.count("meshhound_monitor_up{")  # same series, by id
     assert 'role="alert">Anyone who can reach this port' in w.call("GET", "/settings", "admin").text
     admin_post(w, "/settings/metrics", metrics="off")
     for who in (None, "admin"):

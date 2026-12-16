@@ -25,7 +25,7 @@ Press **Test**: the message should show up on the mesh within a few seconds (Mes
 Notes:
 - Use the **application/json** preset. The multipart/form-data preset wraps everything in a `data` field, which
   MeshHound doesn't read.
-- Put the token in the header, not in the URL (`?token=` works too, but URLs end up in logs).
+- Put the token in the `X-MeshHound-Token` header. A token in the URL (`?token=`) is refused, since URLs end up in logs.
 - Each message is cut to MeshHound's mesh byte limit (130 bytes by default) and counts against the hourly mesh
   budget. Kuma sends one message per state change, which is fine; attach this notification only to monitors you
   want to hear about off-grid.

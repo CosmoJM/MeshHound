@@ -353,7 +353,8 @@ as an OpenAPI schema.
 **Prometheus:** `/metrics` has each monitor's up/down state (`meshhound_monitor_up`), response time, last check and
 paused flag, plus open incidents, radio connection and battery, alerts waiting to be sent, mesh messages sent in the
 last hour and the version. By default it needs a token (or a login). You can also turn it off, or let it answer
-without a token; then anyone who can reach the port can read your monitor names. A scrape config:
+without a token; then monitors are labelled only by id and type, so anyone who can reach the port sees how many
+there are and their states, but not their names. A scrape config:
 
 ```yaml
 scrape_configs:

@@ -3293,6 +3293,10 @@ msgstr ""
 msgid "This device is offline, or the MeshHound server isn't answering. Alerts still go out over the mesh while it runs."
 msgstr ""
 
+#: meshhound/web/app.py
+msgid "This form was sent from another website, so it was refused. Open MeshHound's own page and try again."
+msgstr ""
+
 #: meshhound/web/templates/api_token_new.html
 #, python-format
 msgid "This is the token <b>%(name)s</b>. Copy it now: MeshHound keeps only a fingerprint of it and can't show it again."
@@ -4094,6 +4098,10 @@ msgstr ""
 #: meshhound/web/app.py
 #, python-brace-format
 msgid "send JSON like {\"text\": \"...\"}"
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "send the token in the X-MeshHound-Token header, not in the address"
 msgstr ""
 
 #: meshhound/i18n.py

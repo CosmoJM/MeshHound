@@ -128,6 +128,29 @@ def is_https(request: Request) -> bool:
     return request.url.scheme == "https"
 
 
+def from_another_site(request: Request) -> bool:
+    """A form post that a page on another website made the browser send (login CSRF).
+
+    Browsers say where a request comes from in Sec-Fetch-Site; only "same-origin" and "none" (typed, bookmarked) are
+    this site. Older browsers send only Origin, compared with the Host the request came to. Requests with neither
+    come from scripts and tools, not from a browser on another site."""
+    site = request.headers.get("sec-fetch-site")
+    if site is not None:
+        return site not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if not origin:
+        return False
+    if origin == "null":
+        return True
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    return origin.split("://", 1)[-1].lower() != host.lower()
+
+
+def refused_from_another_site() -> HTMLResponse:
+    text = _("This form was sent from another website, so it was refused. Open MeshHound's own page and try again.")
+    return HTMLResponse(text, 403)
+
+
 UPTIME_SPANS = ((N_("24 hours"), 1), (N_("7 days"), 7), (N_("30 days"), 30), (N_("90 days"), 90))
 INCIDENT_LIMIT = 500  # rows on the incident timeline
 
@@ -372,6 +395,8 @@ def create_app(
     @app.post("/setup")
     async def setup_post(request: Request):
         db = db_(request)
+        if from_another_site(request):
+            return refused_from_another_site()
         if await db.one("SELECT id FROM users LIMIT 1"):
             return go("/login")
         f = await form(request, None)
@@ -395,6 +420,8 @@ def create_app(
     @app.post("/login")
     async def login_post(request: Request):
         db = db_(request)
+        if from_another_site(request):
+            return refused_from_another_site()
         f = await form(request, None)
         ip = request.client.host if request.client else "?"  # the real client behind a trusted proxy (T-210)
         name = str(f.get("username", ""))
@@ -456,6 +483,8 @@ def create_app(
     @app.post("/login/code")
     async def login_code(request: Request):
         db = db_(request)
+        if from_another_site(request):
+            return refused_from_another_site()
         f = await form(request, None)
         p = await auth.pending_user(db, request.cookies.get(PENDING))
         if p is None:
@@ -966,7 +995,11 @@ def create_app(
     @app.post("/api/notify", summary="Send a message to the mesh targets (X-MeshHound-Token: the webhook token)")
     async def api_notify(request: Request):
         db = db_(request)
-        token = request.headers.get("x-meshhound-token") or request.query_params.get("token") or ""
+        if "token" in request.query_params:  # a token in the address ends up in proxy and server logs
+            return JSONResponse(
+                {"ok": False, "msg": _("send the token in the X-MeshHound-Token header, not in the address")}, 401
+            )
+        token = request.headers.get("x-meshhound-token") or ""
         want = await db.get_setting("webhook_token") or ""
         if not want or not secrets.compare_digest(token, want):
             return JSONResponse({"ok": False, "msg": _("bad token")}, 401)
