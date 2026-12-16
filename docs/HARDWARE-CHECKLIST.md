@@ -95,8 +95,12 @@ the firmware version and board.
 - [ ] Find a route and Trace (T-308): on a node two or three hops away, the route matches what the MeshCore app finds,
   and the trace's SNR per hop looks right. Note how long each takes, and whether firmware with 2- or 3-byte path
   hashes traces (MeshHound refuses 3-byte hashes, which the trace packet can't carry).
+- [x] Clock, first real check (2026-12-16, Seeed Wio Tracker L1, firmware v1.18.0, over Bumble on the Cloud Key): the
+  radio was 11.7 days behind and was set once on connect ("radio clock was -1009262s off").
 - [ ] Clock: a radio that lost its time (unplugged, no battery) is set on connect, once; a radio a few minutes off is
   left alone; on a Pi without network time at boot, the radio is left alone and the Radio page says why.
+- [x] Counters, first real check (same radio): uptime, airtime, noise floor (-103 dBm), last RSSI/SNR, packet and
+  flood/direct counts and errors all show on the Radio page; the radio reports a maximum TX power of 22 dBm.
 - [ ] Counters: uptime, airtime, noise floor and packet counts match the MeshCore app's stats. Note the first firmware
   version that answers them; on older firmware the Counters section should stay hidden.
 

@@ -198,6 +198,7 @@ async def test_the_page_confirms_every_transmission_and_counts_it(tmp_path, fake
         )  # two adverts, a route search per contact, one trace
         assert "flood advert" in page.lower() and "up to 22 dBm" in page and "Counters" in page
         assert "anyone on the mesh can see where it is" in page
+        assert "SNR  dB" not in page and "RSSI  ·" not in page  # contacts never heard show a dash, not empty readings
 
         key = key_of(fake, "Hill Repeater")
         r = await c.post(f"/radio/contacts/{key}/trace", data={"csrf": t})
