@@ -26,7 +26,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-201 Database growth | pr | #15 | `results_hourly` (one row per monitor per hour), written with each check and backfilled by migration 2. Raw results kept 7 days (setting), summaries for the history period (now 90 days by default). Uptime for 24 h, 7, 30 and 90 days reads the summaries: 0.8 ms for 437k rows, where a 24-hour GROUP BY over raw results took 188 ms. |
 
 ## Decisions for the maintainer
-- Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
+- Delete the stray branch that was created automatically and is identical to main (Branches page; it is the one branch without a task number).
 - Settings > Code security: keep CodeQL **default setup** off, or the CodeQL workflow's uploads are rejected. Turning on Dependabot alerts is recommended.
 - Optional: make these required checks for main: lint, test (3.11/3.12/3.13), Smoke test (linux/amd64), Dependency audit, Static analysis, Analyze (python).
 - Alerts: should a monitor that goes down while the monitor it depends on is already down be folded into the parent (no new mesh message) instead of sent on its own? I suggest folding it, since the cause is already known; this would be part of M2.
