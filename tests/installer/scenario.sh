@@ -32,6 +32,10 @@ bumble_kept() {
   /opt/meshhound/venv/bin/python -c "import bumble" || fail "Bumble support was dropped"
 }
 
+install_size() { # MB on disk under /opt/meshhound; the work plan's limit is 250 MB without Bumble
+  du -sm /opt/meshhound | cut -f1
+}
+
 make_admin() { # first-run setup, so we can tell later that the data survived
   code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$PORT/setup" \
     --data-urlencode username=admin --data-urlencode password=installer-test-pw \
@@ -77,6 +81,7 @@ case "$MODE" in
     bash /src/install.sh --source /src --yes --port "$PORT" --bumble
     running
     bumble_kept
+    echo "install size with Bumble: $(install_size) MB"
     [ "$(stat -c '%U %a' "$DATA")" = "meshhound 700" ] || fail "$DATA should be meshhound, 0700"
     [ "$(systemctl show meshhound -p User --value)" = meshhound ] || fail "service not running as meshhound"
     make_admin
@@ -106,6 +111,9 @@ case "$MODE" in
     running
     data_kept
     case "$(meshhound --version)" in *"$(current_version)"*) ;; *) fail "upgrade didn't take: $(meshhound --version)" ;; esac
+    size=$(install_size)
+    echo "install size: $size MB"
+    [ "$size" -lt 250 ] || fail "install is $size MB, over the 250 MB limit"
     uninstall_and_purge
     ;;
   *) fail "unknown mode $MODE" ;;

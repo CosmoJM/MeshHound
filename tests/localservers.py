@@ -25,6 +25,8 @@ class HttpStub:
     async def _handle(self, r: asyncio.StreamReader, w: asyncio.StreamWriter) -> None:
         try:
             request = await r.readline()
+            if not request.strip():
+                return  # a bare TCP connect, as a TCP monitor makes
             headers = {}
             while (line := await r.readline()) not in (b"\r\n", b""):
                 k, _, v = line.decode("latin-1").partition(":")

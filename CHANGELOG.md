@@ -4,6 +4,10 @@
 ### Security
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
+### Added
+- A load and soak test harness (`tests/perf/harness.py`) and a weekly performance workflow; results are in
+  `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
+
 ### Fixed
 - Installer: `--port` on a re-run now changes the port (it was ignored in favour of the old one); `--uninstall`
   removes the `meshhound` command link and reloads systemd; `--purge` without `--uninstall` stops with an error instead

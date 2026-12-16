@@ -69,6 +69,7 @@ MESHHOUND_EXPLORE=1 pytest tests/test_properties.py   # fresh random inputs, ten
 | `docker-check.yml` | every PR and push to main; weekly | amd64 image smoke test (healthy, `/healthz`, non-root, ping, writable `/data`, `--version`); weekly amd64, arm64 and armv7 builds |
 | `security.yml` | every PR and push to main; weekly | `pip-audit` on the installed dependencies, `bandit` on `meshhound/` |
 | `codeql.yml` | every PR and push to main; weekly | CodeQL for the Python code and the workflows |
+| `perf.yml` | weekly, or on demand | 30-minute load test and 5.5-hour soak test (see `docs/PERFORMANCE.md`) |
 | `docker.yml` | version tags | builds and publishes the multi-arch image |
 
 To run the security checks locally: `pip install -r .github/security-tools/requirements.txt`, then
@@ -117,3 +118,8 @@ tests/installer/boot.sh debian:12 linux/amd64
 docker exec box bash /src/tests/installer/scenario.sh fresh
 docker rm -f box
 ```
+
+## Performance
+`tests/perf/harness.py` runs a real server with many monitors against local fake targets and records memory, CPU,
+database growth, API latency and event-loop lag. How to run it, and the results, are in
+[PERFORMANCE.md](PERFORMANCE.md). `tests/test_perf_harness.py` runs it for 15 seconds on every PR.

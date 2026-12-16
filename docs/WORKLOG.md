@@ -17,7 +17,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-103 Property and fuzz tests | pr | #5, fixes in #6 | 242 cases, about 8 s, derandomized. Bugs pinned as strict xfail: name lists overflow their room or drop names that fit, UP names cut when the whole message fits, Kuma import crashes on wrong types and stores monitors the form would refuse. None broke the mesh byte limit. |
 | T-110 Dependency and security scanning | pr | #7 | pip-audit (clean), bandit (medium findings reviewed: two false positives marked `nosec`, SQL column names now checked against a fixed set; one `assert` replaced), CodeQL, Dependabot. Actions bumped to their Node 24 majors. |
 | T-107 Installer test matrix | pr | #10 | 12 systemd container runs per PR plus a no-systemd run; arm64 and armv7 weekly. Fixed: `--port` ignored on re-runs, `--uninstall` left the `/usr/local/bin/meshhound` link and a stale unit in systemd, `--purge` alone ran an install. Not run locally (no Docker here): first real run is in CI. |
-| T-109 Performance and soak harness | todo | | |
+| T-109 Performance and soak harness | pr | #11 | `tests/perf/harness.py`, weekly `perf.yml` (30-minute load, 5.5-hour soak with radio drops), install-size check in the installer tests. Baseline in `docs/PERFORMANCE.md`: idle RSS 62 MB, but 85 MB once an Apprise target exists; 190 MB with 200 monitors (a new TLS context per HTTP check); `/api/status` p95 2 s (T-202). Fixes follow in their own PRs. Install about 90 MB. |
 
 ## Decisions for the maintainer
 - Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
@@ -25,3 +25,4 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 - Optional: make these required checks for main: lint, test (3.11/3.12/3.13), Smoke test (linux/amd64), Dependency audit, Static analysis, Analyze (python).
 - Alerts: should a monitor that goes down while the monitor it depends on is already down be folded into the parent (no new mesh message) instead of sent on its own? I suggest folding it, since the cause is already known; this would be part of M2.
 - Optional: Settings > General > "Automatically delete head branches", so stacked PRs retarget to main on their own as each one merges.
+- Debian 11 is past its end of life and its packages are moving to archive.debian.org. The installer tests fall back to the archive for now. I suggest dropping Debian 11 (and Ubuntu 20.04, out of standard support) from the supported list at 1.0; until then they stay in the matrix.

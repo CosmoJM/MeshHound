@@ -76,6 +76,10 @@ ignore = [
   "RUF001", "RUF002", "RUF003",  # intentional typographic characters (→, …) in UI text
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# a measuring script, not the app: a few blocking calls at start and end don't matter
+"tests/perf/*" = ["ASYNC220", "ASYNC230", "ASYNC240"]
+
 [tool.ruff.lint.isort]
 known-first-party = ["meshhound"]
 
