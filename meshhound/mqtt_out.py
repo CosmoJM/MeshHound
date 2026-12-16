@@ -167,7 +167,11 @@ class Publisher:
                     await asyncio.wait_for(self._w.drain(), 2)
                 except Exception:  # the connection is going away anyway
                     pass
-            self._task.cancel()
+            # On Python 3.11, asyncio.wait_for can swallow a cancel that arrives just as what it waits for finishes,
+            # so cancel until the task is really done.
+            while not self._task.done():
+                self._task.cancel()
+                await asyncio.wait({self._task}, timeout=1)
             await asyncio.gather(self._task, return_exceptions=True)
         self._task, self.cfg = None, {}
         self.retained.clear()
@@ -381,11 +385,13 @@ class Publisher:
                 elif now - sent >= KEEPALIVE / 2:
                     w.write(b"\xc0\x00")  # PINGREQ
                     sent = now
-                await asyncio.wait_for(w.drain(), TIMEOUT)
+                async with asyncio.timeout(TIMEOUT):  # unlike wait_for on 3.11, never swallows a cancel
+                    await w.drain()
                 if now - heard > KEEPALIVE * 1.5:
                     raise Refused("broker stopped answering")
                 try:
-                    await asyncio.wait_for(self._wake.wait(), 5)
+                    async with asyncio.timeout(5):
+                        await self._wake.wait()
                 except TimeoutError:
                     pass
         finally:

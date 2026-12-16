@@ -7,6 +7,10 @@
 - Mesh node monitors: leave **Down if not heard for** blank to get 13 hours for repeaters and room servers (they
   advertise every 12 hours) and 3 hours for other nodes.
 
+### Fixes
+- MQTT publishing could stop MeshHound from shutting down on Python 3.11 (a cancel lost inside `asyncio.wait_for`).
+- With "reduce motion" turned on, every style change ran as a near-instant transition; transitions are now off.
+
 ### Installer
 - On kernels older than 4.3 (UniFi Cloud Key Gen1) the service no longer fails with 218/CAPABILITIES: the installer
   leaves out `AmbientCapabilities`, which those kernels lack.

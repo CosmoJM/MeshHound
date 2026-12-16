@@ -161,7 +161,7 @@ summary::-webkit-details-marker{color:var(--muted)}
 @media (max-height:40em){header{position:static}html{scroll-padding-top:0}}
 @media (prefers-reduced-motion:reduce){
 *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
-transition-duration:.01ms!important;scroll-behavior:auto!important}}
+transition:none!important;scroll-behavior:auto!important}}
 /* message template preview (T-312): long lines wrap instead of scrolling sideways */
 pre.preview{white-space:pre-wrap;overflow-wrap:anywhere;margin:.5rem 0 0}pre.preview:empty{display:none}
 /* T-315: "can't reach MeshHound" floats over the page (no layout jump); the install offer sits in the header */
