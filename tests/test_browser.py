@@ -193,7 +193,8 @@ def test_full_flow(browser, lab):
     page.select_option("select[name=type]", "tcp")
     page.fill("input[name=host]", "127.0.0.1")
     page.fill("input[name=port]", str(radio.port))
-    page.click("text=Save & connect")
+    with page.expect_navigation():  # a reload while the form posts can detach the page
+        page.click("text=Save & connect")
 
     def connected():
         page.reload()
