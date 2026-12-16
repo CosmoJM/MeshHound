@@ -291,6 +291,30 @@ async def test_real_checks_tcp_and_http(hub):
     assert not (await check_tcp({"host": "127.0.0.1", "port": port}, 1, Ctx())).ok
 
 
+async def test_http_checks_share_one_tls_context(monkeypatch):
+    """Every HTTP check reuses one TLS context per verify setting instead of loading the CA bundle each time."""
+    import ssl
+
+    import httpx
+
+    from meshhound import monitors
+
+    seen = []
+    real = httpx.AsyncClient
+
+    def spy(*a, **kw):
+        seen.append(kw["verify"])
+        return real(*a, **kw)
+
+    monkeypatch.setattr(monitors.httpx, "AsyncClient", spy)
+    for cfg in ({}, {}, {"ignore_tls": True}, {"ignore_tls": True}):
+        await monitors.check_http({"url": "http://127.0.0.1:9/", **cfg}, 1, monitors.Ctx())
+    assert all(isinstance(v, ssl.SSLContext) for v in seen)
+    assert seen[0] is seen[1] and seen[2] is seen[3] and seen[0] is not seen[2]
+    assert seen[0].verify_mode == ssl.CERT_REQUIRED and seen[0].check_hostname
+    assert seen[2].verify_mode == ssl.CERT_NONE
+
+
 def test_monitor_fields_dont_collide_with_form_fields():
     from meshhound.monitors import TYPES
 

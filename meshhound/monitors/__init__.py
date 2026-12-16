@@ -6,6 +6,7 @@ FIELDS describes each type's settings, so the web form and the Uptime Kuma impor
 from __future__ import annotations
 
 import asyncio
+import functools
 import re
 import shutil
 import ssl
@@ -123,13 +124,24 @@ def _status_ok(code: int, spec: str) -> bool:
     return False
 
 
+@functools.cache
+def _tls(verify: bool) -> ssl.SSLContext:
+    """One TLS context for all HTTP checks, with or without certificate checks.
+
+    A new HTTP client otherwise builds its own context and loads the CA bundle into it (about 1.4 MB of native
+    memory each), so with many checks due at once the process grows by hundreds of megabytes. Contexts are safe to
+    share: per-connection state lives in the connection, not the context.
+    """
+    return httpx.create_ssl_context(verify=verify)
+
+
 async def check_http(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     url = cfg["url"].strip()
     verify = not cfg.get("ignore_tls")
     t0 = time.monotonic()
     try:
         async with httpx.AsyncClient(
-            verify=verify, timeout=timeout, follow_redirects=True, headers={"User-Agent": "MeshHound"}
+            verify=_tls(verify), timeout=timeout, follow_redirects=True, headers={"User-Agent": "MeshHound"}
         ) as c:
             r = await c.request(cfg.get("method") or "GET", url)
     except httpx.TimeoutException:
@@ -158,7 +170,7 @@ async def _tls_days_left(url: str, timeout: float) -> int | None:
     port = httpx.URL(url).port or 443
     try:
         _, w = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=ssl.create_default_context(), server_hostname=host), timeout
+            asyncio.open_connection(host, port, ssl=_tls(True), server_hostname=host), timeout
         )
         cert = w.get_extra_info("peercert")
         w.close()
