@@ -15,7 +15,8 @@ up, you can also use your home MeshCore node from your phone's browser.
   `MH DOWN: Router+3, NAS | UP: Plex`.
 - **Regular notifications too:** ntfy, Pushover, Telegram, Discord, email, Home Assistant and
   [100+ more via Apprise](https://github.com/caronc/apprise/wiki).
-- **Outage mode:** when the internet is down, alerts go over LoRa and regular notifications wait until it's back.
+- **Outage mode:** when the internet is down, alerts go over LoRa. When it's back, regular notifications get one
+  summary of the outage ("Internet was down 2h13m. During it: NAS down 40m, back up").
 - **Polite on the air:** only state changes are sent (never heartbeats), changes are batched, messages have an hourly cap,
   and nothing goes to public channels unless you choose it.
 - **Smart grouping:** "the NAS depends on the router", so one router outage means one alert, not ten.

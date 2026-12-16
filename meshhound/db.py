@@ -77,7 +77,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "batch_seconds": 20,  # collect state changes this long, then send one message per target
     "mesh_budget_per_hour": 10,  # max mesh messages per hour (airtime etiquette)
     "mesh_max_bytes": 130,
-    "quiet_hours": "",  # e.g. "22:00-07:00": only critical alerts during this window
+    "quiet_hours": "",
+    "outage_summary": True,  # internet back: one summary per regular target instead of every held notification  # e.g. "22:00-07:00": only critical alerts during this window
     "retention_days": 90,  # events, mesh messages, sent alerts and hourly uptime summaries
     "raw_retention_days": 7,  # every single check result (the hourly summaries outlive them)
     "radio": {"type": "none"},  # see radio/manager.py
@@ -163,7 +164,8 @@ class DB:
         for table, col in (("events", "ts"), ("mesh_messages", "ts")):
             await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))  # nosec B608  # literal names
         await self.conn.execute(
-            "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped') AND created < ?", (cut,)
+            "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped','summarized') AND created < ?",
+            (cut,),
         )
         await self.conn.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
         await self.conn.commit()

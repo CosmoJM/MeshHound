@@ -15,6 +15,10 @@
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
 
 ### Changed
+- When the internet comes back, each Apprise target gets one outage summary (how long it was down, what else went
+  down and whether it's back) in place of every alert held during the outage. Turn it off under Alerts > Rules to get
+  the held alerts as before. The separate "Internet back up" alert is no longer sent to Apprise, since the summary
+  says it.
 - History is kept for 90 days by default (was 30), so 90-day uptime is available. A value you saved in Settings is
   kept. After upgrading, single check results older than 7 days are removed at the next hourly clean-up; their hourly
   summaries stay.

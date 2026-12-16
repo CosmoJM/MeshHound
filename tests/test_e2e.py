@@ -160,7 +160,7 @@ async def test_down_and_back_up(lab):
 
 
 async def test_internet_outage_holds_apprise_until_it_is_back(lab):
-    """Internet down: mesh alerts go out, Apprise waits; internet back: held notifications are released."""
+    """Internet down: mesh alerts go out, Apprise waits; internet back: one outage summary replaces the held ones."""
     await lab.add_monitor("Internet", "internet", {"anchors": f"127.0.0.1:{lab.anchor.port}", "min_ok": 1})
     await lab.add_web_monitor("Camera")
     await start(lab)
@@ -178,16 +178,20 @@ async def test_internet_outage_holds_apprise_until_it_is_back(lab):
 
     await lab.anchor.up()
     await lab.wait_status("Internet", "up")
-    await until(lambda: any("Camera" in m for m in lab.apprise()), what="held notifications released")
+    await until(lambda: any("Camera" in m for m in lab.apprise()), what="outage summary sent")
+    summary = next(m for m in lab.apprise() if "Camera" in m)
+    assert "Internet was down" in summary and "During it:" in summary and "- Camera: still down" in summary
 
-    async def released():
+    async def summarized():
         rows = await lab.db.all(
-            "SELECT o.status FROM outbox o JOIN targets t ON t.id=o.target_id "
-            "WHERE t.kind='apprise' AND o.body LIKE '%Camera%'"
+            "SELECT o.status, o.body FROM outbox o JOIN targets t ON t.id=o.target_id WHERE t.kind='apprise'"
         )
-        return {r["status"] for r in rows} == {"sent"}
+        sent = [r["body"] for r in rows if r["status"] == "sent"]
+        return {r["status"] for r in rows if r["status"] != "sent"} == {"summarized"} and len(sent) == 1
 
-    await until(released, what="held notifications recorded as sent")
+    await until(summarized, what="held notifications replaced by the sent summary")
+    await asyncio.sleep(0.5)
+    assert not any(m.startswith("UP    Internet") for m in lab.apprise())  # the summary already says it's back
     log = await lab.db.all("SELECT text FROM events WHERE text LIKE 'internet back%'")
     assert log
 

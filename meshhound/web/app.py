@@ -489,6 +489,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
                 return go("/alerts", "Quiet hours look like 22:00-07:00.")
         await db.set_setting("quiet_hours", q)
         await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
+        await db.set_setting("outage_summary", f.get("outage_summary") == "on")
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
         await db.set_setting(
             "mesh_command_contacts",

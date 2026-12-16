@@ -85,6 +85,31 @@ def long_text(changes: list[Change]) -> tuple[str, str]:
     return title, "\n".join(lines)
 
 
+def outage_text(start: float, end: float, items: list[dict], limit: int = 20) -> tuple[str, str]:
+    """One message for an internet outage: how long it lasted and what else went down during it.
+
+    `items` are incidents that started during the outage: {"name", "started", "ended"}, oldest first.
+    """
+    took = human_duration(end - start)
+    clock = "%H:%M" if end - start < 86400 else "%Y-%m-%d %H:%M"
+    lines = [
+        f"Internet was down {took}, from {time.strftime(clock, time.localtime(start))} "
+        f"to {time.strftime(clock, time.localtime(end))}."
+    ]
+    if not items:
+        lines.append("Nothing else went down during it.")
+    else:
+        lines.append("During it:")
+        for it in items[:limit]:
+            if it["ended"] is None:
+                lines.append(f"- {it['name']}: still down (for {human_duration(end - it['started'])})")
+            else:
+                lines.append(f"- {it['name']}: down {human_duration(it['ended'] - it['started'])}, back up")
+        if len(items) > limit:
+            lines.append(f"…and {len(items) - limit} more (see the event log)")
+    return f"Internet was down {took}", "\n".join(lines)
+
+
 def human_duration(s: float) -> str:
     s = int(s)
     if s < 90:
@@ -137,6 +162,7 @@ class Hub:
         self._flush_task: asyncio.Task | None = None
         self._outbox_wake = asyncio.Event()
         self._outbox_lock = asyncio.Lock()
+        self._release_lock = asyncio.Lock()
         self.last_push: dict[int, float] = {}
         self._check_now: dict[int, asyncio.Event] = {}
         self.started = time.time()
@@ -377,6 +403,8 @@ class Hub:
             sel = [c for c in changes if CRIT_ORDER.get(c.criticality, 1) >= CRIT_ORDER.get(t["min_criticality"], 1)]
             if quiet:
                 sel = [c for c in sel if c.criticality == "critical"]
+            if t["kind"] not in MESH_KINDS and s.get("outage_summary", True):
+                sel = [c for c in sel if not (c.is_internet and c.new == "up")]  # the outage summary says so
             sel = fold(sel)
             if not sel:
                 continue
@@ -400,11 +428,60 @@ class Hub:
         return oid
 
     async def release_held(self) -> None:
-        n = await self.db.one("SELECT COUNT(*) n FROM outbox WHERE status='held'")
-        if n and n["n"]:
-            await self.db.execute("UPDATE outbox SET status='queued', next_try=? WHERE status='held'", (time.time(),))
-            await self.db.log("alerts", f"internet back: releasing {n['n']} held notification(s)")
+        """The internet is back: send what was held, or one outage summary per target instead (setting)."""
+        async with self._release_lock:  # flush_alerts and the outbox worker can both get here
+            held = await self.db.all(
+                "SELECT o.id, o.target_id, o.created, t.min_criticality, t.enabled FROM outbox o "
+                "JOIN targets t ON t.id=o.target_id WHERE o.status='held' ORDER BY o.id"
+            )
+            if not held:
+                return
+            s = await self.db.settings()
+            if not s.get("outage_summary", True):
+                await self.db.execute(
+                    "UPDATE outbox SET status='queued', next_try=? WHERE status='held'", (time.time(),)
+                )
+                await self.db.log("alerts", f"internet back: releasing {len(held)} held notification(s)")
+                self._outbox_wake.set()
+                return
+            now = time.time()
+            start = await self._outage_start(min(h["created"] for h in held))
+            by_target: dict[int, list[dict]] = {}
+            for h in held:
+                by_target.setdefault(h["target_id"], []).append(h)
+            for tid, rows in by_target.items():
+                ids = [r["id"] for r in rows]
+                await self.db.execute(
+                    f"UPDATE outbox SET status='summarized' WHERE id IN ({','.join('?' * len(ids))})",  # nosec B608  # placeholders only
+                    ids,
+                )
+                if rows[0]["enabled"]:
+                    title, body = outage_text(
+                        start, now, await self._outage_items(start, now, rows[0]["min_criticality"])
+                    )
+                    await self.enqueue(tid, body, title=f"{s['instance_name']}: {title}")
+            await self.db.log(
+                "alerts", f"internet back: sent an outage summary in place of {len(held)} held notification(s)"
+            )
             self._outbox_wake.set()
+
+    async def _outage_start(self, first_held: float) -> float:
+        """When the outage began: the earliest internet monitor incident still open when the first alert was held."""
+        row = await self.db.one(
+            "SELECT MIN(i.started) start FROM incidents i JOIN monitors m ON m.id=i.monitor_id "
+            "WHERE m.type='internet' AND i.started <= ? AND (i.ended IS NULL OR i.ended >= ?)",
+            (first_held, first_held),
+        )
+        return min(row["start"] or first_held, first_held)
+
+    async def _outage_items(self, start: float, end: float, min_criticality: str) -> list[dict]:
+        rows = await self.db.all(
+            "SELECT m.name, m.criticality, i.started, i.ended FROM incidents i JOIN monitors m ON m.id=i.monitor_id "
+            "WHERE m.type!='internet' AND i.started >= ? AND i.started <= ? ORDER BY i.started, i.id",
+            (start, end),
+        )
+        floor = CRIT_ORDER.get(min_criticality, 1)
+        return [r for r in rows if CRIT_ORDER.get(r["criticality"], 1) >= floor]
 
     async def send_test(self, target_id: int) -> None:
         await self.enqueue(target_id, "MeshHound test message", title="MeshHound test")

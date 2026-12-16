@@ -35,7 +35,7 @@
     <select id="new-contact" name="contact">{% for c in contacts if c.type == 1 %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
     <div class="help">Direct messages are acknowledged; MeshHound retries if no ACK comes back.</div></div>
   <div data-kind="apprise"><label for="new-url">Apprise URL</label><input id="new-url" name="url" placeholder="ntfy://ntfy.sh/your-topic  ·  tgram://bot-token/chat-id  ·  pover://user@token">
-    <div class="help">Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. These are held while the internet is down and sent when it's back.</div></div>
+    <div class="help">Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. While the internet is down these wait; when it's back you get one summary of the outage (see Rules below).</div></div>
   {% include "_target_common.html" %}
   <div class="actions"><button class="primary">Add target</button></div>
 </form></details>
@@ -50,6 +50,8 @@
     <div><label for="new-mesh_prefix">Mesh message prefix</label><input id="new-mesh_prefix" name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
   </div>
   <label for="new-quiet_hours">Quiet hours (only critical alerts)</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00">
+  <label><input type="checkbox" name="outage_summary" {{ 'checked' if s.outage_summary }}>After an internet outage, send one summary to each Apprise target instead of every held alert</label>
+  <div class="help">For example: “Internet was down 2h13m. During it: NAS down 40m, back up.”</div>
   <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>Answer <code>!status</code> direct messages from these contacts</label>
   <input name="mesh_command_contacts" aria-label="Contacts allowed to use !status" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
   <div class="actions"><button class="primary">Save rules</button></div>
@@ -58,6 +60,6 @@
 <h2>Recent deliveries</h2>
 <div class="card">{% if outbox %}<table><tr><th>When</th><th>To</th><th>Status</th><th>Message</th></tr>
 {% for o in outbox %}<tr><td>{{ o.created|clock }}</td><td>{{ o.tname or '–' }}</td>
-<td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','queued':'pending','held':'paused'}.get(o.status, 'unknown') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td>
+<td><span class="pill {{ {'sent':'up','acked':'up','failed':'down','dropped':'down','queued':'pending','held':'paused','summarized':'paused'}.get(o.status, 'unknown') }}">{{ o.status }}</span>{% if o.last_error and o.status not in ('sent','acked') %}<div class="help">{{ o.last_error }}</div>{% endif %}</td>
 <td>{{ o.body }}</td></tr>{% endfor %}</table>{% else %}<p class="muted">Nothing sent yet.</p>{% endif %}</div>
 {% endblock %}

@@ -24,7 +24,8 @@ windows, pause.
 - **Routing rules:** which monitors/criticalities go to which targets; **quiet hours**; "only when internet is down, use the
   mesh" vs "always also send to the mesh".
 - **Outage mode:** when "internet reachable" is DOWN, regular notifications are queued and the mesh becomes the primary path;
-  one compact **outage digest** on the mesh instead of one message per monitor; full report via regular channels when back.
+  one compact **outage digest** on the mesh instead of one message per monitor; full report via regular channels when back
+  (one outage summary per target in place of the held alerts; a setting turns this off).
 - **Grouping:** "5 services down (likely: router)" instead of five messages; dependency hints (monitor A depends on B).
 
 **Delivery targets**

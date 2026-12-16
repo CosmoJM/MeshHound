@@ -25,6 +25,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-202 Dashboard query | pr | #14 | One query for all status bars (a correlated subquery, last 30 results per monitor). 200 monitors: 8.3 ms with a query each, 4.5 ms with one, measured on a day of results. |
 | T-201 Database growth | pr | #15 | `results_hourly` (one row per monitor per hour), written with each check and backfilled by migration 2. Raw results kept 7 days (setting), summaries for the history period (now 90 days by default). Uptime for 24 h, 7, 30 and 90 days reads the summaries: 0.8 ms for 437k rows, where a 24-hour GROUP BY over raw results took 188 ms. |
 | T-203 Mesh node last heard | pr | #16 | `mesh_nodes` table (migration 3): first and last heard by MeshHound's clock, SNR, RSSI, hops. Fed by adverts, new contacts, path updates, advert RX log entries and DMs. The check counts only time the radio was connected. Real-firmware checks added to `docs/HARDWARE-CHECKLIST.md`. |
+| T-204 Outage summary | pr | #17 | Internet back: held Apprise alerts are marked `summarized` and each target gets one summary (outage length and times, incidents that started during it, filtered by the target's minimum level). Setting `outage_summary`, on by default. Mesh targets unchanged. A lock keeps the outbox worker and the alert batch from both sending a summary. |
 
 ## Decisions for the maintainer
 - Delete the stray branch that was created automatically and is identical to main (Branches page; it is the one branch without a task number).
