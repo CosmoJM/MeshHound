@@ -99,9 +99,10 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             raise HTTPException(400, "Form expired: reload the page and try again")
         return data
 
-    def page(request: Request, name: str, u: dict | None, **ctx) -> HTMLResponse:
+    def page(request: Request, template: str, u: dict | None, /, **ctx) -> HTMLResponse:
+        # positional-only, so a template variable can be called "name" (or "template")
         flash = unquote(request.cookies.get("mh_flash") or "") or None
-        resp = tpl.TemplateResponse(request, name, {"user": u, "flash": flash, "path": request.url.path, **ctx})
+        resp = tpl.TemplateResponse(request, template, {"user": u, "flash": flash, "path": request.url.path, **ctx})
         if flash:
             resp.delete_cookie("mh_flash")
         return resp

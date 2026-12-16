@@ -222,3 +222,20 @@ def test_flash_messages_with_unicode(client):
     assert r.status_code == 200 and "Checking now…" in r.text
     r = client.post(f"/monitors/{mid}/delete", data={"csrf": t})
     assert r.status_code == 200 and "Deleted NAS 🐕." in r.text
+
+
+def test_private_channel_created_page(client, monkeypatch):
+    setup_admin(client)
+    calls = []
+
+    async def set_channel(idx, name, secret):
+        calls.append((idx, name, len(secret)))
+        return True, ""
+
+    monkeypatch.setattr(client.app.state.hub.radio, "set_channel", set_channel)
+    t = csrf(client.get("/radio").text)
+    r = client.post("/radio/channel", data={"csrf": t, "idx": "2", "name": "Family"})
+    assert r.status_code == 200
+    assert "Private channel “Family” created" in r.text
+    assert re.search(r'<p class="mono"[^>]*>[0-9a-f]{32}</p>', r.text)
+    assert calls == [(2, "Family", 16)]

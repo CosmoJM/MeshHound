@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% block title %}Status · MeshHound{% endblock %}
 {% block content %}
 <div class="banner outage" data-outage {% if not outage %}hidden{% endif %}>Internet is DOWN: alerts are going over the mesh; regular notifications are held until it's back.</div>
 <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">

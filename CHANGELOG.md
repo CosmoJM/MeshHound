@@ -8,6 +8,8 @@
 - Installer: `--port` on a re-run now changes the port (it was ignored in favour of the old one); `--uninstall`
   removes the `meshhound` command link and reloads systemd; `--purge` without `--uninstall` stops with an error instead
   of installing; `--help` lists every option.
+- Creating a private channel on the Radio page ended in an error page instead of showing the new channel's secret
+  (the channel was created on the radio, but the secret was never shown).
 - Mesh alerts that were waiting for the radio go out as soon as it reconnects, instead of at their next 15-second retry.
 - "Check now", and deleting a monitor whose name has an emoji or other non-Latin-1 text, no longer end in an error
   page (the confirmation message couldn't be stored in its cookie).
