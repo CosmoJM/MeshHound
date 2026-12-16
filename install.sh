@@ -74,6 +74,10 @@ case "$ARCH" in x86_64|aarch64|armv7l) ;; *) die "Unsupported CPU: $ARCH (need x
 ok "System: $OS_NAME on $ARCH"
 MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 [ "$MEM_MB" -ge 400 ] || say "Only ${MEM_MB} MB RAM: MeshHound needs about 100 MB; it should still run."
+SWAP_MB=$(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo)
+if [ "$MEM_MB" -lt 1024 ] && [ "${SWAP_MB:-0}" -lt 256 ]; then   # e.g. Pi Zero 2 W with the default 100 MB swap
+  say "${MEM_MB} MB RAM and ${SWAP_MB:-0} MB swap: the install may run out of memory. Add 512 MB of swap first (docs/PLATFORMS.md#raspberry-pi)."
+fi
 
 # --- upgrade: keep earlier choices ----------------------------------------------
 if [ -f /etc/systemd/system/$SVC.service ] && [ "$PORT_GIVEN" = 0 ]; then

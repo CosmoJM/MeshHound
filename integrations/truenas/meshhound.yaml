@@ -1,0 +1,19 @@
+# MeshHound on TrueNAS SCALE 24.10 or later: Apps -> Discover Apps -> Custom App -> Install via YAML, paste this.
+# Before installing, make a dataset for the data (here /mnt/tank/apps/meshhound) and give it to the "apps" user
+# (568), for example in a shell: chown 568:568 /mnt/tank/apps/meshhound
+# Then open http://nas.local:8787/
+services:
+  meshhound:
+    image: ghcr.io/cosmojm/meshhound:latest
+    restart: unless-stopped
+    user: "568:568"                  # TrueNAS's "apps" user, so the dataset's permissions stay simple
+    ports:
+      - "8787:8787"
+    volumes:
+      - /mnt/tank/apps/meshhound:/data
+    environment:
+      - TZ=America/New_York          # your time zone (used for quiet hours and the log)
+    # --- USB serial radio: uncomment, and point at your device (ls /dev/serial/by-id/ on the NAS) ---
+    # devices:
+    #   - /dev/ttyUSB0:/dev/ttyUSB0
+    # group_add: ["dialout"]

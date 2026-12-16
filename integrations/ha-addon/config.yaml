@@ -1,0 +1,28 @@
+# Home Assistant add-on for MeshHound. A real add-on lives in its own repository: see README.md in this folder.
+# Keep `version` equal to meshhound/__version__ (tests/test_integrations.py checks it).
+name: MeshHound
+version: "0.1.1"
+slug: meshhound
+description: Off-grid monitoring and alerts over MeshCore LoRa radio
+url: https://github.com/CosmoJM/meshhound
+arch:
+  - aarch64
+  - amd64
+  - armv7
+startup: application
+boot: auto
+# Ingress needs MeshHound to serve under a sub-path, which it can't yet, so the web page is on its own port.
+ports:
+  8787/tcp: 8787
+ports_description:
+  8787/tcp: MeshHound web page
+webui: "http://[HOST]:[PORT:8787]/"
+# USB serial radios: uart maps the serial ports (/dev/ttyUSB*, /dev/ttyACM*, /dev/serial/by-id/*), usb the USB bus.
+uart: true
+usb: true
+# /data is the add-on's own persistent folder (always mounted, and part of Home Assistant backups).
+# run.sh keeps MeshHound's database and secret.key there.
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- MeshHound for Unraid. Save it as /boot/config/plugins/dockerMan/templates-user/my-MeshHound.xml (or submit it to
+     Community Applications), then Docker -> Add Container -> pick "MeshHound". -->
+<Container version="2">
+  <Name>MeshHound</Name>
+  <Repository>ghcr.io/cosmojm/meshhound:latest</Repository>
+  <Registry>https://github.com/CosmoJM/meshhound/pkgs/container/meshhound</Registry>
+  <Network>bridge</Network>
+  <Privileged>false</Privileged>
+  <Support>https://github.com/CosmoJM/meshhound/issues</Support>
+  <Project>https://github.com/CosmoJM/meshhound</Project>
+  <Overview>Off-grid monitoring and alerts over MeshCore LoRa radio. Watches websites, ping, ports, DNS, Docker, Home Assistant and more like Uptime Kuma, and still alerts your family's phones over the mesh when the internet is down. Connect the radio over USB serial (set the device below) or Wi-Fi.</Overview>
+  <Category>Network:Management Tools:Utilities</Category>
+  <WebUI>http://[IP]:[PORT:8787]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/CosmoJM/meshhound/main/assets/brand/icon-512.png</Icon>
+  <ExtraParams>--user 99:100 --group-add dialout</ExtraParams>
+  <PostArgs/>
+  <Config Name="Web port" Target="8787" Default="8787" Mode="tcp" Description="Port for the web page" Type="Port" Display="always" Required="true" Mask="false">8787</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/meshhound" Mode="rw" Description="Database and secret.key. Back up both together." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/meshhound</Config>
+  <Config Name="USB serial radio" Target="" Default="" Mode="" Description="The radio's serial device, for example /dev/ttyUSB0 or /dev/ttyACM0 (ls /dev/serial/by-id/ lists them). Leave empty for a Wi-Fi radio: a device that does not exist stops the container from starting." Type="Device" Display="always" Required="false" Mask="false"/>
+  <Config Name="Time zone" Target="TZ" Default="America/New_York" Mode="" Description="Used for quiet hours and the log" Type="Variable" Display="always" Required="false" Mask="false">America/New_York</Config>
+</Container>

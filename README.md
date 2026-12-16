@@ -50,6 +50,10 @@ connect the radio, make a private channel, add an alert target, add monitors.
 **Docker:** see [docs/INSTALL.md](docs/INSTALL.md#docker). Everything else (upgrades, Bluetooth notes, reverse proxy,
 uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
 
+**Other systems:** [docs/PLATFORMS.md](docs/PLATFORMS.md) has notes for the Raspberry Pi (including the 512 MB Pi Zero
+2 W), Armbian, DietPi, Proxmox containers and VMs, TrueNAS SCALE, Unraid, Synology, QNAP, a Home Assistant add-on,
+Windows (WSL2) and macOS, and says which of them have been tested.
+
 ## Quick tour
 1. **Radio** → choose how the radio is connected → **Save & connect**. Then **Create a private channel** and share
    its key with your family's MeshCore apps.

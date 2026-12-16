@@ -7,6 +7,9 @@
 - [Remote access](#remote-access)
 - [Troubleshooting](#troubleshooting)
 
+Notes for particular systems (Raspberry Pi, Proxmox, TrueNAS, Unraid, Synology, QNAP, Home Assistant, Windows, macOS)
+are in [PLATFORMS.md](PLATFORMS.md).
+
 ## One-line installer
 Works on Debian 11+, Ubuntu 20.04+ and Raspberry Pi OS, on x86_64, arm64 and armv7 (Pi 2 and up, Pi Zero 2 W).
 ```bash
@@ -34,7 +37,7 @@ mkdir meshhound && cd meshhound
 curl -fsSLO https://raw.githubusercontent.com/CosmoJM/meshhound/main/docker/compose.yml
 docker compose up -d
 ```
-The image is `ghcr.io/cosmojm/meshhound` (amd64, arm64, armv7). Data lives in `./data`.
+The image is `ghcr.io/cosmojm/meshhound` (amd64, arm64, armv7). Data lives in `./data`. For NAS systems see [PLATFORMS.md](PLATFORMS.md#truenas-scale).
 - **Wi-Fi (TCP) radio:** nothing extra.
 - **USB serial radio:** uncomment the `devices:` lines in `compose.yml`.
 - **Bluetooth:** the container talks to the host's BlueZ over D-Bus. Uncomment the Bluetooth block: it needs

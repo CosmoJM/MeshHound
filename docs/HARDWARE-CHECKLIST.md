@@ -59,6 +59,18 @@ the firmware version and board.
 - [ ] Installer on a real Pi Zero 2 W (RAM headroom with 50 monitors) and on a Pi 5.
 - [ ] Idle memory and memory with 200 monitors on an armv7 board, using `tests/perf/harness.py`.
 - [ ] Each new radio-side feature against real firmware.
+- [ ] Pi Zero 2 W (T-403) on Raspberry Pi OS Bookworm Lite with the default 100 MB swap: the installer shows the
+  low-memory warning and still finishes; on Trixie Lite (zram swap) it shows no warning. Note the image (32 or 64-bit).
+
+## Platforms (T-403)
+See [PLATFORMS.md](PLATFORMS.md). Tick each with the system's version.
+- [ ] Proxmox LXC, unprivileged: a USB serial radio passed through with `dev0: …,gid=20`, and by hand with the
+  `lxc.idmap` lines; MeshHound connects after a container restart.
+- [ ] Home Assistant add-on as a local add-on on HA OS (aarch64 or amd64): builds, the web page opens on port 8787, a
+  USB serial radio connects, data survives an add-on restart and is in a Home Assistant backup.
+- [ ] TrueNAS SCALE custom app YAML and Unraid template: the container starts, can write its data folder, and opens a
+  USB serial radio.
+- [ ] WSL2 with usbipd-win: a USB serial radio connects.
 
 ## Home-lab services
 - [ ] UPS through NUT (T-304c): against a real `upsd` with a UPS attached, the monitor shows the same charge, runtime

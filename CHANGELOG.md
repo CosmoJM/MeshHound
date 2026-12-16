@@ -28,6 +28,13 @@
   path hash size, and warns about firmware that doesn't report its board and channel slots. Radios using 2- or 3-byte
   path hashes and repeated ACKs (multi-acks) are covered by tests. A non-blocking CI job runs the radio tests against
   the newest meshcore release, and docs/HARDWARE.md has a firmware versions table.
+- `docs/PLATFORMS.md`: notes for Raspberry Pi OS (Bookworm and Trixie, including the 512 MB Pi Zero 2 W), Armbian,
+  DietPi, Ubuntu Server, Proxmox containers (USB serial passthrough) and VMs, TrueNAS SCALE, Unraid, Synology, QNAP,
+  Windows (WSL2) and macOS, each saying what has and hasn't been tested.
+- Templates in `integrations/`: a Home Assistant add-on (USB serial and Wi-Fi radios, data in the add-on's folder), a
+  TrueNAS SCALE custom app YAML and an Unraid template. Tests keep their version, port and image in step with the code.
+- The installer warns when a system has less than 1 GB of RAM and less than 256 MB of swap, which can make the
+  install run out of memory on a Pi Zero 2 W.
 - A setup wizard after the first admin account: radio (Bluetooth, USB serial with the plugged-in ports listed, or
   TCP/IP), a private alert channel with a random key shown once, a first alert target with **Send test**, and
   suggested monitors (internet, the router found from the default route, this MeshHound's web port), then a summary.
