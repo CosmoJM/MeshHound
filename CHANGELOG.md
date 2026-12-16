@@ -11,6 +11,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Room servers in Chat: rooms on the radio are listed next to people, with a login box (rooms often use the guest
+  password `hello`). Posts show their author. **Remember** keeps the password encrypted and logs in again after the
+  radio reconnects, two seconds apart per room.
 - The Radio page shows when each contact was last heard, with its signal (SNR, RSSI) and hop count.
 - `docs/HARDWARE-CHECKLIST.md`: what still needs trying on real radios and boards.
 - Uptime and average response time for the last 7, 30 and 90 days on each monitor's page, from hourly summaries

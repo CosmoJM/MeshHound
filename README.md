@@ -20,7 +20,7 @@ up, you can also use your home MeshCore node from your phone's browser.
 - **Polite on the air:** only state changes are sent (never heartbeats), changes are batched, messages have an hourly cap,
   and nothing goes to public channels unless you choose it.
 - **Smart grouping:** "the NAS depends on the router", so one router outage means one alert, not ten.
-- **Use your node remotely:** a web chat for channels and DMs, a contacts list, and radio status and adverts.
+- **Use your node remotely:** a web chat for channels, DMs and room servers (with login), a contacts list, and radio status and adverts.
 - **For the whole family:** one admin plus view/chat users; works well on phones and can be installed as a home-screen app.
 - **Bring your Uptime Kuma monitors:** import a Kuma backup in one click. Any app can also send a mesh message through
   MeshHound's webhook.

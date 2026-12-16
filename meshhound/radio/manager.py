@@ -49,6 +49,7 @@ class RadioManager:
         self.channels: list[dict] = []
         self.max_channels = DEFAULT_CHANNELS
         self.device_info: dict = {}
+        self.room_logins: dict[str, float] = {}  # room key prefix (12 hex) -> when we logged in on this link
 
     # --- lifecycle ---------------------------------------------------------
     async def configure(self, cfg: dict) -> None:
@@ -150,6 +151,7 @@ class RadioManager:
     async def _teardown(self) -> None:
         mc, self.mc = self.mc, None
         self.connected = False
+        self.room_logins.clear()  # a room server keeps its own login list; a new link means logging in again
         if mc is not None:
             try:
                 await asyncio.wait_for(mc.disconnect(), 15)
@@ -175,7 +177,12 @@ class RadioManager:
         else:
             prefix = p.get("pubkey_prefix", "")
             c = self.contact_by_prefix(prefix)
-            msg.update(kind="dm", channel_idx=None, peer=prefix, sender=(c or {}).get("adv_name", prefix), text=text)
+            sender = (c or {}).get("adv_name", prefix)
+            if p.get("txt_type") == 2 and p.get("signature"):
+                # a room server passing on a post: the signature is the author's key prefix
+                author = self.contact_by_prefix(p["signature"])
+                sender = (author or {}).get("adv_name") or p["signature"]
+            msg.update(kind="dm", channel_idx=None, peer=prefix, sender=sender, text=text)
             if c:
                 await self._heard(c["public_key"], snr=p.get("SNR"))
         if self.on_message:
@@ -317,6 +324,47 @@ class RadioManager:
             except Exception as e:
                 return False, f"{type(e).__name__}: {e}"
         return (True, "acked") if r is not None else (False, "no ack")
+
+    async def login(self, pubkey: str, password: str) -> tuple[bool, str]:
+        """Log in to a room server so it passes on posts (and up to 32 missed ones). Never logs the password."""
+        from meshcore import EventType
+
+        mc = self.mc
+        if mc is None:
+            return False, "radio not connected"
+        contact = self.contact_by_prefix(pubkey)
+        if contact is None:
+            return False, "room not on radio"
+        key = contact["public_key"]
+        async with self._send_lock:
+            try:
+                # the public send_login only adds a "use send_login_sync" nag to the log on every call
+                send = getattr(mc.commands, "_send_login_raw", None) or mc.commands.send_login
+                r = await send(key, password)
+            except Exception as e:
+                return False, f"{type(e).__name__}: {e}"
+            if r is None or r.type == EventType.ERROR:
+                return False, "radio refused the login"
+            wait = min(max(r.payload.get("suggested_timeout", 0) / 800, 5.0), 30.0)
+            want = {"pubkey_prefix": key[:12]}
+            waits = [
+                asyncio.ensure_future(mc.dispatcher.wait_for_event(et, want, timeout=wait))
+                for et in (EventType.LOGIN_SUCCESS, EventType.LOGIN_FAILED)
+            ]
+            try:
+                done, _ = await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+                ev = next((t.result() for t in done if t.result() is not None), None)
+                if ev is None:  # the first to finish timed out; give the other the rest of the wait
+                    ev = await waits[1 - waits.index(next(iter(done)))]
+            finally:
+                for t in waits:
+                    t.cancel()
+        if ev is None:
+            return False, "no answer from the room"
+        if ev.type == EventType.LOGIN_FAILED:
+            return False, "wrong password"
+        self.room_logins[key[:12]] = time.time()
+        return True, "logged in"
 
     async def send_advert(self, flood: bool = False) -> bool:
         mc = self.mc

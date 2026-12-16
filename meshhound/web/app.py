@@ -675,21 +675,51 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         u = await user(request, chat=True)
         radio = hub_(request).radio
         convs = [{"key": f"chan:{c['idx']}", "name": c["name"]} for c in radio.status()["channels"]]
+        # people (companions) and room servers; repeaters and sensors don't take chat messages
+        people = [c for c in contact_list(request) if c.get("type") in (1, 3)]
         convs += [
-            {"key": f"dm:{c['key'][:12]}", "name": "@ " + c["name"]}
-            for c in contact_list(request)
-            if c.get("type") == 1
+            {
+                "key": f"dm:{c['key'][:12]}",
+                "name": ("@ " if c["type"] == 1 else "Room: ") + c["name"],
+                "type": c["type"],
+            }
+            for c in sorted(people, key=lambda c: c["type"])
         ]
         cur = request.query_params.get("c") or (convs[0]["key"] if convs else "chan:0")
+        conv = next((c for c in convs if c["key"] == cur), {})
+        room = None
+        if conv.get("type") == 3:
+            pk = cur.partition(":")[2]
+            saved = await db_(request).get_setting("room_passwords") or {}
+            room = {
+                "key": pk,
+                "since": radio.room_logins.get(pk),
+                "saved": any(k.startswith(pk) for k in saved),
+            }
         return page(
             request,
             "chat.html",
             u,
             convs=convs,
             cur=cur,
+            room=room,
             messages=await chat_messages(request, cur, 0),
             radio=radio.status(),
         )
+
+    @app.post("/chat/login")
+    async def chat_login(request: Request):
+        u = await user(request, chat=True)
+        f = await form(request, u)
+        key = (f.get("c") or "").partition(":")[2]
+        c = hub_(request).radio.contact_by_prefix(key) if len(key) >= 12 else None
+        if not c or c.get("type") != 3:
+            return go("/chat", "That isn't a room server on this radio.")
+        password = f.get("password") or ""
+        if len(password.encode()) > 15:
+            return go(f"/chat?c=dm:{key}", "Room passwords are at most 15 characters.")
+        ok, info = await hub_(request).room_login(key, password, f.get("remember") == "on", u["username"])
+        return go(f"/chat?c=dm:{key}", f"Logged in to {c.get('adv_name')}." if ok else f"Couldn't log in: {info}.")
 
     async def chat_messages(request: Request, key: str, since: int) -> list[dict]:
         db = db_(request)
@@ -895,6 +925,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         with_secrets = request.query_params.get("secrets") == "on"
         s = await db.settings()
         s.pop("webhook_token", None)
+        s.pop("room_passwords", None)  # sealed with this install's key; useless anywhere else
         if isinstance(s.get("radio"), dict):
             radio = {k: v for k, v in s["radio"].items() if k != "pin"}
             if with_secrets and s["radio"].get("pin"):

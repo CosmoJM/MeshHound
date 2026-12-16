@@ -3,6 +3,17 @@
 <h1>Mesh chat</h1>
 {% if not radio.connected %}<div class="error">The radio isn't connected: you can read history, but sending won't work.</div>{% endif %}
 <div class="convs">{% for c in convs %}<a href="/chat?c={{ c.key }}" class="{{ 'on' if c.key == cur }}">{{ c.name }}</a>{% endfor %}</div>
+{% if room %}<div class="card">
+  {% if room.since %}<p>Logged in to this room {{ room.since|ago }}. It passes on new posts, and up to 32 you missed when you log in.{% if room.saved %} The password is saved, so MeshHound logs in again after the radio reconnects.{% endif %}</p>
+  {% else %}<p>Log in to this room server to see its posts and to post. {% if room.saved %}A saved password is used when the radio reconnects.{% else %}Rooms often use the guest password <span class="mono">hello</span>.{% endif %}</p>{% endif %}
+  <form method="post" action="/chat/login" class="sendrow">
+    <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="c" value="{{ cur }}">
+    <input type="password" name="password" aria-label="Room password" maxlength="15" autocomplete="off" placeholder="Room password">
+    <label><input type="checkbox" name="remember" {{ 'checked' if room.saved }}>Remember</label>
+    <button class="{{ 'ghost' if room.since else 'primary' }}">{{ 'Log in again' if room.since else 'Log in' }}</button>
+  </form>
+  <div class="help">Remember keeps the password encrypted on this MeshHound and logs in again by itself after the radio reconnects (one login, two seconds apart per room).</div>
+</div>{% endif %}
 <div class="card">
   <div class="chat" tabindex="0" role="log" aria-label="Messages" data-chat="{{ cur }}" data-last="{{ messages[-1].id if messages else 0 }}">
   {% for m in messages %}<div class="msg {{ m.direction }}"><div class="who">{{ m.sender or '' }}</div><div>{{ m.text }}</div>

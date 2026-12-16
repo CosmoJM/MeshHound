@@ -707,6 +707,45 @@ class Hub:
                 (time.time(),),
             )
             self._outbox_wake.set()
+            if self._bg and (await self.db.get_setting("room_passwords") or {}):
+                self._bg = [t for t in self._bg if not t.done()]
+                self._bg.append(asyncio.create_task(self._room_relogin(), name="room-login"))
+
+    # --- room servers ----------------------------------------------------------
+    ROOM_LOGIN_GAP = 2.0  # seconds between automatic logins, so a reconnect doesn't burst the mesh
+
+    async def room_login(self, pubkey: str, password: str, remember: bool, who: str) -> tuple[bool, str]:
+        """Log in to a room server; with `remember`, keep the password (encrypted) to log in again after a reconnect."""
+        ok, info = await self.radio.login(pubkey, password)
+        c = self.radio.contact_by_prefix(pubkey) or {}
+        name, key = c.get("adv_name") or pubkey[:12], (c.get("public_key") or pubkey).lower()
+        saved = dict(await self.db.get_setting("room_passwords") or {})
+        if ok and remember:
+            saved[key] = self.db.vault.seal(password)
+        elif not remember:
+            saved.pop(key, None)
+        await self.db.set_setting("room_passwords", saved)
+        await self.db.log(
+            "radio",
+            f"{who} logged in to room '{name}'{' (password saved)' if ok and remember else ''}"
+            if ok
+            else f"{who} couldn't log in to room '{name}': {info}",
+            "info" if ok else "warn",
+        )
+        return ok, info
+
+    async def _room_relogin(self) -> None:
+        for key, sealed in (await self.db.get_setting("room_passwords") or {}).items():
+            await asyncio.sleep(self.ROOM_LOGIN_GAP)
+            try:
+                password = self.db.vault.open(sealed)
+            except VaultError as e:
+                await self.db.log("radio", f"saved room password can't be read: {e}", "warn")
+                continue
+            ok, info = await self.radio.login(key, password)
+            if not ok:
+                name = (self.radio.contact_by_prefix(key) or {}).get("adv_name") or key[:12]
+                await self.db.log("radio", f"couldn't log in again to room '{name}': {info}", "warn")
 
     async def _on_mesh_message(self, msg: dict) -> None:
         await self.db.execute(

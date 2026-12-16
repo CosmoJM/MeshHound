@@ -47,6 +47,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/chat"): (CHAT, ("/chat",)),
     ("GET", "/api/chat"): (CHAT, ("/api/chat",)),
     ("POST", "/chat/send"): (CHAT, ("/chat/send",)),
+    ("POST", "/chat/login"): (CHAT, ("/chat/login",)),
     ("GET", "/monitors/new"): (ADMIN, ("/monitors/new",)),
     ("POST", "/monitors/new"): (ADMIN, ("/monitors/new",)),
     ("GET", "/monitors/{mid}/edit"): (ADMIN, ("/monitors/{mid}/edit",)),

@@ -18,6 +18,8 @@ the firmware version and board.
   when the internet is back.
 - [ ] A private channel created by MeshHound joins correctly from the iOS and Android MeshCore apps.
 - [ ] DM acknowledgements across 1 to 3 repeater hops; `!status` and `!ack` from a phone.
+- [ ] Room servers (T-208): log in with the guest password from the Chat page, see the missed posts arrive with their
+  authors, post to the room, then restart the radio and check that a remembered password logs in again by itself.
 
 ## Mesh nodes
 - [ ] Repeater telemetry from a real repeater (battery, noise floor).

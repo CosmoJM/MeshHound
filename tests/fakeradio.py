@@ -59,6 +59,7 @@ CMD_SET_ADVERT_LATLON = 14
 CMD_REMOVE_CONTACT = 15
 CMD_GET_BATT_AND_STORAGE = 20
 CMD_DEVICE_QUERY = 22
+CMD_SEND_LOGIN = 26
 CMD_GET_CHANNEL = 31
 CMD_SET_CHANNEL = 32
 
@@ -80,6 +81,8 @@ RESP_CHANNEL_INFO = 18
 PUSH_ADVERT = 0x80
 PUSH_ACK = 0x82
 PUSH_MSG_WAITING = 0x83
+PUSH_LOGIN_SUCCESS = 0x85
+PUSH_LOGIN_FAILED = 0x86
 
 ERR_UNSUPPORTED = 1
 ERR_NOT_FOUND = 2
@@ -101,6 +104,7 @@ class Contact:
     last_advert: int = 0
     lat: float = 0.0
     lon: float = 0.0
+    password: str = "hello"  # room servers: the guest password
 
 
 @dataclass
@@ -135,6 +139,7 @@ class FakeCompanion:
         self.channels: list[tuple[str, bytes]] = [("", bytes(16))] * max_channels
         self.channels[0] = ("Public", bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72"))
         self.sent: list[Sent] = []
+        self.logins: list[tuple[str, str]] = []  # (room key prefix, password) for every login request
         self.commands: list[int] = []  # every command code received, in order
         self.connections = 0  # number of accepted connections so far
         self._inbox: list[bytes] = []  # frames waiting for SYNC_NEXT_MESSAGE
@@ -208,6 +213,20 @@ class FakeCompanion:
             + bytes([idx, 0xFF, 0])
             + struct.pack("<I", int(time.time()))
             + body.encode()
+        )
+        await self._queue_inbound(frame)
+
+    async def inject_room_msg(self, room_key: str, author_key: str, text: str, snr: float = 5.5) -> None:
+        """A room server passes on a post by `author_key` (a signed text message, txt_type 2)."""
+        frame = (
+            bytes([RESP_CONTACT_MSG_V3])
+            + struct.pack("<b", round(snr * 4))
+            + b"\0\0"
+            + bytes.fromhex(room_key[:12])
+            + bytes([0xFF, 2])
+            + struct.pack("<I", int(time.time()))
+            + bytes.fromhex(author_key[:8])
+            + text.encode()
         )
         await self._queue_inbound(frame)
 
@@ -396,6 +415,19 @@ class FakeCompanion:
         if self.ack:
             self._later(self.ack_delay, self._push(bytes([PUSH_ACK]) + code + struct.pack("<I", 420)))
 
+    def _login(self, w, args: bytes) -> None:
+        # pubkey(32) password
+        key, pwd = args[:32].hex(), args[32:].decode("utf-8", "replace")
+        self.logins.append((key[:12], pwd))
+        contact = self.contacts.get(key)
+        if contact is None:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
+            return
+        self._write(w, bytes([RESP_MSG_SENT, 0]) + b"\0\0\0\0" + struct.pack("<I", self.suggested_timeout_ms))
+        ok = contact.type == ADV_ROOM and pwd == contact.password
+        frame = bytes([PUSH_LOGIN_SUCCESS if ok else PUSH_LOGIN_FAILED, 0]) + bytes.fromhex(key[:12])
+        self._later(self.ack_delay, self._push(frame))
+
     def _sync_next(self, w, _args: bytes) -> None:
         if self._inbox:
             self._write(w, self._inbox.pop(0))
@@ -424,6 +456,7 @@ class FakeCompanion:
         CMD_SET_CHANNEL: _set_channel,
         CMD_SEND_CHANNEL_TXT_MSG: _send_channel,
         CMD_SEND_TXT_MSG: _send_dm,
+        CMD_SEND_LOGIN: _login,
         CMD_SYNC_NEXT_MESSAGE: _sync_next,
         CMD_SEND_SELF_ADVERT: _ok,
         CMD_SET_ADVERT_NAME: _ok,
