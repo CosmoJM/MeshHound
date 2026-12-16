@@ -212,6 +212,8 @@
 - The internet monitor can also (or instead) fetch an HTTP endpoint that must answer 204, to spot captive portals
   and proxies: `A captive portal or proxy answered instead of the internet (HTTP 302)`. Off by default.
 - The Uptime Kuma import brings over the IP family of HTTP monitors and the port of DNS monitors.
+- `docs/design/multi-radio.md`: a design note for running more than one companion radio (data model, per-mesh
+  budget, Bluetooth and serial limits, failover risks, a phased plan and open questions). Nothing is built yet.
 
 ### Changed
 - Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,
