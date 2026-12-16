@@ -217,8 +217,13 @@ async def test_dependency_folding_across_batches(lab):
     assert lab.mesh()[1] == "MH DOWN: Printer"
 
     failing.clear()
-    await until(lambda: len(lab.mesh()) == 3, what="recovery batch")
-    assert lab.mesh()[2].startswith("MH UP: ")
-    assert {n.strip() for n in lab.mesh()[2].removeprefix("MH UP: ").split(",")} == {"Router", "NAS", "Printer"}
+
+    def recovered() -> set[str]:
+        # checks run on their own timers, so a recovery can land just after the batch closes and come in a second one
+        return {n.strip() for m in lab.mesh()[2:] for n in m.removeprefix("MH UP: ").split(",")}
+
+    await until(lambda: recovered() >= {"Router", "NAS", "Printer"}, what="recovery batches")
+    assert all(m.startswith("MH UP: ") for m in lab.mesh()[2:])
+    assert recovered() == {"Router", "NAS", "Printer"}
     open_incidents = await lab.db.one("SELECT COUNT(*) n FROM incidents WHERE ended IS NULL")
     assert open_incidents["n"] == 0
