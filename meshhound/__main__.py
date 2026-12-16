@@ -1,4 +1,5 @@
 """Command line: `meshhound serve` (default) and a few admin helpers."""
+
 from __future__ import annotations
 
 import argparse
@@ -34,7 +35,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd in (None, "serve"):
         import uvicorn
+
         from .web.app import create_app
+
         level = getattr(args, "log_level", "info")
         logging.basicConfig(level=level.upper(), format="%(asctime)s %(name)s %(levelname)s %(message)s")
         for noisy in ("meshcore", "bumble", "httpx", "aiosqlite"):
@@ -70,9 +73,11 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             finally:
                 await db.close()
+
         return asyncio.run(go())
 
     if args.cmd == "check-ble":
+
         async def scan() -> int:
             try:
                 from bleak import BleakScanner
@@ -88,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
             if not n:
                 print("No MeshCore radios found. Is Bluetooth on, and the radio disconnected from your phone?")
             return 0 if n else 1
+
         return asyncio.run(scan())
     return 0
 

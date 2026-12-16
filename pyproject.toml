@@ -33,7 +33,7 @@ dependencies = [
 
 [project.optional-dependencies]
 bumble = ["bumble>=0.0.200"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "coverage[toml]>=7.4", "ruff==0.17.7"]
 
 [project.scripts]
 meshhound = "meshhound.__main__:main"
@@ -54,3 +54,30 @@ meshhound = ["web/templates/*.html", "web/static/*"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["spikes"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PIE", "C4"]
+ignore = [
+  "E501",      # long strings/comments: the formatter handles code, wording stays readable
+  "ASYNC109",  # checks take an explicit timeout argument by design
+  "SIM105",    # try/except/pass is clearer than contextlib.suppress in hot paths
+  "RUF001", "RUF002", "RUF003",  # intentional typographic characters (→, …) in UI text
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["meshhound"]
+
+[tool.coverage.run]
+source = ["meshhound"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 55  # ratchet up as tests land; target 85
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]

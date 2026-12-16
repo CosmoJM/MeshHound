@@ -1,4 +1,5 @@
 """Web GUI + JSON API (FastAPI, server-rendered Jinja pages, a little vanilla JS)."""
+
 from __future__ import annotations
 
 import json
@@ -14,8 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Red
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import __version__
-from .. import auth
+from .. import __version__, auth
 from ..core import CRIT_ORDER, Hub, human_duration
 from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
@@ -24,8 +24,11 @@ from ..radio.manager import RADIO_TYPES
 
 HERE = os.path.dirname(__file__)
 COOKIE = "mh_session"
-TARGET_KINDS = {"mesh_channel": "MeshCore channel", "mesh_dm": "MeshCore direct message",
-                "apprise": "Regular notification (Apprise URL)"}
+TARGET_KINDS = {
+    "mesh_channel": "MeshCore channel",
+    "mesh_dm": "MeshCore direct message",
+    "apprise": "Regular notification (Apprise URL)",
+}
 TARGET_MODES = {"always": "Always", "outage_only": "Only while the internet is down"}
 
 
@@ -53,8 +56,14 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
     app = FastAPI(title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
-    tpl.env.globals.update(version=__version__, TYPES=TYPES, TARGET_KINDS=TARGET_KINDS, TARGET_MODES=TARGET_MODES,
-                           RADIO_TYPES=RADIO_TYPES, human_duration=human_duration)
+    tpl.env.globals.update(
+        version=__version__,
+        TYPES=TYPES,
+        TARGET_KINDS=TARGET_KINDS,
+        TARGET_MODES=TARGET_MODES,
+        RADIO_TYPES=RADIO_TYPES,
+        human_duration=human_duration,
+    )
     tpl.env.filters["ago"] = lambda ts: "never" if not ts else human_duration(max(0, time.time() - ts)) + " ago"
     tpl.env.filters["clock"] = lambda ts: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)) if ts else ""
 
@@ -84,7 +93,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
 
     async def form(request: Request, u: dict | None) -> dict[str, Any]:
         f = await request.form()
-        data = {k: (v if not hasattr(v, "read") else v) for k, v in f.multi_items()}
+        data = dict(f.multi_items())
         if u is not None and not secrets.compare_digest(str(data.get("csrf", "")), u["csrf"]):
             raise HTTPException(400, "Form expired: reload the page and try again")
         return data
@@ -123,8 +132,14 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             return page(request, "setup.html", None, error=str(e), username=f.get("username"))
         await db.log("auth", f"admin account '{f.get('username')}' created")
         r = go("/radio", "Welcome! Next: connect your MeshCore radio.")
-        r.set_cookie(COOKIE, await auth.new_session(db, uid), max_age=auth.SESSION_DAYS * 86400, httponly=True,
-                     samesite="lax", secure=request.url.scheme == "https")
+        r.set_cookie(
+            COOKIE,
+            await auth.new_session(db, uid),
+            max_age=auth.SESSION_DAYS * 86400,
+            httponly=True,
+            samesite="lax",
+            secure=request.url.scheme == "https",
+        )
         return r
 
     @app.get("/login", response_class=HTMLResponse)
@@ -144,8 +159,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         recent = [t for t in failures.get(ip, []) if now - t < 300]
         failures[ip] = recent
         if len(recent) >= 8:
-            return page(request, "login.html", None, error="Too many wrong passwords: wait 5 minutes.",
-                        next="/")
+            return page(request, "login.html", None, error="Too many wrong passwords: wait 5 minutes.", next="/")
         u = await auth.authenticate(db, f.get("username", ""), f.get("password", ""))
         if u is None:
             recent.append(now)
@@ -158,8 +172,14 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             await db.log("auth", f"failed login for '{str(f.get('username', ''))[:40]}'", "warn")
             return page(request, "login.html", None, error="Wrong username or password.", next=nxt)
         r = go(nxt)
-        r.set_cookie(COOKIE, await auth.new_session(db, u["id"]), max_age=auth.SESSION_DAYS * 86400, httponly=True,
-                     samesite="lax", secure=request.url.scheme == "https")
+        r.set_cookie(
+            COOKIE,
+            await auth.new_session(db, u["id"]),
+            max_age=auth.SESSION_DAYS * 86400,
+            httponly=True,
+            samesite="lax",
+            secure=request.url.scheme == "https",
+        )
         return r
 
     @app.post("/logout")
@@ -176,26 +196,62 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
     async def dashboard(request: Request):
         u = await user(request)
         hub = hub_(request)
-        return page(request, "dashboard.html", u, monitors=await hub.dashboard(), radio=hub.radio.status(),
-                    outage=await hub.internet_down())
+        return page(
+            request,
+            "dashboard.html",
+            u,
+            monitors=await hub.dashboard(),
+            radio=hub.radio.status(),
+            outage=await hub.internet_down(),
+        )
 
     @app.get("/api/status")
     async def api_status(request: Request):
         await user(request)
         hub = hub_(request)
         mons = await hub.dashboard()
-        return {"version": __version__, "outage": await hub.internet_down(), "radio": hub.radio.status(),
-                "monitors": [{k: m[k] for k in ("id", "name", "type", "status", "since", "last_check", "last_ms",
-                                                "last_msg", "uptime24", "avg_ms", "bars", "criticality", "paused")}
-                             for m in mons]}
+        return {
+            "version": __version__,
+            "outage": await hub.internet_down(),
+            "radio": hub.radio.status(),
+            "monitors": [
+                {
+                    k: m[k]
+                    for k in (
+                        "id",
+                        "name",
+                        "type",
+                        "status",
+                        "since",
+                        "last_check",
+                        "last_ms",
+                        "last_msg",
+                        "uptime24",
+                        "avg_ms",
+                        "bars",
+                        "criticality",
+                        "paused",
+                    )
+                }
+                for m in mons
+            ],
+        }
 
     # --- monitors -------------------------------------------------------------------------------------
     async def monitor_form_ctx(request, u, m=None, mtype=None, error=None, values=None):
         others = await db_(request).all("SELECT id, name FROM monitors ORDER BY name COLLATE NOCASE")
         if m:
             others = [o for o in others if o["id"] != m["id"]]
-        return page(request, "monitor_edit.html", u, m=m, mtype=mtype or (m or {}).get("type") or "http",
-                    others=others, error=error, values=values or (loads(m["config"]) if m else {}))
+        return page(
+            request,
+            "monitor_edit.html",
+            u,
+            m=m,
+            mtype=mtype or (m or {}).get("type") or "http",
+            others=others,
+            error=error,
+            values=values or (loads(m["config"]) if m else {}),
+        )
 
     @app.get("/monitors/new", response_class=HTMLResponse)
     async def monitor_new(request: Request):
@@ -229,16 +285,30 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         tags = ",".join(t.strip() for t in (f.get("tags") or "").split(",") if t.strip())
         if mid:
             token = m["push_token"] or (secrets.token_urlsafe(16) if mtype == "push" else None)
-            await db.execute("UPDATE monitors SET name=?, type=?, config=?, interval=?, retries=?, timeout=?, "
-                             "criticality=?, tags=?, depends_on=?, push_token=? WHERE id=?",
-                             (name, mtype, json.dumps(cfg), interval, retries, timeout, crit, tags, dep, token, mid))
+            await db.execute(
+                "UPDATE monitors SET name=?, type=?, config=?, interval=?, retries=?, timeout=?, "
+                "criticality=?, tags=?, depends_on=?, push_token=? WHERE id=?",
+                (name, mtype, json.dumps(cfg), interval, retries, timeout, crit, tags, dep, token, mid),
+            )
             await db.log("admin", f"{u['username']} edited monitor '{name}'")
         else:
             mid = await db.execute(
                 "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, depends_on, "
                 "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (name, mtype, json.dumps(cfg), interval, retries, timeout, crit, tags, dep,
-                 secrets.token_urlsafe(16) if mtype == "push" else None, time.time()))
+                (
+                    name,
+                    mtype,
+                    json.dumps(cfg),
+                    interval,
+                    retries,
+                    timeout,
+                    crit,
+                    tags,
+                    dep,
+                    secrets.token_urlsafe(16) if mtype == "push" else None,
+                    time.time(),
+                ),
+            )
             await db.log("admin", f"{u['username']} added monitor '{name}'")
         await hub_(request).reload_monitor(mid)
         return go(f"/monitors/{mid}", "Saved.")
@@ -251,16 +321,28 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
     async def monitor_detail(request: Request, mid: int):
         u = await user(request)
         db = db_(request)
-        m = await db.one("SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg FROM monitors m "
-                         "LEFT JOIN monitor_state s ON s.monitor_id=m.id WHERE m.id=?", (mid,))
+        m = await db.one(
+            "SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg FROM monitors m "
+            "LEFT JOIN monitor_state s ON s.monitor_id=m.id WHERE m.id=?",
+            (mid,),
+        )
         if not m:
             raise HTTPException(404)
         results = await db.all("SELECT * FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 60", (mid,))
         incidents = await db.all("SELECT * FROM incidents WHERE monitor_id=? ORDER BY started DESC LIMIT 20", (mid,))
         dep = await db.one("SELECT id, name FROM monitors WHERE id=?", (m["depends_on"],)) if m["depends_on"] else None
         base = str(request.base_url).rstrip("/")
-        return page(request, "monitor.html", u, m=m, cfg=loads(m["config"]), results=results, incidents=incidents,
-                    dep=dep, push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] else None)
+        return page(
+            request,
+            "monitor.html",
+            u,
+            m=m,
+            cfg=loads(m["config"]),
+            results=results,
+            incidents=incidents,
+            dep=dep,
+            push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] else None,
+        )
 
     @app.get("/monitors/{mid}/edit", response_class=HTMLResponse)
     async def monitor_edit(request: Request, mid: int):
@@ -311,6 +393,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         status = request.query_params.get("status", "up").lower()
         if status == "down":
             from ..monitors import Result
+
             await hub.record(m, Result(False, None, (request.query_params.get("msg") or "reported down")[:120]))
         else:
             hub.push(m["id"])
@@ -336,7 +419,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             text = str(body.get("text") or body.get("message") or body.get("msg") or "").strip()
             target = int(body["target"]) if body.get("target") not in (None, "") else None
         except (ValueError, TypeError):
-            return JSONResponse({"ok": False, "msg": "send JSON like {\"text\": \"...\"}"}, 400)
+            return JSONResponse({"ok": False, "msg": 'send JSON like {"text": "..."}'}, 400)
         if not text:
             return JSONResponse({"ok": False, "msg": "no text"}, 400)
         n = await hub_(request).webhook_message(text[:1000], target)
@@ -351,14 +434,28 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         targets = await db.all("SELECT * FROM targets ORDER BY id")
         for t in targets:
             t["cfg"] = loads(t["config"])
-        outbox = await db.all("SELECT o.*, t.name tname FROM outbox o LEFT JOIN targets t ON t.id=o.target_id "
-                              "ORDER BY o.id DESC LIMIT 30")
-        return page(request, "alerts.html", u, targets=targets, outbox=outbox, s=await db.settings(),
-                    channels=hub_(request).radio.status()["channels"], contacts=contact_list(request))
+        outbox = await db.all(
+            "SELECT o.*, t.name tname FROM outbox o LEFT JOIN targets t ON t.id=o.target_id ORDER BY o.id DESC LIMIT 30"
+        )
+        return page(
+            request,
+            "alerts.html",
+            u,
+            targets=targets,
+            outbox=outbox,
+            s=await db.settings(),
+            channels=hub_(request).radio.status()["channels"],
+            contacts=contact_list(request),
+        )
 
     def contact_list(request: Request) -> list[dict]:
-        return sorted(({"key": pk, "name": c.get("adv_name") or pk[:12], "type": c.get("type")}
-                       for pk, c in hub_(request).radio.contacts().items()), key=lambda c: c["name"].lower())
+        return sorted(
+            (
+                {"key": pk, "name": c.get("adv_name") or pk[:12], "type": c.get("type")}
+                for pk, c in hub_(request).radio.contacts().items()
+            ),
+            key=lambda c: c["name"].lower(),
+        )
 
     @app.post("/alerts/settings")
     async def alerts_settings(request: Request):
@@ -373,8 +470,8 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             return go("/alerts", "Numbers only, please.")
         q = (f.get("quiet_hours") or "").strip()
         if q:
-            from ..core import in_quiet_hours
             import datetime as dt
+
             try:
                 a, b = q.split("-", 1)
                 dt.time.fromisoformat(a.strip()), dt.time.fromisoformat(b.strip())
@@ -383,8 +480,10 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         await db.set_setting("quiet_hours", q)
         await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
-        await db.set_setting("mesh_command_contacts",
-                             [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()])
+        await db.set_setting(
+            "mesh_command_contacts",
+            [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()],
+        )
         await db.log("admin", f"{u['username']} changed alert settings")
         return go("/alerts", "Alert settings saved.")
 
@@ -408,17 +507,22 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         else:
             url = (f.get("url") or "").strip()
             import apprise
+
             if not apprise.Apprise().add(url):
                 return go("/alerts", "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
             cfg = {"url": url}
         crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
         mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
         if tid:
-            await db.execute("UPDATE targets SET name=?, kind=?, config=?, min_criticality=?, mode=?, enabled=? "
-                             "WHERE id=?", (name, kind, json.dumps(cfg), crit, mode, int(f.get("enabled") == "on"), tid))
+            await db.execute(
+                "UPDATE targets SET name=?, kind=?, config=?, min_criticality=?, mode=?, enabled=? WHERE id=?",
+                (name, kind, json.dumps(cfg), crit, mode, int(f.get("enabled") == "on"), tid),
+            )
         else:
-            await db.execute("INSERT INTO targets(name, kind, config, min_criticality, mode, created) "
-                             "VALUES(?,?,?,?,?,?)", (name, kind, json.dumps(cfg), crit, mode, time.time()))
+            await db.execute(
+                "INSERT INTO targets(name, kind, config, min_criticality, mode, created) VALUES(?,?,?,?,?,?)",
+                (name, kind, json.dumps(cfg), crit, mode, time.time()),
+            )
         await db.log("admin", f"{u['username']} saved alert target '{name}'")
         return go("/alerts", "Target saved. Use Test to try it.")
 
@@ -451,8 +555,15 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         u = await user(request)
         cfg = dict(await db_(request).get_setting("radio") or {})
         cfg.pop("pin", None)
-        return page(request, "radio.html", u, radio=hub_(request).radio.status(), cfg=cfg,
-                    contacts=contact_list(request), new_channel=request.query_params.get("secret"))
+        return page(
+            request,
+            "radio.html",
+            u,
+            radio=hub_(request).radio.status(),
+            cfg=cfg,
+            contacts=contact_list(request),
+            new_channel=request.query_params.get("secret"),
+        )
 
     @app.post("/radio/settings")
     async def radio_settings(request: Request):
@@ -523,11 +634,21 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         u = await user(request, chat=True)
         radio = hub_(request).radio
         convs = [{"key": f"chan:{c['idx']}", "name": c["name"]} for c in radio.status()["channels"]]
-        convs += [{"key": f"dm:{c['key'][:12]}", "name": "@ " + c["name"]} for c in contact_list(request)
-                  if c.get("type") == 1]
+        convs += [
+            {"key": f"dm:{c['key'][:12]}", "name": "@ " + c["name"]}
+            for c in contact_list(request)
+            if c.get("type") == 1
+        ]
         cur = request.query_params.get("c") or (convs[0]["key"] if convs else "chan:0")
-        return page(request, "chat.html", u, convs=convs, cur=cur, messages=await chat_messages(request, cur, 0),
-                    radio=radio.status())
+        return page(
+            request,
+            "chat.html",
+            u,
+            convs=convs,
+            cur=cur,
+            messages=await chat_messages(request, cur, 0),
+            radio=radio.status(),
+        )
 
     async def chat_messages(request: Request, key: str, since: int) -> list[dict]:
         db = db_(request)
@@ -535,11 +656,15 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         if kind == "chan" and not val.isdigit():
             return []
         if kind == "chan":
-            rows = await db.all("SELECT * FROM mesh_messages WHERE kind='chan' AND channel_idx=? AND id>? "
-                                "ORDER BY id DESC LIMIT 200", (int(val or 0), since))
+            rows = await db.all(
+                "SELECT * FROM mesh_messages WHERE kind='chan' AND channel_idx=? AND id>? ORDER BY id DESC LIMIT 200",
+                (int(val or 0), since),
+            )
         else:
-            rows = await db.all("SELECT * FROM mesh_messages WHERE kind='dm' AND peer LIKE ? AND id>? "
-                                "ORDER BY id DESC LIMIT 200", (val[:12] + "%", since))
+            rows = await db.all(
+                "SELECT * FROM mesh_messages WHERE kind='dm' AND peer LIKE ? AND id>? ORDER BY id DESC LIMIT 200",
+                (val[:12] + "%", since),
+            )
         return list(reversed(rows))
 
     @app.get("/api/chat")
@@ -547,8 +672,9 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         await user(request, chat=True)
         since = int(request.query_params.get("since") or 0)
         rows = await chat_messages(request, request.query_params.get("c", "chan:0"), since)
-        return {"messages": [{k: r[k] for k in ("id", "ts", "direction", "sender", "text", "snr", "status")}
-                             for r in rows]}
+        return {
+            "messages": [{k: r[k] for k in ("id", "ts", "direction", "sender", "text", "snr", "status")} for r in rows]
+        }
 
     @app.post("/chat/send")
     async def chat_send(request: Request):
@@ -567,34 +693,55 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             ok, info = await radio.send_channel(int(val or 0), text)
         else:
             ok, info = await radio.send_dm(val, text)
-        await db.execute("INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status) "
-                         "VALUES(?,?,?,?,?,?,?,?)", (time.time(), "out", "chan" if kind == "chan" else "dm",
-                                                     int(val or 0) if kind == "chan" else None,
-                                                     val if kind != "chan" else None, u["username"], text,
-                                                     info if ok else "failed: " + info))
+        await db.execute(
+            "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (
+                time.time(),
+                "out",
+                "chan" if kind == "chan" else "dm",
+                int(val or 0) if kind == "chan" else None,
+                val if kind != "chan" else None,
+                u["username"],
+                text,
+                info if ok else "failed: " + info,
+            ),
+        )
         return go(f"/chat?c={key}", None if ok else f"Not sent: {info}")
 
     # --- events ---------------------------------------------------------------------------------------
     @app.get("/events", response_class=HTMLResponse)
     async def events_page(request: Request):
         u = await user(request, "admin")
-        return page(request, "events.html", u,
-                    events=await db_(request).all("SELECT * FROM events ORDER BY id DESC LIMIT 300"))
+        return page(
+            request, "events.html", u, events=await db_(request).all("SELECT * FROM events ORDER BY id DESC LIMIT 300")
+        )
 
     # --- users + account ------------------------------------------------------------------------------
     @app.get("/users", response_class=HTMLResponse)
     async def users_page(request: Request):
         u = await user(request, "admin")
-        return page(request, "users.html", u, users=await db_(request).all(
-            "SELECT id, username, role, can_chat, created FROM users ORDER BY username COLLATE NOCASE"))
+        return page(
+            request,
+            "users.html",
+            u,
+            users=await db_(request).all(
+                "SELECT id, username, role, can_chat, created FROM users ORDER BY username COLLATE NOCASE"
+            ),
+        )
 
     @app.post("/users/new")
     async def users_new(request: Request):
         u = await user(request, "admin")
         f = await form(request, u)
         try:
-            await auth.create_user(db_(request), f.get("username", ""), f.get("password", ""),
-                                   f.get("role", "user"), f.get("can_chat") == "on")
+            await auth.create_user(
+                db_(request),
+                f.get("username", ""),
+                f.get("password", ""),
+                f.get("role", "user"),
+                f.get("can_chat") == "on",
+            )
         except ValueError as e:
             return go("/users", str(e))
         await db_(request).log("admin", f"{u['username']} added user '{f.get('username')}'")
@@ -609,7 +756,10 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         if not target:
             raise HTTPException(404)
         if action == "delete":
-            if target["role"] == "admin" and (await db.one("SELECT COUNT(*) n FROM users WHERE role='admin'"))["n"] <= 1:
+            if (
+                target["role"] == "admin"
+                and (await db.one("SELECT COUNT(*) n FROM users WHERE role='admin'"))["n"] <= 1
+            ):
                 return go("/users", "You can't delete the last admin.")
             await db.execute("DELETE FROM users WHERE id=?", (uid,))
             await db.log("admin", f"{u['username']} deleted user '{target['username']}'")
@@ -702,17 +852,27 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         s.pop("webhook_token", None)
         if isinstance(s.get("radio"), dict):
             s["radio"] = {k: v for k, v in s["radio"].items() if k != "pin"}
-        mons = await db.all("SELECT id, name, type, config, interval, retries, timeout, criticality, tags, paused, "
-                            "depends_on FROM monitors ORDER BY id")
+        mons = await db.all(
+            "SELECT id, name, type, config, interval, retries, timeout, criticality, tags, paused, "
+            "depends_on FROM monitors ORDER BY id"
+        )
         for m in mons:
             m["config"] = loads(m["config"])
         targets = await db.all("SELECT name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
         for t in targets:
             t["config"] = loads(t["config"])
-        doc = {"meshhound": __version__, "exported": time.strftime("%Y-%m-%dT%H:%M:%S"), "settings": s,
-               "monitors": mons, "targets": targets}
-        return Response(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), media_type="application/x-yaml",
-                        headers={"Content-Disposition": 'attachment; filename="meshhound-config.yaml"'})
+        doc = {
+            "meshhound": __version__,
+            "exported": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "settings": s,
+            "monitors": mons,
+            "targets": targets,
+        }
+        return Response(
+            yaml.safe_dump(doc, sort_keys=False, allow_unicode=True),
+            media_type="application/x-yaml",
+            headers={"Content-Disposition": 'attachment; filename="meshhound-config.yaml"'},
+        )
 
     @app.post("/settings/import")
     async def settings_import(request: Request):
@@ -729,7 +889,10 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         try:
             return await _import_config(request, u, doc)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
-            return go("/settings", f"Couldn't read that config file ({type(e).__name__}). Nothing after the error was imported.")
+            return go(
+                "/settings",
+                f"Couldn't read that config file ({type(e).__name__}). Nothing after the error was imported.",
+            )
 
     async def _import_config(request: Request, u: dict, doc: dict):
         db, hub = db_(request), hub_(request)
@@ -741,10 +904,20 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             new_id = await db.execute(
                 "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
                 "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (m["name"], m["type"], json.dumps(m.get("config") or {}), int(m.get("interval") or 60),
-                 int(m.get("retries") or 0), float(m.get("timeout") or 10), m.get("criticality") or "normal",
-                 m.get("tags") or "", int(m.get("paused") or 0),
-                 secrets.token_urlsafe(16) if m["type"] == "push" else None, time.time()))
+                (
+                    m["name"],
+                    m["type"],
+                    json.dumps(m.get("config") or {}),
+                    int(m.get("interval") or 60),
+                    int(m.get("retries") or 0),
+                    float(m.get("timeout") or 10),
+                    m.get("criticality") or "normal",
+                    m.get("tags") or "",
+                    int(m.get("paused") or 0),
+                    secrets.token_urlsafe(16) if m["type"] == "push" else None,
+                    time.time(),
+                ),
+            )
             idmap[m.get("id")] = (new_id, m.get("depends_on"))
             added += 1
         for new_id, old_dep in idmap.values():
@@ -752,18 +925,28 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
                 await db.execute("UPDATE monitors SET depends_on=? WHERE id=?", (idmap[old_dep][0], new_id))
         for t in doc.get("targets") or []:
             if t.get("kind") in TARGET_KINDS:
-                await db.execute("INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) "
-                                 "VALUES(?,?,?,?,?,?,?)", (t.get("name") or t["kind"], t["kind"],
-                                                           json.dumps(t.get("config") or {}), int(t.get("enabled", 1)),
-                                                           t.get("min_criticality") or "normal",
-                                                           t.get("mode") or "always", time.time()))
+                await db.execute(
+                    "INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) "
+                    "VALUES(?,?,?,?,?,?,?)",
+                    (
+                        t.get("name") or t["kind"],
+                        t["kind"],
+                        json.dumps(t.get("config") or {}),
+                        int(t.get("enabled", 1)),
+                        t.get("min_criticality") or "normal",
+                        t.get("mode") or "always",
+                        time.time(),
+                    ),
+                )
         for k, v in (doc.get("settings") or {}).items():
             if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token"):
                 await db.set_setting(k, v)
         for new_id, _ in idmap.values():
             await hub.reload_monitor(new_id)
         await db.log("admin", f"{u['username']} imported a config file ({added} monitors)")
-        return go("/settings", f"Imported {added} monitor(s). Radio settings are not imported; set them on the Radio page.")
+        return go(
+            "/settings", f"Imported {added} monitor(s). Radio settings are not imported; set them on the Radio page."
+        )
 
     @app.get("/healthz", response_class=PlainTextResponse)
     async def healthz():
@@ -771,9 +954,17 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
 
     @app.get("/manifest.webmanifest")
     async def manifest():
-        return JSONResponse({"name": "MeshHound", "short_name": "MeshHound", "start_url": "/", "display": "standalone",
-                             "background_color": "#091A23", "theme_color": "#0C1F28",
-                             "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"}]},
-                            media_type="application/manifest+json")
+        return JSONResponse(
+            {
+                "name": "MeshHound",
+                "short_name": "MeshHound",
+                "start_url": "/",
+                "display": "standalone",
+                "background_color": "#091A23",
+                "theme_color": "#0C1F28",
+                "icons": [{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"}],
+            },
+            media_type="application/manifest+json",
+        )
 
     return app

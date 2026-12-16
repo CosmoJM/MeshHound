@@ -39,7 +39,7 @@ class FakeRadio:
 async def hub(tmp_path):
     db = DB(str(tmp_path / "t.db"))
     await db.open()
-    await db.set_setting("batch_seconds", 3600)   # tests flush by hand
+    await db.set_setting("batch_seconds", 3600)  # tests flush by hand
     h = Hub(db, str(tmp_path))
     h.radio = FakeRadio()
     yield h
@@ -51,12 +51,16 @@ async def hub(tmp_path):
 async def add_monitor(db, name, mtype="tcp", retries=0, crit="normal", depends_on=None):
     return await db.execute(
         "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, depends_on, created) "
-        "VALUES(?,?,?,?,?,?,?,?,?)", (name, mtype, "{}", 60, retries, 5, crit, depends_on, time.time()))
+        "VALUES(?,?,?,?,?,?,?,?,?)",
+        (name, mtype, "{}", 60, retries, 5, crit, depends_on, time.time()),
+    )
 
 
 async def add_target(db, kind="mesh_channel", cfg=None, mode="always", crit="normal"):
-    return await db.execute("INSERT INTO targets(name, kind, config, min_criticality, mode, created) VALUES(?,?,?,?,?,?)",
-                            (kind, kind, json.dumps(cfg or {"channel_idx": 1}), crit, mode, time.time()))
+    return await db.execute(
+        "INSERT INTO targets(name, kind, config, min_criticality, mode, created) VALUES(?,?,?,?,?,?)",
+        (kind, kind, json.dumps(cfg or {"channel_idx": 1}), crit, mode, time.time()),
+    )
 
 
 async def mon(db, mid):
@@ -69,12 +73,14 @@ def test_fit_bytes_and_format():
     cs = [Change(i, f"Service{i}", "up", "down", "x", "normal", False) for i in range(30)]
     t = mesh_text(cs, "MH", 130)
     assert len(t.encode()) <= 130 and t.startswith("MH DOWN: Service0") and "(+" in t
-    both = mesh_text(cs[:2] + [Change(99, "Web", "down", "up", "", "normal", False)], "MH", 130)
+    both = mesh_text([*cs[:2], Change(99, "Web", "down", "up", "", "normal", False)], "MH", 130)
     assert "DOWN: Service0, Service1" in both and "UP: Web" in both
 
 
 def test_quiet_hours():
-    at = lambda h, m=0: dt.datetime(2026, 1, 1, h, m)
+    def at(h, m=0):
+        return dt.datetime(2026, 1, 1, h, m)
+
     assert in_quiet_hours("22:00-07:00", at(23))
     assert in_quiet_hours("22:00-07:00", at(3))
     assert not in_quiet_hours("22:00-07:00", at(12))
@@ -87,13 +93,13 @@ async def test_state_machine_retries_and_alerts(hub):
     mid = await add_monitor(db, "Router", retries=2)
     await add_target(db)
     m = await mon(db, mid)
-    await hub.record(m, Result(True, 3, "ok"))                    # pending → up: no alert
+    await hub.record(m, Result(True, 3, "ok"))  # pending → up: no alert
     await hub.flush_alerts()
     assert (await db.one("SELECT status FROM monitor_state WHERE monitor_id=?", (mid,)))["status"] == "up"
     assert await db.all("SELECT * FROM outbox") == []
-    assert await hub.record(m, Result(False, None, "timeout")) is True    # retry 1
-    assert await hub.record(m, Result(False, None, "timeout")) is True    # retry 2
-    await hub.record(m, Result(False, None, "timeout"))                   # 3rd failure → down
+    assert await hub.record(m, Result(False, None, "timeout")) is True  # retry 1
+    assert await hub.record(m, Result(False, None, "timeout")) is True  # retry 2
+    await hub.record(m, Result(False, None, "timeout"))  # 3rd failure → down
     await hub.flush_alerts()
     rows = await db.all("SELECT * FROM outbox")
     assert len(rows) == 1 and rows[0]["body"] == "MH DOWN: Router"
@@ -227,15 +233,27 @@ def test_clean_config():
 async def test_kuma_import(tmp_path):
     db = DB(str(tmp_path / "k.db"))
     await db.open()
-    backup = {"version": "1.23.0", "monitorList": [
-        {"name": "Site", "type": "keyword", "url": "https://example.com", "keyword": "Hi", "interval": 60,
-         "maxretries": 1, "accepted_statuscodes": ["200-299"], "active": True, "tags": [{"name": "web"}]},
-        {"name": "SSH", "type": "port", "hostname": "10.0.0.2", "port": 22, "interval": 30, "active": 1},
-        {"name": "GW", "type": "ping", "hostname": "10.0.0.1", "interval": 10, "active": False},
-        {"name": "Cron", "type": "push", "interval": 300},
-        {"name": "Docker", "type": "docker", "interval": 60},
-        {"name": "Group", "type": "group"},
-    ]}
+    backup = {
+        "version": "1.23.0",
+        "monitorList": [
+            {
+                "name": "Site",
+                "type": "keyword",
+                "url": "https://example.com",
+                "keyword": "Hi",
+                "interval": 60,
+                "maxretries": 1,
+                "accepted_statuscodes": ["200-299"],
+                "active": True,
+                "tags": [{"name": "web"}],
+            },
+            {"name": "SSH", "type": "port", "hostname": "10.0.0.2", "port": 22, "interval": 30, "active": 1},
+            {"name": "GW", "type": "ping", "hostname": "10.0.0.1", "interval": 10, "active": False},
+            {"name": "Cron", "type": "push", "interval": 300},
+            {"name": "Docker", "type": "docker", "interval": 60},
+            {"name": "Group", "type": "group"},
+        ],
+    }
     res = await import_backup(db, json.dumps(backup))
     assert res["added"] == ["Site", "SSH", "GW", "Cron"]
     assert len(res["skipped"]) == 1 and "docker" in res["skipped"][0]
@@ -261,6 +279,7 @@ async def test_real_checks_tcp_and_http(hub):
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\nhello world")
         await writer.drain()
         writer.close()
+
     srv = await asyncio.start_server(handle, "127.0.0.1", 0)
     port = srv.sockets[0].getsockname()[1]
     async with srv:
@@ -274,6 +293,7 @@ async def test_real_checks_tcp_and_http(hub):
 
 def test_monitor_fields_dont_collide_with_form_fields():
     from meshhound.monitors import TYPES
+
     reserved = {"name", "type", "interval", "retries", "timeout", "criticality", "tags", "depends_on", "csrf"}
     for t, spec in TYPES.items():
         assert not reserved & {f.name for f in spec["fields"]}, t
@@ -288,9 +308,12 @@ async def test_child_alerts_when_parent_was_already_down(hub):
         await hub.record(await mon(db, mid), Result(True))
     await hub.record(await mon(db, router), Result(False, None, "x"))
     await hub.flush_alerts()
-    await hub.record(await mon(db, nas), Result(False, None, "x"))     # later batch: parent not in it
+    await hub.record(await mon(db, nas), Result(False, None, "x"))  # later batch: parent not in it
     await hub.flush_alerts()
-    assert [r["body"] for r in await db.all("SELECT body FROM outbox ORDER BY id")] == ["MH DOWN: Router", "MH DOWN: NAS"]
+    assert [r["body"] for r in await db.all("SELECT body FROM outbox ORDER BY id")] == [
+        "MH DOWN: Router",
+        "MH DOWN: NAS",
+    ]
 
 
 async def test_child_not_folded_into_parent_a_target_filters_out(hub):
@@ -323,7 +346,7 @@ async def test_held_released_even_when_batch_is_empty(hub):
     await hub.record(await mon(db, inet), Result(True))
     await hub.enqueue(t, "old news", status="held")
     await hub.record(await mon(db, inet), Result(False, None, "x"))
-    await hub.record(await mon(db, inet), Result(True))           # flap: batch ends up empty
+    await hub.record(await mon(db, inet), Result(True))  # flap: batch ends up empty
     await hub.flush_alerts()
     assert (await db.one("SELECT status FROM outbox"))["status"] == "queued"
 
@@ -348,9 +371,9 @@ async def test_changes_during_flush_are_not_lost(hub):
     await add_target(db)
     for mid in (a, b):
         await hub.record(await mon(db, mid), Result(True))
-    await hub.record(await mon(db, a), Result(False, None, "x"))   # starts the flush task
+    await hub.record(await mon(db, a), Result(False, None, "x"))  # starts the flush task
     await asyncio.sleep(0)
-    await hub.record(await mon(db, b), Result(False, None, "x"))   # arrives while flushing
+    await hub.record(await mon(db, b), Result(False, None, "x"))  # arrives while flushing
     for _ in range(50):
         await asyncio.sleep(0.01)
         if not hub._pending and (hub._flush_task is None or hub._flush_task.done()):
@@ -361,5 +384,6 @@ async def test_changes_during_flush_are_not_lost(hub):
 
 async def test_ping_rejects_option_injection():
     from meshhound.monitors import Ctx, check_ping
+
     r = await check_ping({"host": "-f"}, 1, Ctx())
     assert not r.ok and r.msg == "invalid host"

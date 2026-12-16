@@ -72,6 +72,15 @@ Home Assistant, a UPS/NUT monitor and a map of heard nodes. See [docs/DESIGN.md]
 
 Ideas, bug reports and pull requests are welcome. Please read [SECURITY.md](SECURITY.md) before reporting a security issue.
 
+## Development
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e ".[dev]"
+pre-commit install            # optional: lint + format on every commit
+ruff check . && ruff format --check .
+coverage run -m pytest -q && coverage report
+```
+
 ## Credits
 - [meshcore_py](https://github.com/meshcore-dev/meshcore_py) by the MeshCore developers: the radio protocol.
 - [Apprise](https://github.com/caronc/apprise): regular notifications.

@@ -3,6 +3,7 @@
 Kuma's JSON export (v1.x) has a top-level "monitorList"; newer versions may wrap it. Unsupported monitor types are
 reported, not guessed. Notifications are not imported (Kuma stores them per service; re-add them as Apprise URLs).
 """
+
 from __future__ import annotations
 
 import json
@@ -39,12 +40,17 @@ def convert(km: dict) -> tuple[dict | None, str]:
                 codes = json.loads(codes)
             except ValueError:
                 codes = [codes]
-        cfg = {"url": km.get("url") or "", "method": (km.get("method") or "GET").upper()
-               if (km.get("method") or "GET").upper() in ("GET", "HEAD") else "GET",
-               "status_codes": ",".join(codes), "keyword": (km.get("keyword") or "") if t == "keyword" else "",
-               "keyword_invert": bool(km.get("invertKeyword")) if t == "keyword" else False,
-               "ignore_tls": bool(km.get("ignoreTls")),
-               "tls_expiry_days": 14 if km.get("expiryNotification") else 0}
+        cfg = {
+            "url": km.get("url") or "",
+            "method": (km.get("method") or "GET").upper()
+            if (km.get("method") or "GET").upper() in ("GET", "HEAD")
+            else "GET",
+            "status_codes": ",".join(codes),
+            "keyword": (km.get("keyword") or "") if t == "keyword" else "",
+            "keyword_invert": bool(km.get("invertKeyword")) if t == "keyword" else False,
+            "ignore_tls": bool(km.get("ignoreTls")),
+            "tls_expiry_days": 14 if km.get("expiryNotification") else 0,
+        }
         mtype = "http"
     elif t == "port":
         cfg, mtype = {"host": km.get("hostname") or "", "port": int(km.get("port") or 0)}, "tcp"
@@ -52,25 +58,39 @@ def convert(km: dict) -> tuple[dict | None, str]:
         cfg, mtype = {"host": km.get("hostname") or ""}, "ping"
     elif t == "dns":
         server = km.get("dns_resolve_server") or ""
-        cfg, mtype = {"hostname": km.get("hostname") or "", "record": km.get("dns_resolve_type") or "A",
-                      "server": server, "expect": ""}, "dns"
+        cfg, mtype = (
+            {
+                "hostname": km.get("hostname") or "",
+                "record": km.get("dns_resolve_type") or "A",
+                "server": server,
+                "expect": "",
+            },
+            "dns",
+        )
     elif t == "push":
         cfg, mtype = {"grace": ""}, "push"
     else:
         return None, f"type '{t}' isn't supported yet"
     interval = int(km.get("interval") or 60)
-    return {"name": name, "type": mtype, "config": cfg, "interval": max(20, interval),
-            "retries": int(km.get("maxretries") or 0), "timeout": float(km.get("timeout") or min(48, interval * 0.8)),
-            "paused": 0 if km.get("active", True) in (True, 1, "1") else 1,
-            "tags": ",".join(sorted({(tg.get("name") or "") for tg in km.get("tags") or [] if isinstance(tg, dict)}
-                                    - {""}))}, ""
+    return {
+        "name": name,
+        "type": mtype,
+        "config": cfg,
+        "interval": max(20, interval),
+        "retries": int(km.get("maxretries") or 0),
+        "timeout": float(km.get("timeout") or min(48, interval * 0.8)),
+        "paused": 0 if km.get("active", True) in (True, 1, "1") else 1,
+        "tags": ",".join(
+            sorted({(tg.get("name") or "") for tg in km.get("tags") or [] if isinstance(tg, dict)} - {""})
+        ),
+    }, ""
 
 
 async def import_backup(db: DB, raw: bytes | str) -> dict:
     try:
         data = json.loads(raw)
-    except ValueError:
-        raise ValueError("That file isn't JSON. Use Uptime Kuma → Settings → Backup → Export.")
+    except ValueError as e:
+        raise ValueError("That file isn't JSON. Use Uptime Kuma → Settings → Backup → Export.") from e
     added, skipped = [], []
     existing = {r["name"] for r in await db.all("SELECT name FROM monitors")}
     for km in _monitors(data):
@@ -88,8 +108,20 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
         await db.execute(
             "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
             "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-            (m["name"], m["type"], json.dumps(m["config"]), m["interval"], m["retries"], m["timeout"], "normal",
-             m["tags"], m["paused"], secrets.token_urlsafe(16) if m["type"] == "push" else None, time.time()))
+            (
+                m["name"],
+                m["type"],
+                json.dumps(m["config"]),
+                m["interval"],
+                m["retries"],
+                m["timeout"],
+                "normal",
+                m["tags"],
+                m["paused"],
+                secrets.token_urlsafe(16) if m["type"] == "push" else None,
+                time.time(),
+            ),
+        )
         existing.add(m["name"])
         added.append(m["name"])
     return {"added": added, "skipped": skipped}

@@ -1,6 +1,11 @@
 *.db
 *.egg-info/
 *.pyc
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ruff_cache/
 .pytest_cache/
 .venv/
 __pycache__/

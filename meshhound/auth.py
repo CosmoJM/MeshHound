@@ -1,4 +1,5 @@
 """Local accounts: argon2 password hashes, server-side sessions, per-session CSRF tokens."""
+
 from __future__ import annotations
 
 import secrets
@@ -35,8 +36,10 @@ async def create_user(db: DB, username: str, password: str, role: str = "user", 
         raise ValueError(err)
     if await db.one("SELECT id FROM users WHERE username=?", (username,)):
         raise ValueError("That username is taken.")
-    return await db.execute("INSERT INTO users(username, pw_hash, role, can_chat, created) VALUES(?,?,?,?,?)",
-                            (username, hash_password(password), role, int(can_chat), time.time()))
+    return await db.execute(
+        "INSERT INTO users(username, pw_hash, role, can_chat, created) VALUES(?,?,?,?,?)",
+        (username, hash_password(password), role, int(can_chat), time.time()),
+    )
 
 
 async def authenticate(db: DB, username: str, password: str) -> dict | None:
@@ -55,16 +58,21 @@ async def authenticate(db: DB, username: str, password: str) -> dict | None:
 async def new_session(db: DB, user_id: int) -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
-    await db.execute("INSERT INTO sessions(token, user_id, csrf, created, expires) VALUES(?,?,?,?,?)",
-                     (token, user_id, secrets.token_urlsafe(24), now, now + SESSION_DAYS * 86400))
+    await db.execute(
+        "INSERT INTO sessions(token, user_id, csrf, created, expires) VALUES(?,?,?,?,?)",
+        (token, user_id, secrets.token_urlsafe(24), now, now + SESSION_DAYS * 86400),
+    )
     return token
 
 
 async def session_user(db: DB, token: str | None) -> dict | None:
     if not token:
         return None
-    row = await db.one("SELECT u.id, u.username, u.role, u.can_chat, s.csrf, s.token FROM sessions s "
-                       "JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?", (token, time.time()))
+    row = await db.one(
+        "SELECT u.id, u.username, u.role, u.can_chat, s.csrf, s.token FROM sessions s "
+        "JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
+        (token, time.time()),
+    )
     return row
 
 

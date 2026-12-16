@@ -44,17 +44,30 @@ def test_login_logout_and_csrf(client):
     assert client.get("/", follow_redirects=False).headers["location"].startswith("/login")
     r = client.post("/login", data={"username": "admin", "password": "wrong password"})
     assert "Wrong username" in r.text
-    r = client.post("/login", data={"username": "ADMIN", "password": "correct horse", "next": "//evil.com"},
-                    follow_redirects=False)
+    r = client.post(
+        "/login", data={"username": "ADMIN", "password": "correct horse", "next": "//evil.com"}, follow_redirects=False
+    )
     assert r.status_code == 303 and r.headers["location"] == "/"
 
 
 def test_monitor_crud_and_status_api(client):
     setup_admin(client)
     t = csrf(client.get("/monitors/new?type=tcp").text)
-    r = client.post("/monitors/new", data={"csrf": t, "type": "tcp", "name": "Local", "host": "127.0.0.1",
-                                           "port": "9", "interval": "20", "retries": "0", "timeout": "1",
-                                           "criticality": "critical"}, follow_redirects=False)
+    r = client.post(
+        "/monitors/new",
+        data={
+            "csrf": t,
+            "type": "tcp",
+            "name": "Local",
+            "host": "127.0.0.1",
+            "port": "9",
+            "interval": "20",
+            "retries": "0",
+            "timeout": "1",
+            "criticality": "critical",
+        },
+        follow_redirects=False,
+    )
     assert r.status_code == 303
     mid = int(r.headers["location"].rsplit("/", 1)[1])
     assert "Local" in client.get(f"/monitors/{mid}").text
@@ -73,8 +86,11 @@ def test_monitor_crud_and_status_api(client):
 def test_push_monitor(client):
     setup_admin(client)
     t = csrf(client.get("/monitors/new?type=push").text)
-    r = client.post("/monitors/new", data={"csrf": t, "type": "push", "name": "Backup job", "interval": "60",
-                                           "retries": "0", "timeout": "5"}, follow_redirects=False)
+    r = client.post(
+        "/monitors/new",
+        data={"csrf": t, "type": "push", "name": "Backup job", "interval": "60", "retries": "0", "timeout": "5"},
+        follow_redirects=False,
+    )
     mid = int(r.headers["location"].rsplit("/", 1)[1])
     html = client.get(f"/monitors/{mid}").text
     url = re.search(r"(http://testserver/api/push/[\w-]+)", html).group(1)
@@ -100,8 +116,17 @@ def test_targets_and_users(client):
     t = csrf(client.get("/alerts").text)
     r = client.post("/targets/new", data={"csrf": t, "kind": "apprise", "name": "Phone", "url": "not a url"})
     assert "doesn" in r.text  # Apprise rejected it
-    client.post("/targets/new", data={"csrf": t, "kind": "apprise", "name": "Phone", "url": "json://localhost:9/x",
-                                      "min_criticality": "normal", "mode": "always"})
+    client.post(
+        "/targets/new",
+        data={
+            "csrf": t,
+            "kind": "apprise",
+            "name": "Phone",
+            "url": "json://localhost:9/x",
+            "min_criticality": "normal",
+            "mode": "always",
+        },
+    )
     assert "Phone" in client.get("/alerts").text
     client.post("/targets/1/test", data={"csrf": t})
     assert "MeshHound test message" in client.get("/alerts").text
@@ -111,18 +136,28 @@ def test_targets_and_users(client):
     client.post("/login", data={"username": "kid", "password": "0123456789x"})
     assert client.get("/").status_code == 200
     assert client.get("/alerts").status_code == 403
-    assert client.get("/chat").status_code == 403      # chat box was unticked
+    assert client.get("/chat").status_code == 403  # chat box was unticked
 
 
 def test_export_import_roundtrip(client, tmp_path):
     setup_admin(client)
     t = csrf(client.get("/settings").text)
-    client.post("/monitors/new", data={"csrf": t, "type": "ping", "name": "GW", "host": "10.0.0.1",
-                                       "interval": "60", "retries": "1", "timeout": "2"})
+    client.post(
+        "/monitors/new",
+        data={
+            "csrf": t,
+            "type": "ping",
+            "name": "GW",
+            "host": "10.0.0.1",
+            "interval": "60",
+            "retries": "1",
+            "timeout": "2",
+        },
+    )
     y = client.get("/settings/export")
     assert y.status_code == 200 and b"GW" in y.content and b"webhook_token" not in y.content
     client.post("/monitors/1/delete", data={"csrf": t})
-    r = client.post("/settings/import", data={"csrf": t}, files={"file": ("c.yaml", y.content)})
+    client.post("/settings/import", data={"csrf": t}, files={"file": ("c.yaml", y.content)})
     assert client.get("/api/status").json()["monitors"][0]["name"] == "GW"
 
 
@@ -136,8 +171,20 @@ def test_kuma_upload(client):
 
 def test_pages_render(client):
     setup_admin(client)
-    for p in ("/", "/radio", "/alerts", "/chat", "/events", "/users", "/settings", "/account", "/monitors/new",
-              "/manifest.webmanifest", "/healthz", "/static/style.css"):
+    for p in (
+        "/",
+        "/radio",
+        "/alerts",
+        "/chat",
+        "/events",
+        "/users",
+        "/settings",
+        "/account",
+        "/monitors/new",
+        "/manifest.webmanifest",
+        "/healthz",
+        "/static/style.css",
+    ):
         assert client.get(p).status_code == 200, p
 
 
@@ -145,10 +192,15 @@ def test_webhook_bad_input_and_login_throttle(client):
     setup_admin(client)
     token = re.search(r"X-MeshHound-Token: ([\w-]+)", client.get("/settings").text).group(1)
     h = {"X-MeshHound-Token": token}
-    assert client.post("/api/notify", content=b"{bad json", headers={**h, "Content-Type": "application/json"}).status_code == 400
+    assert (
+        client.post("/api/notify", content=b"{bad json", headers={**h, "Content-Type": "application/json"}).status_code
+        == 400
+    )
     assert client.post("/api/notify", json=[1, 2], headers=h).status_code == 400
     assert client.post("/api/notify", json={"text": "x", "target": "abc"}, headers=h).status_code == 400
-    assert client.post("/api/notify", content=b"plain text works", headers={**h, "Content-Type": "text/plain"}).json()["ok"]
+    assert client.post("/api/notify", content=b"plain text works", headers={**h, "Content-Type": "text/plain"}).json()[
+        "ok"
+    ]
     t = csrf(client.get("/account").text)
     assert client.post("/chat/send", data={"csrf": t, "c": "chan:abc", "text": "x"}).status_code == 400
     assert client.get("/api/chat?c=chan:abc").json() == {"messages": []}

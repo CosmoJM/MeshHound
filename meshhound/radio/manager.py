@@ -1,11 +1,13 @@
 """Owns the single MeshCore companion-radio connection: connect, reconnect with backoff, send, receive."""
+
 from __future__ import annotations
 
 import asyncio
 import logging
 import os
 import time
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 log = logging.getLogger("meshhound.radio")
 
@@ -21,13 +23,16 @@ RADIO_TYPES = {
 class RadioManager:
     BACKOFF = (5, 10, 30, 60, 120, 300)
 
-    def __init__(self, on_message: Callable[[dict], Awaitable[None]] | None = None,
-                 on_status: Callable[[str, str], Awaitable[None]] | None = None):
+    def __init__(
+        self,
+        on_message: Callable[[dict], Awaitable[None]] | None = None,
+        on_status: Callable[[str, str], Awaitable[None]] | None = None,
+    ):
         self.cfg: dict = {"type": "none"}
         self.on_message = on_message
         self.on_status = on_status
         self.mc = None
-        self._cx = None               # reused across reconnects for bumble (keeps USB transport)
+        self._cx = None  # reused across reconnects for bumble (keeps USB transport)
         self._task: asyncio.Task | None = None
         self._lost = asyncio.Event()
         self._send_lock = asyncio.Lock()
@@ -65,6 +70,7 @@ class RadioManager:
 
     def _make_connection(self):
         from meshcore import BLEConnection, SerialConnection, TCPConnection
+
         c, t = self.cfg, self.cfg.get("type")
         if t == "tcp":
             return TCPConnection(c["host"], int(c.get("port") or 5000))
@@ -75,9 +81,13 @@ class RadioManager:
         if t == "bumble":
             if self._cx is None:
                 from .bumble_cx import BumbleConnection
-                self._cx = BumbleConnection(c.get("transport") or "usb:0", address=c.get("address") or None,
-                                            pin=c.get("pin") or None,
-                                            keystore=os.path.join(c.get("data_dir", "."), "bumble-keys.json"))
+
+                self._cx = BumbleConnection(
+                    c.get("transport") or "usb:0",
+                    address=c.get("address") or None,
+                    pin=c.get("pin") or None,
+                    keystore=os.path.join(c.get("data_dir", "."), "bumble-keys.json"),
+                )
             return self._cx
         raise ValueError(f"unknown radio type {t!r}")
 
@@ -91,6 +101,7 @@ class RadioManager:
 
     async def _run(self) -> None:
         from meshcore import EventType, MeshCore
+
         attempt = 0
         while True:
             await self._set_state("connecting")
@@ -114,7 +125,7 @@ class RadioManager:
                 raise ConnectionError("link lost")
             except asyncio.CancelledError:
                 raise
-            except Exception as e:  # noqa: BLE001 - any failure means retry
+            except Exception as e:
                 self.connected = False
                 await self._teardown()
                 wait = self.BACKOFF[min(attempt, len(self.BACKOFF) - 1)]
@@ -141,13 +152,17 @@ class RadioManager:
         msg = {"ts": time.time(), "direction": "in", "snr": p.get("SNR")}
         if p.get("type") == "CHAN" or "channel_idx" in p:
             sender, sep, body = text.partition(": ")
-            msg.update(kind="chan", channel_idx=p.get("channel_idx"), sender=sender if sep else "",
-                       text=body if sep else text, peer=None)
+            msg.update(
+                kind="chan",
+                channel_idx=p.get("channel_idx"),
+                sender=sender if sep else "",
+                text=body if sep else text,
+                peer=None,
+            )
         else:
             prefix = p.get("pubkey_prefix", "")
             c = self.contact_by_prefix(prefix)
-            msg.update(kind="dm", channel_idx=None, peer=prefix,
-                       sender=(c or {}).get("adv_name", prefix), text=text)
+            msg.update(kind="dm", channel_idx=None, peer=prefix, sender=(c or {}).get("adv_name", prefix), text=text)
         if self.on_message:
             await self.on_message(msg)
 
@@ -186,16 +201,27 @@ class RadioManager:
         return None
 
     def status(self) -> dict[str, Any]:
-        return {"type": self.cfg.get("type", "none"), "state": self.state, "connected": self.connected,
-                "since": self.since, "error": self.last_error, "name": self.self_info.get("name"),
-                "public_key": self.self_info.get("public_key"), "freq": self.self_info.get("radio_freq"),
-                "bw": self.self_info.get("radio_bw"), "sf": self.self_info.get("radio_sf"),
-                "tx_power": self.self_info.get("tx_power"), "battery_mv": self.battery_mv,
-                "channels": self.channels, "contacts": len(self.contacts())}
+        return {
+            "type": self.cfg.get("type", "none"),
+            "state": self.state,
+            "connected": self.connected,
+            "since": self.since,
+            "error": self.last_error,
+            "name": self.self_info.get("name"),
+            "public_key": self.self_info.get("public_key"),
+            "freq": self.self_info.get("radio_freq"),
+            "bw": self.self_info.get("radio_bw"),
+            "sf": self.self_info.get("radio_sf"),
+            "tx_power": self.self_info.get("tx_power"),
+            "battery_mv": self.battery_mv,
+            "channels": self.channels,
+            "contacts": len(self.contacts()),
+        }
 
     # --- sending -----------------------------------------------------------
     async def send_channel(self, idx: int, text: str) -> tuple[bool, str]:
         from meshcore import EventType
+
         mc = self.mc
         if mc is None:
             return False, "radio not connected"
@@ -233,6 +259,7 @@ class RadioManager:
 
     async def set_channel(self, idx: int, name: str, secret: bytes) -> tuple[bool, str]:
         from meshcore import EventType
+
         mc = self.mc
         if mc is None:
             return False, "radio not connected"

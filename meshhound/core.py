@@ -1,4 +1,5 @@
 """The running MeshHound instance: scheduler, alert engine, delivery queue (outbox) and the radio."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,7 +8,8 @@ import json
 import logging
 import secrets
 import time
-from dataclasses import dataclass, field, replace as dc_replace
+from dataclasses import dataclass, field
+from dataclasses import replace as dc_replace
 
 from .db import DB, loads
 from .monitors import CHECKS, Ctx, Result
@@ -42,7 +44,7 @@ def _name_list(names: list[str], room: int) -> str:
     return out
 
 
-def mesh_text(changes: list["Change"], prefix: str, limit: int) -> str:
+def mesh_text(changes: list[Change], prefix: str, limit: int) -> str:
     downs = [c.name + (f"+{c.dependents}" if c.dependents else "") for c in changes if c.new == "down"]
     ups = [c.name for c in changes if c.new == "up"]
     parts = []
@@ -59,7 +61,7 @@ def mesh_text(changes: list["Change"], prefix: str, limit: int) -> str:
     return fit_bytes(head + " | ".join(parts), limit)
 
 
-def long_text(changes: list["Change"]) -> tuple[str, str]:
+def long_text(changes: list[Change]) -> tuple[str, str]:
     downs = sum(c.new == "down" for c in changes)
     ups = sum(c.new == "up" for c in changes)
     title = ", ".join(p for p in (f"{downs} down" if downs else "", f"{ups} back up" if ups else "") if p)
@@ -189,21 +191,24 @@ class Hub:
         await self.db.execute(
             f"INSERT INTO monitor_state(monitor_id, {cols}) VALUES(?, {', '.join('?' * len(kw))}) "
             f"ON CONFLICT(monitor_id) DO UPDATE SET {', '.join(f'{k}=excluded.{k}' for k in kw)}",
-            (mid, *kw.values()))
+            (mid, *kw.values()),
+        )
 
     async def run_check(self, m: dict) -> Result:
-        ctx = Ctx(last_push=self.last_push.get, radio_contacts=self.radio.contacts,
-                  monitor_id=m["id"], interval=m["interval"])
+        ctx = Ctx(
+            last_push=self.last_push.get, radio_contacts=self.radio.contacts, monitor_id=m["id"], interval=m["interval"]
+        )
         try:
-            return await asyncio.wait_for(CHECKS[m["type"]](loads(m["config"]), float(m["timeout"]), ctx),
-                                          float(m["timeout"]) + 5)
-        except asyncio.TimeoutError:
+            return await asyncio.wait_for(
+                CHECKS[m["type"]](loads(m["config"]), float(m["timeout"]), ctx), float(m["timeout"]) + 5
+            )
+        except TimeoutError:
             return Result(False, None, "timeout")
-        except Exception as e:  # noqa: BLE001 - a broken check must not kill the loop
+        except Exception as e:
             return Result(False, None, f"check error: {type(e).__name__}: {e}"[:150])
 
     async def _monitor_loop(self, mid: int) -> None:
-        await asyncio.sleep(secrets.randbelow(3000) / 1000)   # spread start-up load
+        await asyncio.sleep(secrets.randbelow(3000) / 1000)  # spread start-up load
         first_done = False
         while True:
             m = await self.db.one("SELECT * FROM monitors WHERE id=?", (mid,))
@@ -216,7 +221,7 @@ class Hub:
                     grace = int(loads(m["config"]).get("grace") or m["interval"])
                     try:
                         await asyncio.wait_for(self._check_now.setdefault(mid, asyncio.Event()).wait(), grace)
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         pass
                     self._check_now[mid].clear()
                     continue
@@ -226,7 +231,7 @@ class Hub:
             ev = self._check_now.setdefault(mid, asyncio.Event())
             try:
                 await asyncio.wait_for(ev.wait(), wait)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             ev.clear()
 
@@ -234,8 +239,10 @@ class Hub:
         """Store a result and apply the state machine. Returns True while retrying a failure."""
         now = time.time()
         mid = m["id"]
-        await self.db.conn.execute("INSERT INTO results(monitor_id, ts, ok, ms, msg) VALUES(?,?,?,?,?)",
-                                   (mid, now, int(res.ok), res.ms, res.msg))
+        await self.db.conn.execute(
+            "INSERT INTO results(monitor_id, ts, ok, ms, msg) VALUES(?,?,?,?,?)",
+            (mid, now, int(res.ok), res.ms, res.msg),
+        )
         await self.db.conn.commit()
         st = await self._state(mid)
         status, fails, since = st.get("status", "pending"), st.get("fails", 0), st.get("since")
@@ -252,8 +259,9 @@ class Hub:
                 new = status if status in ("up", "down") else "pending"
         if new != status:
             since = now
-        await self._upsert_state(mid, status=new, fails=fails, since=since, last_check=now,
-                                 last_ms=res.ms, last_msg=res.msg)
+        await self._upsert_state(
+            mid, status=new, fails=fails, since=since, last_check=now, last_ms=res.ms, last_msg=res.msg
+        )
         if new != status and new in ("up", "down"):
             await self._transition(m, status, new, res.msg, now)
         return retrying
@@ -264,16 +272,16 @@ class Hub:
         if new == "down":
             await self.db.execute("INSERT INTO incidents(monitor_id, started, cause) VALUES(?,?,?)", (mid, now, msg))
         else:
-            inc = await self.db.one("SELECT * FROM incidents WHERE monitor_id=? AND ended IS NULL "
-                                    "ORDER BY id DESC LIMIT 1", (mid,))
+            inc = await self.db.one(
+                "SELECT * FROM incidents WHERE monitor_id=? AND ended IS NULL ORDER BY id DESC LIMIT 1", (mid,)
+            )
             if inc:
                 await self.db.execute("UPDATE incidents SET ended=? WHERE id=?", (now, inc["id"]))
                 duration = now - inc["started"]
         await self.db.log("monitor", f"{m['name']}: {old} → {new} ({msg})", "warn" if new == "down" else "info")
         if old == "pending" and new == "up":
-            return                                                # first good check: nothing to report
-        self._pending.append(Change(mid, m["name"], old, new, msg, m["criticality"], m["type"] == "internet",
-                                    duration))
+            return  # first good check: nothing to report
+        self._pending.append(Change(mid, m["name"], old, new, msg, m["criticality"], m["type"] == "internet", duration))
         if self._flush_task is None or self._flush_task.done():
             self._flush_task = asyncio.create_task(self._flush_later(), name="alert-batch")
 
@@ -284,8 +292,10 @@ class Hub:
             await self.flush_alerts()
 
     async def internet_down(self) -> bool:
-        row = await self.db.one("SELECT COUNT(*) n FROM monitors m JOIN monitor_state s ON s.monitor_id=m.id "
-                                "WHERE m.type='internet' AND m.paused=0 AND s.status='down'")
+        row = await self.db.one(
+            "SELECT COUNT(*) n FROM monitors m JOIN monitor_state s ON s.monitor_id=m.id "
+            "WHERE m.type='internet' AND m.paused=0 AND s.status='down'"
+        )
         return bool(row and row["n"])
 
     async def flush_alerts(self) -> None:
@@ -298,21 +308,28 @@ class Hub:
         for c in changes:
             first_old.setdefault(c.monitor_id, c.old)
             latest[c.monitor_id] = c
-        changes = [c for mid, c in latest.items()
-                   if not (first_old[mid] == c.new or (first_old[mid] == "pending" and c.new == "up"))]
+        changes = [
+            c
+            for mid, c in latest.items()
+            if not (first_old[mid] == c.new or (first_old[mid] == "pending" and c.new == "up"))
+        ]
         outage = await self.internet_down()
         if not outage:
             await self.release_held()
         if not changes:
             return
         # dependency grouping: a DOWN child whose parent is also down is folded into the parent
-        states = {r["id"]: r for r in await self.db.all(
-            "SELECT m.id, m.depends_on, s.status FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id")}
+        states = {
+            r["id"]: r
+            for r in await self.db.all(
+                "SELECT m.id, m.depends_on, s.status FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id"
+            )
+        }
 
         def root_down(mid: int, seen=()) -> int | None:
             p = states.get(mid, {}).get("depends_on")
             if p and p not in seen and states.get(p, {}).get("status") == "down":
-                return root_down(p, seen + (mid,)) or p
+                return root_down(p, (*seen, mid)) or p
             return None
 
         roots = {c.monitor_id: root_down(c.monitor_id) for c in changes if c.new == "down"}
@@ -325,7 +342,7 @@ class Hub:
                 if r is not None and r in ids:
                     out[r].dependents += 1
                     del out[c.monitor_id]
-            return [c for c in out.values()]
+            return list(out.values())
 
         s = await self.db.settings()
         quiet = in_quiet_hours(s.get("quiet_hours", ""))
@@ -344,12 +361,15 @@ class Hub:
                 await self.enqueue(t["id"], body)
             else:
                 title, body = long_text(sel)
-                await self.enqueue(t["id"], body, title=f"{s['instance_name']}: {title}",
-                                   status="held" if outage else "queued")
+                await self.enqueue(
+                    t["id"], body, title=f"{s['instance_name']}: {title}", status="held" if outage else "queued"
+                )
 
     async def enqueue(self, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
-        oid = await self.db.execute("INSERT INTO outbox(target_id, created, title, body, status, next_try) "
-                                    "VALUES(?,?,?,?,?,?)", (target_id, time.time(), title, body, status, time.time()))
+        oid = await self.db.execute(
+            "INSERT INTO outbox(target_id, created, title, body, status, next_try) VALUES(?,?,?,?,?,?)",
+            (target_id, time.time(), title, body, status, time.time()),
+        )
         self._outbox_wake.set()
         return oid
 
@@ -376,15 +396,27 @@ class Hub:
 
     # --- outbox worker -------------------------------------------------------
     async def _mesh_sent_last_hour(self) -> tuple[int, float | None]:
-        row = await self.db.one("SELECT COUNT(*) n, MIN(ts) first FROM mesh_messages WHERE direction='out' "
-                                "AND sender='MeshHound' AND ts > ?", (time.time() - 3600,))
+        row = await self.db.one(
+            "SELECT COUNT(*) n, MIN(ts) first FROM mesh_messages WHERE direction='out' "
+            "AND sender='MeshHound' AND ts > ?",
+            (time.time() - 3600,),
+        )
         return row["n"], row["first"]
 
     async def _log_tx(self, kind: str, cfg: dict, text: str, status: str) -> None:
         await self.db.execute(
             "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status) VALUES(?,?,?,?,?,?,?,?)",
-            (time.time(), "out", kind, cfg.get("channel_idx") if kind == "chan" else None,
-             cfg.get("contact") if kind == "dm" else None, "MeshHound", text, status))
+            (
+                time.time(),
+                "out",
+                kind,
+                cfg.get("channel_idx") if kind == "chan" else None,
+                cfg.get("contact") if kind == "dm" else None,
+                "MeshHound",
+                text,
+                status,
+            ),
+        )
 
     async def _outbox_loop(self) -> None:
         while True:
@@ -396,7 +428,7 @@ class Hub:
                 log.exception("outbox error")
             try:
                 await asyncio.wait_for(self._outbox_wake.wait(), 5)
-            except asyncio.TimeoutError:
+            except TimeoutError:
                 pass
             self._outbox_wake.clear()
 
@@ -408,13 +440,17 @@ class Hub:
         now = time.time()
         outage = await self.internet_down()
         if outage:
-            await self.db.execute("UPDATE outbox SET status='held' WHERE status='queued' AND target_id IN "
-                                  "(SELECT id FROM targets WHERE kind='apprise')")
+            await self.db.execute(
+                "UPDATE outbox SET status='held' WHERE status='queued' AND target_id IN "
+                "(SELECT id FROM targets WHERE kind='apprise')"
+            )
         else:
             await self.release_held()
         rows = await self.db.all(
             "SELECT o.*, t.kind, t.config tconfig, t.name tname FROM outbox o JOIN targets t ON t.id=o.target_id "
-            "WHERE o.status='queued' AND o.next_try<=? ORDER BY o.id LIMIT 20", (now,))
+            "WHERE o.status='queued' AND o.next_try<=? ORDER BY o.id LIMIT 20",
+            (now,),
+        )
         budget = int(await self.db.get_setting("mesh_budget_per_hour") or 10)
         for o in rows:
             cfg = loads(o["tconfig"])
@@ -423,20 +459,25 @@ class Hub:
                     await self._finish(o, "dropped", "older than 12 h")
                     continue
                 if not self.radio.connected:
-                    await self.db.execute("UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
-                                          (now + 15, "radio not connected", o["id"]))
+                    await self.db.execute(
+                        "UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
+                        (now + 15, "radio not connected", o["id"]),
+                    )
                     continue
                 n, first = await self._mesh_sent_last_hour()
                 if n >= budget:
-                    await self.db.execute("UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
-                                          ((first or now) + 3601, "hourly mesh budget used", o["id"]))
+                    await self.db.execute(
+                        "UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
+                        ((first or now) + 3601, "hourly mesh budget used", o["id"]),
+                    )
                     continue
                 if o["kind"] == "mesh_channel":
                     ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
                 else:
                     ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"])
-                await self._log_tx("chan" if o["kind"] == "mesh_channel" else "dm", cfg, o["body"],
-                                   info if ok else "failed: " + info)
+                await self._log_tx(
+                    "chan" if o["kind"] == "mesh_channel" else "dm", cfg, o["body"], info if ok else "failed: " + info
+                )
                 if ok:
                     await self._finish(o, "acked" if info == "acked" else "sent")
                 else:
@@ -451,8 +492,10 @@ class Hub:
                 await self._finish(o, "failed", f"unknown target kind {o['kind']}")
 
     async def _finish(self, o: dict, status: str, err: str | None = None) -> None:
-        await self.db.execute("UPDATE outbox SET status=?, sent_at=?, last_error=?, attempts=attempts+1 WHERE id=?",
-                              (status, time.time(), err, o["id"]))
+        await self.db.execute(
+            "UPDATE outbox SET status=?, sent_at=?, last_error=?, attempts=attempts+1 WHERE id=?",
+            (status, time.time(), err, o["id"]),
+        )
         if status in ("failed", "dropped"):
             await self.db.log("delivery", f"{o['tname']}: {status} ({err})", "warn")
 
@@ -461,8 +504,10 @@ class Hub:
         if attempts >= 5:
             await self._finish(o, "failed", err)
             return
-        await self.db.execute("UPDATE outbox SET attempts=?, next_try=?, last_error=? WHERE id=?",
-                              (attempts, time.time() + 30 * 2 ** attempts, err, o["id"]))
+        await self.db.execute(
+            "UPDATE outbox SET attempts=?, next_try=?, last_error=? WHERE id=?",
+            (attempts, time.time() + 30 * 2**attempts, err, o["id"]),
+        )
 
     @staticmethod
     async def _apprise(url: str, title: str, body: str) -> tuple[bool, str]:
@@ -473,6 +518,7 @@ class Hub:
             if not a.add(url):
                 raise ValueError("Apprise doesn't understand that URL")
             return bool(a.notify(body=body, title=title))
+
         try:
             ok = await asyncio.to_thread(go)
             return ok, "sent" if ok else "service refused the message"
@@ -482,16 +528,26 @@ class Hub:
     # --- radio events --------------------------------------------------------
     async def _on_radio_status(self, state: str, detail: str) -> None:
         if state in ("connected", "waiting"):
-            await self.db.log("radio", f"{state}{': ' + detail if detail else ''}",
-                              "info" if state == "connected" else "warn")
+            await self.db.log(
+                "radio", f"{state}{': ' + detail if detail else ''}", "info" if state == "connected" else "warn"
+            )
         if state == "connected":
             self._outbox_wake.set()
 
     async def _on_mesh_message(self, msg: dict) -> None:
         await self.db.execute(
             "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, snr) VALUES(?,?,?,?,?,?,?,?)",
-            (msg["ts"], "in", msg["kind"], msg.get("channel_idx"), msg.get("peer"), msg.get("sender"), msg["text"],
-             msg.get("snr")))
+            (
+                msg["ts"],
+                "in",
+                msg["kind"],
+                msg.get("channel_idx"),
+                msg.get("peer"),
+                msg.get("sender"),
+                msg["text"],
+                msg.get("snr"),
+            ),
+        )
         if msg["kind"] == "dm" and msg["text"].strip().lower() in ("!status", "status?"):
             s = await self.db.settings()
             allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
@@ -506,8 +562,9 @@ class Hub:
                 await self._log_tx("dm", {"contact": peer}, line, info if ok else "failed: " + info)
 
     async def status_line(self, limit: int = 130) -> str:
-        rows = await self.db.all("SELECT m.name, s.status FROM monitors m LEFT JOIN monitor_state s "
-                                 "ON s.monitor_id=m.id WHERE m.paused=0")
+        rows = await self.db.all(
+            "SELECT m.name, s.status FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id WHERE m.paused=0"
+        )
         down = [r["name"] for r in rows if r["status"] == "down"]
         up = sum(r["status"] == "up" for r in rows)
         if not down:
@@ -530,17 +587,26 @@ class Hub:
     async def dashboard(self) -> list[dict]:
         mons = await self.db.all(
             "SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg FROM monitors m "
-            "LEFT JOIN monitor_state s ON s.monitor_id=m.id ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE")
+            "LEFT JOIN monitor_state s ON s.monitor_id=m.id ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE"
+        )
         day = time.time() - 86400
-        stats = {r["monitor_id"]: r for r in await self.db.all(
-            "SELECT monitor_id, AVG(ok) up, AVG(ms) ms FROM results WHERE ts>? GROUP BY monitor_id", (day,))}
+        stats = {
+            r["monitor_id"]: r
+            for r in await self.db.all(
+                "SELECT monitor_id, AVG(ok) up, AVG(ms) ms FROM results WHERE ts>? GROUP BY monitor_id", (day,)
+            )
+        }
         for m in mons:
             st = stats.get(m["id"], {})
             m["uptime24"] = None if st.get("up") is None else round(st["up"] * 100, 2)
             m["avg_ms"] = None if st.get("ms") is None else round(st["ms"])
-            m["bars"] = [r["ok"] for r in await self.db.all(
-                "SELECT ok FROM (SELECT ok, ts FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 30) ORDER BY ts",
-                (m["id"],))]
+            m["bars"] = [
+                r["ok"]
+                for r in await self.db.all(
+                    "SELECT ok FROM (SELECT ok, ts FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 30) ORDER BY ts",
+                    (m["id"],),
+                )
+            ]
             m["status"] = m["status"] or ("paused" if m["paused"] else "pending")
             m["config"] = json.loads(m["config"])
         return mons

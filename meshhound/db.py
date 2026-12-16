@@ -1,10 +1,12 @@
 """SQLite storage: one aiosqlite connection, WAL mode, numbered migrations."""
+
 from __future__ import annotations
 
 import json
 import os
 import time
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 import aiosqlite
 
@@ -55,14 +57,14 @@ MIGRATIONS: list[str] = [
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "instance_name": "MeshHound",
-    "batch_seconds": 20,            # collect state changes this long, then send one message per target
-    "mesh_budget_per_hour": 10,     # max mesh messages per hour (airtime etiquette)
+    "batch_seconds": 20,  # collect state changes this long, then send one message per target
+    "mesh_budget_per_hour": 10,  # max mesh messages per hour (airtime etiquette)
     "mesh_max_bytes": 130,
-    "quiet_hours": "",              # e.g. "22:00-07:00": only critical alerts during this window
+    "quiet_hours": "",  # e.g. "22:00-07:00": only critical alerts during this window
     "retention_days": 30,
-    "radio": {"type": "none"},      # see radio/manager.py
-    "mesh_commands": False,         # answer !status from allowed contacts
-    "mesh_command_contacts": [],    # public-key prefixes allowed to send commands
+    "radio": {"type": "none"},  # see radio/manager.py
+    "mesh_commands": False,  # answer !status from allowed contacts
+    "mesh_command_contacts": [],  # public-key prefixes allowed to send commands
     "webhook_token": "",
 }
 
@@ -73,8 +75,9 @@ class DB:
         self.conn: aiosqlite.Connection | None = None
 
     async def open(self) -> None:
-        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        new = not os.path.exists(self.path)
+        # one-off startup filesystem calls; not worth a thread hop
+        os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)  # noqa: ASYNC240
+        new = not os.path.exists(self.path)  # noqa: ASYNC240
         self.conn = await aiosqlite.connect(self.path)
         if new:
             os.chmod(self.path, 0o600)
@@ -117,8 +120,10 @@ class DB:
         return json.loads(row["value"])
 
     async def set_setting(self, key: str, value: Any) -> None:
-        await self.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                           (key, json.dumps(value)))
+        await self.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (key, json.dumps(value)),
+        )
 
     async def settings(self) -> dict[str, Any]:
         out = dict(DEFAULT_SETTINGS)
@@ -128,13 +133,17 @@ class DB:
 
     # --- events log ----------------------------------------------------------
     async def log(self, source: str, text: str, level: str = "info") -> None:
-        await self.execute("INSERT INTO events(ts,level,source,text) VALUES(?,?,?,?)", (time.time(), level, source, text))
+        await self.execute(
+            "INSERT INTO events(ts,level,source,text) VALUES(?,?,?,?)", (time.time(), level, source, text)
+        )
 
     async def prune(self, days: int) -> None:
         cut = time.time() - days * 86400
         for table, col in (("results", "ts"), ("events", "ts"), ("mesh_messages", "ts")):
             await self.conn.execute(f"DELETE FROM {table} WHERE {col} < ?", (cut,))
-        await self.conn.execute("DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped') AND created < ?", (cut,))
+        await self.conn.execute(
+            "DELETE FROM outbox WHERE status IN ('sent','acked','failed','dropped') AND created < ?", (cut,)
+        )
         await self.conn.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
         await self.conn.commit()
 

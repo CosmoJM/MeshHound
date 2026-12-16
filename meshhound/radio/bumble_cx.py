@@ -6,6 +6,7 @@ connect() -> info|None, disconnect(), send(data), set_reader(r), set_disconnect_
 
 Bumble takes the USB adapter away from the kernel (btusb) while the transport is open.
 """
+
 import asyncio
 import logging
 import os
@@ -45,8 +46,14 @@ class BumbleConnection:
     SCAN_TIMEOUT = 20.0
     WRITE_TIMEOUT = 10.0
 
-    def __init__(self, transport="usb:0", address=None, name_prefix="MeshCore", pin=None,
-                 keystore="~/.local/share/meshhound/bumble-keys.json"):
+    def __init__(
+        self,
+        transport="usb:0",
+        address=None,
+        name_prefix="MeshCore",
+        pin=None,
+        keystore="~/.local/share/meshhound/bumble-keys.json",
+    ):
         self.transport_spec = transport
         self.address = address
         self.name_prefix = name_prefix
@@ -76,12 +83,12 @@ class BumbleConnection:
             return
         self._transport = await open_transport(self.transport_spec)
         os.makedirs(os.path.dirname(self.keystore), exist_ok=True)
-        self.device = Device.with_hci("meshhound", "F0:F1:F2:F3:F4:F5",
-                                      self._transport.source, self._transport.sink)
+        self.device = Device.with_hci("meshhound", "F0:F1:F2:F3:F4:F5", self._transport.source, self._transport.sink)
         self.device.keystore = JsonKeyStore("meshhound", self.keystore)
         pin = self.pin
         self.device.pairing_config_factory = lambda c: PairingConfig(
-            sc=True, mitm=True, bonding=True, delegate=_PinDelegate(pin) if pin else None)
+            sc=True, mitm=True, bonding=True, delegate=_PinDelegate(pin) if pin else None
+        )
         await self.device.power_on()
 
     async def _find(self):
@@ -91,8 +98,11 @@ class BumbleConnection:
             name = a.data.get(0x09) or a.data.get(0x08) or ""
             if isinstance(name, bytes):
                 name = name.decode(errors="replace")
-            hit = (str(a.address).split("/")[0].upper() == self.address.upper()) if self.address \
+            hit = (
+                (str(a.address).split("/")[0].upper() == self.address.upper())
+                if self.address
                 else name.startswith(self.name_prefix)
+            )
             if hit and not found.done():
                 found.set_result((a.address, name, a.rssi))
 
@@ -100,7 +110,7 @@ class BumbleConnection:
         await self.device.start_scanning(filter_duplicates=True)
         try:
             return await asyncio.wait_for(found, self.SCAN_TIMEOUT)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return None
         finally:
             self.device.remove_listener("advertisement", on_adv)
@@ -115,7 +125,7 @@ class BumbleConnection:
                 return None
             addr, name, rssi = hit
             log.info("found %s %s rssi %s", addr, name, rssi)
-            if self.conn is not None:                      # never leave an old link open
+            if self.conn is not None:  # never leave an old link open
                 old, self.conn, self.rx = self.conn, None, None
                 try:
                     await old.disconnect()
@@ -127,11 +137,12 @@ class BumbleConnection:
             def on_disc(reason):
                 lost.set()
                 self._dropped(conn, reason)
+
             conn.on("disconnection", on_disc)
             try:
                 if not conn.is_encrypted:
                     try:
-                        await conn.encrypt()          # works if already bonded
+                        await conn.encrypt()  # works if already bonded
                     except Exception:
                         await conn.pair()
                         if not conn.is_encrypted:
