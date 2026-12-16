@@ -108,6 +108,10 @@ MIGRATIONS: list[str] = [
     ALTER TABLE incidents ADD COLUMN acked_by TEXT;
     ALTER TABLE monitors ADD COLUMN muted_until REAL;
     """,
+    # 9: how many reminders an outage has had (T-303)
+    """
+    ALTER TABLE incidents ADD COLUMN escalated INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -127,6 +131,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "mesh_commands": False,  # answer !status from allowed contacts
     "mesh_channel_commands": False,  # answer !status on private alert channels (at most every 5 minutes)
     "mesh_command_contacts": [],  # public-key prefixes allowed to send commands
+    "escalation_minutes": 0,  # remind about a critical outage nobody acknowledged, this often (0 = off)
+    "escalation_repeats": 2,  # at most this many reminders per outage (1-5)
+    "escalation_repeat": True,  # reminders go to the alert targets again
+    "escalation_targets": [],  # on-call order: reminder N also goes to the Nth target here
     "webhook_token": "",
 }
 

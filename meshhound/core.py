@@ -233,6 +233,7 @@ class Hub:
             self._start_monitor(m)
         self._bg.append(asyncio.create_task(self._outbox_loop(), name="outbox"))
         self._bg.append(asyncio.create_task(self._housekeeping(), name="housekeeping"))
+        self._bg.append(asyncio.create_task(self._escalation_loop(), name="escalation"))
         await self.db.log("system", "MeshHound started")
 
     SEND_GRACE = 5.0  # seconds to keep sending on shutdown (Docker stops a container after 10 s)
@@ -493,6 +494,97 @@ class Hub:
         name = (await self.db.one("SELECT name FROM monitors WHERE id=?", (mid,)))["name"]
         what = f"muted {name} for {span_text(seconds)}" if until else f"unmuted {name}"
         await self.db.log("monitor", f"{who} {what}")
+
+    # --- escalation (T-303) -----------------------------------------------------
+    async def _escalation_loop(self) -> None:
+        while True:
+            await asyncio.sleep(30)
+            try:
+                await self.escalate()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("escalation")
+
+    async def escalate(self, now: float | None = None) -> int:
+        """Remind about critical outages nobody acknowledged. Returns how many reminders were queued.
+
+        Reminder N is due N x escalation_minutes after the outage started, up to escalation_repeats of them. Each
+        goes to the alert targets again (unless turned off) and to the Nth target on the on-call list. It stops
+        when someone acknowledges, the monitor recovers, or a mute or maintenance window covers it. After a
+        restart, missed reminders are not sent in a burst: only the latest one due goes out."""
+        s = await self.db.settings()
+        every = bounded(s.get("escalation_minutes"), 0, 0, 1440) * 60
+        if not every:
+            return 0
+        steps = bounded(s.get("escalation_repeats"), 2, 1, 5)
+        now = time.time() if now is None else now
+        rows = await self.db.all(
+            "SELECT i.id AS incident_id, i.started, i.escalated, m.*, st.last_msg, p.status AS parent_status "
+            "FROM incidents i JOIN monitors m ON m.id=i.monitor_id JOIN monitor_state st ON st.monitor_id=m.id "
+            "LEFT JOIN monitor_state p ON p.monitor_id=m.depends_on "
+            "WHERE i.ended IS NULL AND i.acked IS NULL AND st.status='down' AND st.alerted='down' "
+            "AND m.criticality='critical' AND m.paused=0 AND i.escalated < ?",
+            (steps,),
+        )
+        queued = 0
+        for r in rows:
+            due = min(steps, int((now - r["started"]) // every))
+            if due <= r["escalated"] or self.maintenance_for(r, now) or r["parent_status"] == "down":
+                continue  # not yet, held, or covered by the alert about what it depends on
+            await self.db.execute("UPDATE incidents SET escalated=? WHERE id=?", (due, r["incident_id"]))
+            queued += await self._remind(r, due, steps, now - r["started"], s)
+        return queued
+
+    async def _remind(self, m: dict, step: int, steps: int, down_for: float, s: dict) -> int:
+        targets = {t["id"]: t for t in await self.db.all("SELECT * FROM targets WHERE enabled=1")}
+        outage = await self.internet_down()
+        to = []
+        if s.get("escalation_repeat", True):
+            to = [
+                t
+                for t in targets.values()
+                if not (t["kind"] in MESH_KINDS and t["mode"] == "outage_only" and not outage)
+            ]
+        oncall = [int(x) for x in s.get("escalation_targets") or [] if str(x).isdigit()]
+        if step <= len(oncall) and oncall[step - 1] in targets and targets[oncall[step - 1]] not in to:
+            to.append(targets[oncall[step - 1]])
+        mesh = [t for t in to if t["kind"] in MESH_KINDS]
+        if mesh:
+            sent, _ = await self._mesh_sent_last_hour()
+            waiting = await self.db.one(
+                "SELECT COUNT(*) n FROM outbox o JOIN targets t ON t.id=o.target_id "
+                "WHERE o.status IN ('queued','sending') AND t.kind IN ('mesh_channel','mesh_dm')"
+            )
+            left = int(s.get("mesh_budget_per_hour") or 10) - sent - waiting["n"]
+            if left < len(mesh) + 1:  # a reminder never takes the last message of the hour
+                to = [t for t in to if t["kind"] not in MESH_KINDS]
+                await self.db.log(
+                    "alert", f"Reminder about {m['name']} not sent over the mesh: hourly limit nearly used"
+                )
+        name, took = m["name"], human_duration(down_for)
+        for t in to:
+            if t["kind"] in MESH_KINDS:
+                prefix = s.get("mesh_prefix") or "MH"
+                await self.enqueue(
+                    t["id"], fit_bytes(f"{prefix} STILL DOWN {took}: {name}. !ack {name}", int(s["mesh_max_bytes"]))
+                )
+            else:
+                body = (
+                    f"{name} has been down for {took}: {m.get('last_msg') or 'no answer'}. Reminder {step} of {steps}. "
+                    f"Acknowledge it on its page in MeshHound, or send !ack {name} over the mesh, to stop reminders."
+                )
+                await self.enqueue(
+                    t["id"],
+                    body,
+                    title=f"{s['instance_name']}: {name} still down",
+                    status="held" if outage else "queued",
+                )
+        if to:
+            await self.db.log(
+                "alert", f"Reminder {step} of {steps}: {name} still down, sent to {', '.join(t['name'] for t in to)}"
+            )
+        return len(to)
 
     # --- maintenance windows ---------------------------------------------------
     async def reload_maintenance(self) -> None:

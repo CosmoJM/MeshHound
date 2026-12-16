@@ -761,6 +761,9 @@ def create_app(
             await db.set_setting("outbox_max_tries", max(1, min(20, int(f.get("outbox_max_tries") or 5))))
             await db.set_setting("mesh_expire_hours", max(1, min(72, int(f.get("mesh_expire_hours") or 12))))
             await db.set_setting("dm_attempts", max(1, min(5, int(f.get("dm_attempts") or 3))))
+            every = int(f.get("escalation_minutes") or 0)
+            await db.set_setting("escalation_minutes", 0 if every <= 0 else max(5, min(1440, every)))
+            await db.set_setting("escalation_repeats", max(1, min(5, int(f.get("escalation_repeats") or 2))))
         except ValueError:
             return go("/alerts", "Numbers only, please.")
         q = (f.get("quiet_hours") or "").strip()
@@ -782,6 +785,10 @@ def create_app(
         await hub_(request).reload_maintenance()  # weekly windows are in this zone
         await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
         await db.set_setting("outage_summary", f.get("outage_summary") == "on")
+        await db.set_setting("escalation_repeat", f.get("escalation_repeat") == "on")
+        known = {t["id"] for t in await db.all("SELECT id FROM targets")}
+        picked = [str(f.get(f"escalation_target{n}") or "") for n in range(3)]
+        await db.set_setting("escalation_targets", [int(p) for p in picked if p.isdigit() and int(p) in known])
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
         await db.set_setting("mesh_channel_commands", f.get("mesh_channel_commands") == "on")
         await db.set_setting(
@@ -1271,7 +1278,7 @@ def create_app(
             for name in secret_fields(m["type"]):
                 if name in m["config"]:
                     m["config"][name] = open_or_blank(db, m["config"][name]) if with_secrets else ""
-        targets = await db.all("SELECT name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
+        targets = await db.all("SELECT id, name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
         for t in targets:
             t["config"] = loads(t["config"])
             if "url" in t["config"]:
@@ -1351,6 +1358,7 @@ def create_app(
         for new_id, old_dep in idmap.values():
             if old_dep in idmap:
                 await db.execute("UPDATE monitors SET depends_on=? WHERE id=?", (idmap[old_dep][0], new_id))
+        tmap: dict[Any, int] = {}  # exported target id -> new id, for the on-call list
         for t in doc.get("targets") or []:
             if t.get("kind") in TARGET_KINDS:
                 cfg = dict(t.get("config") or {})
@@ -1358,7 +1366,7 @@ def create_app(
                 if t["kind"] == "apprise":
                     cfg["url"] = db.vault.seal(str(cfg.get("url") or ""))
                     enabled = enabled if cfg["url"] else 0  # exported without secrets: add the URL, then turn it on
-                await db.execute(
+                tmap[t.get("id")] = await db.execute(
                     "INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) "
                     "VALUES(?,?,?,?,?,?,?)",
                     (
@@ -1372,6 +1380,8 @@ def create_app(
                     ),
                 )
         for k, v in (doc.get("settings") or {}).items():
+            if k == "escalation_targets":
+                v = [tmap[i] for i in v or [] if i in tmap]  # targets are added anew, with new ids
             if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token"):
                 await db.set_setting(k, v)
         for new_id, _ in idmap.values():

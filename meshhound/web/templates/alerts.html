@@ -68,6 +68,20 @@
   <input name="mesh_command_contacts" aria-label="Contacts allowed to send commands" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
   <label><input type="checkbox" name="mesh_channel_commands" {{ 'checked' if s.get('mesh_channel_commands') }}>Answer <code>!status</code> on private alert channels</label>
   <div class="help">Only on a channel above that gets alerts, never Public or a #hashtag channel, and at most once every 5 minutes per channel. Anyone who has the channel's key can ask.</div>
+  <fieldset class="escalation"><legend>Reminders for critical outages</legend>
+  <div class="row">
+    <div><label for="new-escalation_minutes">Remind every (min)</label><input id="new-escalation_minutes" name="escalation_minutes" inputmode="numeric" value="{{ s.get('escalation_minutes', 0) }}"><div class="help">0 turns reminders off. 5 to 1440. Only for critical monitors nobody has acknowledged.</div></div>
+    <div><label for="new-escalation_repeats">At most</label><input id="new-escalation_repeats" name="escalation_repeats" inputmode="numeric" value="{{ s.get('escalation_repeats', 2) }}"><div class="help">1 to 5 reminders per outage.</div></div>
+  </div>
+  <label><input type="checkbox" name="escalation_repeat" {{ 'checked' if s.get('escalation_repeat', True) }}>Send each reminder to the alert targets again</label>
+  <div class="row">
+    {% set oncall = s.get('escalation_targets') or [] %}
+    {% for n in range(3) %}<div><label for="new-oncall{{ n }}">{{ ['1st', '2nd', '3rd'][n] }} reminder also goes to</label>
+    <select id="new-oncall{{ n }}" name="escalation_target{{ n }}"><option value="">nobody else</option>
+    {% for t in targets %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ t.name }}</option>{% endfor %}</select></div>{% endfor %}
+  </div>
+  <div class="help">An on-call list: the next person hears about it if the first doesn't act. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit.</div>
+  </fieldset>
   <div class="actions"><button class="primary">Save rules</button></div>
 </form>
 

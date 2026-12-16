@@ -21,6 +21,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **Reminders and on-call** (Alerts → Rules): a critical outage nobody acknowledges can be repeated every N minutes,
+  at most 5 times, to the alert targets and/or the next target on a three-step on-call list. Stops on acknowledge,
+  recovery, mute or maintenance. Off by default.
 - **Acknowledge** an outage and **mute** a monitor for 1 hour to a week, from the monitor's page or by direct message
   from an allowed contact: `!ack <name>`, `!mute <name> 1h`, `!unmute <name>`, `!help`. A muted monitor shows as
   "muted" on the Status page; a change still holding when the mute ends is alerted then.

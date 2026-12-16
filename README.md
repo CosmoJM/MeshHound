@@ -109,6 +109,19 @@ its **guest password**:
 MeshHound stores the password encrypted, never shows it again (leave the field blank to keep it), and leaves it out of
 the config download unless you tick **Include secrets**.
 
+## Reminders and on-call
+A critical monitor that stays down with nobody acknowledging it can remind you. Under **Alerts → Rules → Reminders for
+critical outages**, set how often (for example every 30 minutes) and how many reminders at most (1 to 5). Off by
+default.
+
+- Each reminder goes to the alert targets again, unless you untick that.
+- Pick up to three targets as an on-call list: the 1st reminder also goes to the first, the 2nd to the second, and so
+  on. A target can be a mesh DM to another person or an Apprise service such as their phone.
+- Reminders stop when someone acknowledges (on the monitor's page or with `!ack <name>`), the monitor comes back, or
+  it is muted or in maintenance.
+- Mesh reminders never use the last message of the hourly limit, and after a restart only the latest missed reminder
+  goes out.
+
 ## Asking MeshHound from the mesh
 Send `!status` and MeshHound answers with one line, like `MH: 12 OK, DOWN: NAS, Printer`. Turn it on under
 **Alerts → Rules**:

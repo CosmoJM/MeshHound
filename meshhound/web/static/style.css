@@ -88,3 +88,5 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:1rem}
 .pill.maintenance{background:#4a3a0a;color:#ffd36a}
 fieldset.days{border:0;padding:0;margin:.6rem 0 0;display:flex;flex-wrap:wrap;gap:.2rem 1rem}
 fieldset.days legend{padding:0;margin-bottom:.2rem}
+fieldset.escalation{border:1px solid var(--line);border-radius:8px;padding:.4rem .9rem .8rem;margin:1rem 0 0}
+fieldset.escalation legend{padding:0 .3rem;font-weight:600}
