@@ -27,12 +27,12 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-203 Mesh node last heard | pr | #16 | `mesh_nodes` table (migration 3): first and last heard by MeshHound's clock, SNR, RSSI, hops. Fed by adverts, new contacts, path updates, advert RX log entries and DMs. The check counts only time the radio was connected. Real-firmware checks added to `docs/HARDWARE-CHECKLIST.md`. |
 
 ## Decisions for the maintainer
-- Mesh node monitors default to "down if not heard for 180 minutes", but repeaters flood an advert only every 12 hours
-  by default. A repeater heard only through its adverts will flap with the default. I suggest a default of 780 minutes
-  for repeaters, or counting traffic the repeater relays as "heard" (needs real-firmware testing first).
-- Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
+- Delete the stray branch that was created automatically and is identical to main (Branches page; it is the one branch without a task number).
 - Settings > Code security: keep CodeQL **default setup** off, or the CodeQL workflow's uploads are rejected. Turning on Dependabot alerts is recommended.
 - Optional: make these required checks for main: lint, test (3.11/3.12/3.13), Smoke test (linux/amd64), Dependency audit, Static analysis, Analyze (python).
 - Alerts: should a monitor that goes down while the monitor it depends on is already down be folded into the parent (no new mesh message) instead of sent on its own? I suggest folding it, since the cause is already known; this would be part of M2.
 - Optional: Settings > General > "Automatically delete head branches", so stacked PRs retarget to main on their own as each one merges.
 - Debian 11 is past its end of life and its packages are moving to archive.debian.org. The installer tests fall back to the archive for now. I suggest dropping Debian 11 (and Ubuntu 20.04, out of standard support) from the supported list at 1.0; until then they stay in the matrix.
+- Mesh node monitors default to "down if not heard for 180 minutes", but repeaters flood an advert only every 12 hours
+  by default. A repeater heard only through its adverts will flap with the default. I suggest a default of 780 minutes
+  for repeaters, or counting traffic the repeater relays as "heard" (needs real-firmware testing first).
