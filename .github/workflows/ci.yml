@@ -51,10 +51,3 @@ jobs:
           path: ${{ runner.temp }}/screenshots
           if-no-files-found: ignore
           retention-days: 14
-  installer:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: bash -n install.sh
-      - name: Install in a clean Debian container
-        run: docker run --rm -v "$PWD:/src:ro" debian:12 bash /src/install.sh --source /src --yes --no-systemd

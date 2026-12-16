@@ -16,7 +16,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-105 Browser E2E | pr | #9 | Playwright + axe in CI (Chromium can't be downloaded in the dev sandbox, so the first real run is in CI). Fixed before the first run: form labels not tied to their fields, primary buttons and light-theme notices under 4.5:1 contrast, chat history not keyboard scrollable. |
 | T-103 Property and fuzz tests | pr | #5, fixes in #6 | 242 cases, about 8 s, derandomized. Bugs pinned as strict xfail: name lists overflow their room or drop names that fit, UP names cut when the whole message fits, Kuma import crashes on wrong types and stores monitors the form would refuse. None broke the mesh byte limit. |
 | T-110 Dependency and security scanning | pr | #7 | pip-audit (clean), bandit (medium findings reviewed: two false positives marked `nosec`, SQL column names now checked against a fixed set; one `assert` replaced), CodeQL, Dependabot. Actions bumped to their Node 24 majors. |
-| T-107 Installer test matrix | todo | | |
+| T-107 Installer test matrix | pr | #10 | 12 systemd container runs per PR plus a no-systemd run; arm64 and armv7 weekly. Fixed: `--port` ignored on re-runs, `--uninstall` left the `/usr/local/bin/meshhound` link and a stale unit in systemd, `--purge` alone ran an install. Not run locally (no Docker here): first real run is in CI. |
 | T-109 Performance and soak harness | todo | | |
 
 ## Decisions for the maintainer

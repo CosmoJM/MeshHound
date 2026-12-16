@@ -63,13 +63,13 @@ watching during a power cut, and the alert "Internet: DOWN" can actually go out.
 repeater, or of the phones directly.
 
 ## Upgrading
-Run the installer again; it keeps your port, your data and Bumble support. With Docker:
+Run the installer again; it keeps your port, your data and Bumble support. To move to another port, add `--port N`. With Docker:
 `docker compose pull && docker compose up -d`.
 
 **Backup:** Settings → Download config (YAML) covers monitors, targets and settings. For everything, including history,
 copy `/var/lib/meshhound/` (or `./data`) while MeshHound is stopped.
 
-**Uninstall:** `curl -fsSL …/install.sh | sudo bash -s -- --uninstall` (add `--purge` to delete the data too).
+**Uninstall:** `curl -fsSL …/install.sh | sudo bash -s -- --uninstall` (add `--purge` to delete the data and the `meshhound` user too).
 
 ## Remote access
 MeshHound listens on your LAN. For access away from home, use a VPN (WireGuard, Tailscale), or put a reverse proxy with

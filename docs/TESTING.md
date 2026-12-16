@@ -64,7 +64,8 @@ MESHHOUND_EXPLORE=1 pytest tests/test_properties.py   # fresh random inputs, ten
 ## What CI runs
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every PR and push | ruff lint and format, pytest with coverage on Python 3.11 to 3.13, browser tests with screenshots, installer checks |
+| `ci.yml` | every PR and push | ruff lint and format, pytest with coverage on Python 3.11 to 3.13, browser tests with screenshots |
+| `installer.yml` | every PR and push to main; weekly | `shellcheck`; `install.sh` in systemd containers (see below); install without systemd; weekly Debian 12 on arm64 and armv7 |
 | `docker-check.yml` | every PR and push to main; weekly | amd64 image smoke test (healthy, `/healthz`, non-root, ping, writable `/data`, `--version`); weekly amd64, arm64 and armv7 builds |
 | `security.yml` | every PR and push to main; weekly | `pip-audit` on the installed dependencies, `bandit` on `meshhound/` |
 | `codeql.yml` | every PR and push to main; weekly | CodeQL for the Python code and the workflows |
@@ -98,3 +99,21 @@ SCREENSHOT_DIR=/tmp/shots pytest tests/test_browser.py -v
 
 Without Playwright or Chromium the browser tests are skipped. `tests/test_form_labels.py` runs everywhere: it checks
 that every form field on every page has a label (or `aria-label`) and that ids are unique.
+
+## Installer tests
+`.github/workflows/installer.yml` boots Debian 11, 12 and 13 and Ubuntu 20.04, 22.04 and 24.04 containers with systemd
+running (`tests/installer/boot.sh`) and runs `tests/installer/scenario.sh` in each, twice:
+
+- **fresh:** install with `--port 8899 --bumble`, check the service is active and enabled, runs as `meshhound` and
+  answers `/healthz`; create an admin; re-run with no options and check the port, Bumble and the data are kept;
+  re-run with `--port` and check the port moves; `--uninstall` keeps the data; `--uninstall --purge` removes it all.
+- **upgrade:** install v0.1.1 with its own installer, create an admin, upgrade to the checked-out tree, check the
+  version and that the data is kept, then purge.
+
+The weekly run adds Debian 12 on arm64 and armv7 under QEMU (slow, so not on every PR). To run one locally with Docker:
+
+```bash
+tests/installer/boot.sh debian:12 linux/amd64
+docker exec box bash /src/tests/installer/scenario.sh fresh
+docker rm -f box
+```

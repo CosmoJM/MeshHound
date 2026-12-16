@@ -5,6 +5,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Fixed
+- Installer: `--port` on a re-run now changes the port (it was ignored in favour of the old one); `--uninstall`
+  removes the `meshhound` command link and reloads systemd; `--purge` without `--uninstall` stops with an error instead
+  of installing; `--help` lists every option.
 - Mesh alerts that were waiting for the radio go out as soon as it reconnects, instead of at their next 15-second retry.
 - "Check now", and deleting a monitor whose name has an emoji or other non-Latin-1 text, no longer end in an error
   page (the confirmation message couldn't be stored in its cookie).
@@ -44,6 +47,9 @@
 - Browser tests (`tests/test_browser.py`, Playwright and axe, extra `e2e`): the whole admin flow in Chromium, plus
   screenshots of every page on phone and desktop in dark and light, with no serious or critical accessibility
   findings allowed.
+- Installer test matrix: `install.sh` in systemd containers on Debian 11 to 13 and Ubuntu 20.04 to 24.04 (fresh
+  install, re-run, port change, upgrade from v0.1.1, uninstall, purge), without systemd, and weekly on arm64 and armv7.
+  `shellcheck` runs on the installer scripts.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

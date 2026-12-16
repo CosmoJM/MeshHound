@@ -8,7 +8,9 @@
 #   --port N           web port (default 8787)
 #   --bumble           add Bluetooth-direct-over-USB support (old kernels, e.g. UniFi Cloud Key Gen1)
 #   --yes              don't ask questions; use defaults/flags
-#   --uninstall        remove the service and program (keeps /var/lib/meshhound unless --purge)
+#   --uninstall        remove the service and program (keeps /var/lib/meshhound)
+#   --uninstall --purge  also delete the data in /var/lib/meshhound and the meshhound user
+#   --no-systemd       install without a service (containers, other init systems)
 #   --source PATH|URL  install from a local folder or a tarball URL (for testing)
 set -euo pipefail
 
@@ -20,6 +22,7 @@ PORT="${MESHHOUND_PORT:-8787}"
 VERSION="${MESHHOUND_VERSION:-}"
 BUMBLE="${MESHHOUND_BUMBLE:-0}"
 YES=0; UNINSTALL=0; PURGE=0; SOURCE="${MESHHOUND_SOURCE:-}"; NOSYSTEMD=0
+PORT_GIVEN=0; [ -n "${MESHHOUND_PORT:-}" ] && PORT_GIVEN=1
 
 c_or=$'\e[38;5;208m'; c_gr=$'\e[32m'; c_rd=$'\e[31m'; c_b=$'\e[1m'; c_0=$'\e[0m'
 say()  { printf '%s\n' "${c_or}▸${c_0} $*"; }
@@ -32,18 +35,19 @@ ask()  { # ask "question" default -> REPLY
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="$2"; shift ;;
-    --port) PORT="$2"; shift ;;
+    --port) PORT="$2"; PORT_GIVEN=1; shift ;;
     --bumble) BUMBLE=1 ;;
     --yes|-y) YES=1 ;;
     --uninstall) UNINSTALL=1 ;;
     --purge) PURGE=1 ;;
     --source) SOURCE="$2"; shift ;;
     --no-systemd) NOSYSTEMD=1 ;;
-    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
+    -h|--help) sed -n '/^set -euo/q;2,$p' "$0"; exit 0 ;;
     *) die "Unknown option $1 (try --help)" ;;
   esac; shift
 done
 
+[ "$PURGE" = 0 ] || [ "$UNINSTALL" = 1 ] || die "--purge only works with --uninstall"
 [ "$(id -u)" = 0 ] || die "Please run as root, e.g.  curl -fsSL …/install.sh | sudo bash"
 command -v systemctl >/dev/null && [ -d /run/systemd/system ] || NOSYSTEMD=1
 
@@ -51,6 +55,8 @@ if [ "$UNINSTALL" = 1 ]; then
   say "Removing MeshHound"
   if [ "$NOSYSTEMD" = 0 ]; then systemctl disable --now "$SVC" 2>/dev/null || true; fi
   rm -f /etc/systemd/system/$SVC.service /etc/udev/rules.d/70-meshhound-bt.rules
+  if [ "$NOSYSTEMD" = 0 ]; then systemctl daemon-reload; fi
+  if [ "$(readlink /usr/local/bin/meshhound 2>/dev/null)" = "$PREFIX/venv/bin/meshhound" ]; then rm -f /usr/local/bin/meshhound; fi
   rm -rf "$PREFIX"
   if [ "$PURGE" = 1 ]; then rm -rf "$DATA"; userdel meshhound 2>/dev/null || true; ok "Removed, including data"
   else ok "Removed. Your data is still in $DATA (use --uninstall --purge to delete it)"; fi
@@ -60,6 +66,7 @@ fi
 printf '\n%s\n%s\n\n' "${c_b}  Mesh${c_or}Hound${c_0}${c_b} installer${c_0}" "  off-grid monitoring & alerts over MeshCore"
 
 # --- checks ------------------------------------------------------------------
+# shellcheck source=/dev/null
 OS_NAME=$( (. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-Linux}") || echo Linux)
 command -v apt-get >/dev/null || die "This installer needs a Debian-based system (apt). See docs/INSTALL.md for Docker."
 ARCH=$(uname -m)
@@ -69,16 +76,16 @@ MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
 [ "$MEM_MB" -ge 400 ] || say "Only ${MEM_MB} MB RAM: MeshHound needs about 100 MB; it should still run."
 
 # --- upgrade: keep earlier choices ----------------------------------------------
-if [ -f /etc/systemd/system/$SVC.service ] && [ -z "${MESHHOUND_PORT:-}" ]; then
+if [ -f /etc/systemd/system/$SVC.service ] && [ "$PORT_GIVEN" = 0 ]; then
   OLDPORT=$(sed -n 's/^Environment=MESHHOUND_PORT=//p' /etc/systemd/system/$SVC.service | head -1)
-  if [ -n "$OLDPORT" ]; then PORT="$OLDPORT"; MESHHOUND_PORT="$OLDPORT"; fi
+  if [ -n "$OLDPORT" ]; then PORT="$OLDPORT"; PORT_GIVEN=1; fi
 fi
 if [ -x "$PREFIX/venv/bin/python" ] && "$PREFIX/venv/bin/python" -c "import bumble" 2>/dev/null; then
   BUMBLE=1; ok "Keeping Bluetooth-direct (Bumble) support from the earlier install"
 fi
 
 # --- questions -----------------------------------------------------------------
-if [ -z "${MESHHOUND_PORT:-}" ]; then ask "Web port" "$PORT"; PORT="$REPLY"; fi
+if [ "$PORT_GIVEN" = 0 ]; then ask "Web port" "$PORT"; PORT="$REPLY"; fi
 [[ "$PORT" =~ ^[0-9]+$ ]] && [ "$PORT" -ge 1 ] && [ "$PORT" -le 65535 ] || die "Port must be a number 1-65535"
 if [ "$BUMBLE" = 0 ]; then
   KVER=$(uname -r | cut -d. -f1-2)
