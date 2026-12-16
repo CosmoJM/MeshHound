@@ -30,6 +30,12 @@
   incident, radio, outbox and mesh-budget gauges in the Prometheus text format; it can be turned off or opened
   without a token. `/api/docs` lists every API endpoint with parameters and an example answer, without loading
   anything from the internet, and `/api/openapi.json` is its schema.
+- Message templates per alert target: your own title and body (Apprise) or short text (mesh), in a sandboxed Jinja
+  template with the monitor's name, type, tags, address, the reason, duration and time. A **Preview** shows the result
+  and the mesh byte count. A template that fails when an alert goes out falls back to the built-in text.
+- A per-target **UP messages** choice, for targets that only want to hear when something goes down.
+- Digest targets: an Apprise target can collect its alerts and send one daily or weekly summary (counts, downtime per
+  monitor, what is still down). A digest missed while MeshHound was off is sent on start if it was due within 12 hours.
 - Home Assistant and MQTT: MeshHound can publish each monitor's state and attributes, and the radio's, to an MQTT
   broker (retained, with `offline` as the last will), with Home Assistant MQTT discovery: one device, a connectivity
   sensor per monitor, and radio connected, battery and last-heard sensors. Off by default; set it up under Settings,

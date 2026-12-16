@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
-from . import backup, maintenance
+from . import backup, maintenance, messages
 from .db import DB, loads
 from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
 from .mqtt_out import Publisher
@@ -155,6 +155,109 @@ def outage_text(
     return f"Internet was down {took}", "\n".join(lines)
 
 
+def digest_text(
+    entries: list[dict], start: float, end: float, still: list[dict], tz: dt.tzinfo | None = None
+) -> tuple[str, str]:
+    """One summary of what a digest target collected (T-312): counts, each monitor's downtime, what is still down.
+
+    `entries` are digest_entries rows, oldest first; `still` are {"name", "started"} for monitors down at `end`.
+    """
+    down_at = {d["name"]: d["started"] for d in still}
+    per: dict[str, list] = {}
+    for e in entries:
+        p = per.setdefault(e["name"], [0, 0.0])
+        p[0] += e["event"] == "down"
+        p[1] += (e["duration"] or 0) if e["event"] == "up" else 0
+    downs, ups = sum(p[0] for p in per.values()), sum(e["event"] == "up" for e in entries)
+    lines = [f"Since {messages.clock(start, tz)}: {downs} went down, {ups} came back up."]
+    for name, (n, took) in per.items():
+        took += end - max(start, down_at[name]) if name in down_at else 0
+        lines.append(f"- {name}: down {n}x, {human_duration(took)} in all{', still down' if name in down_at else ''}")
+    if still:
+        lines.append(
+            "Still down: " + ", ".join(f"{d['name']} (since {messages.clock(d['started'], tz)})" for d in still)
+        )
+    elif not entries:
+        lines.append("Nothing went down.")
+    return f"Digest: {downs} down, {len(still)} still down", "\n".join(lines)
+
+
+def alert_context(alerts: list[dict], instance: str, prefix: str) -> dict:
+    """Template variables (T-312): the first DOWN (else the first) alert's fields at the top, plus the whole list."""
+    first = next((a for a in alerts if a["event"] == "down"), alerts[0])
+    downs = sum(a["event"] == "down" for a in alerts)
+    ups = sum(a["event"] == "up" for a in alerts)
+    return (
+        first
+        | {"instance": instance, "prefix": prefix, "count": len(alerts), "downs": downs, "ups": ups}
+        | {"alerts": alerts}
+    )
+
+
+def alert_list(changes: list[Change], mons: dict[int, dict], tz: dt.tzinfo | None) -> list[dict]:
+    return [
+        {
+            "event": c.new,
+            "monitor": messages.monitor_vars(mons.get(c.monitor_id), c.name),
+            "reason": c.msg,
+            "duration": human_duration(c.duration) if c.duration else "",
+            "since": messages.clock(c.ts, tz),
+            "dependents": c.dependents,
+        }
+        for c in changes
+    ]
+
+
+SAMPLE_MONITORS = {
+    1: {
+        "name": "NAS",
+        "type": "http",
+        "config": '{"url": "https://nas.local/"}',
+        "tags": "storage",
+        "criticality": "critical",
+    },
+    2: {"name": "Router", "type": "ping", "config": '{"host": "192.168.1.1"}', "tags": "", "criticality": "normal"},
+}
+
+
+def sample_changes() -> list[Change]:
+    ts = 1767650640.0  # a fixed time, so a preview always looks the same
+    return [
+        Change(1, "NAS", "up", "down", "connection refused", "critical", False, ts=ts),
+        Change(2, "Router", "down", "up", "reply in 2 ms", "normal", False, duration=720, ts=ts),
+    ]
+
+
+def sample_context(s: dict) -> dict:
+    alerts = alert_list(sample_changes(), SAMPLE_MONITORS, get_zone(s.get("time_zone", "")))
+    return alert_context(alerts, s["instance_name"], s.get("mesh_prefix") or "MH")
+
+
+async def preview(kind: str, cfg: dict, s: dict) -> dict:
+    """A target's message for sample alerts: {"title", "body", "bytes", "limit"} or {"error"}. Checks each template
+    strictly (an unknown name is an error here, though it renders empty when an alert goes out)."""
+    sel, mesh, limit = sample_changes(), kind in MESH_KINDS, int(s["mesh_max_bytes"])
+    prefix, ctx = s.get("mesh_prefix") or "MH", sample_context(s)
+    for key in messages.FIELDS["mesh" if mesh else "apprise"]:
+        if (cfg.get(key) or "").strip() and (err := await messages.check(cfg[key], ctx)):
+            return {"error": f"{'Title' if key == 'title_tpl' else 'Text'} template: {err}"}
+    if mesh:
+        title, body = None, mesh_text(sel, prefix, limit)
+    else:
+        title, body = long_text(sel)
+        title = f"{s['instance_name']}: {title}"
+    title, body, err = await messages.apply(kind, cfg, ctx, title, body, None)
+    if err:
+        return {"error": err}
+    return {
+        "title": title,
+        "body": messages.cut(body, limit) if mesh else body,
+        "bytes": len(body.encode()),
+        "mesh": mesh,
+        "limit": limit,
+    }
+
+
 def human_duration(s: float) -> str:
     s = int(s)
     if s < 90:
@@ -207,8 +310,15 @@ async def enqueue(db: DB, target_id: int, body: str, title: str | None = None, s
 
 
 async def queue_test(db: DB, target_id: int) -> int:
-    """The Send test message, from the Alerts page or `meshhound test-alert`."""
-    return await enqueue(db, target_id, "MeshHound test message", title="MeshHound test")
+    """The Send test message, from the Alerts page or `meshhound test-alert`. A target's templates get the sample
+    alerts with event "test"."""
+    title, body = "MeshHound test", "MeshHound test message"
+    t = await db.one("SELECT kind, config FROM targets WHERE id=?", (target_id,))
+    if t:
+        s = await db.settings()
+        ctx = sample_context(s) | {"event": "test"}
+        title, body, _ = await messages.apply(t["kind"], loads(t["config"]), ctx, title, body, int(s["mesh_max_bytes"]))
+    return await enqueue(db, target_id, body, title=title)
 
 
 # ----------------------------------------------------------------------------- hub
@@ -245,6 +355,10 @@ class Hub:
         self.nodes = {r["pubkey"]: r for r in await self.db.all("SELECT * FROM mesh_nodes")}
         await self.reload_maintenance()
         await self._recover_outbox()
+        try:
+            await self.send_digests()  # one whose time passed while MeshHound was off (within 12 h)
+        except Exception:
+            log.exception("digests")
         await self.apply_radio_settings()
         for m in await self.db.all("SELECT * FROM monitors"):
             self._start_monitor(m)
@@ -519,14 +633,16 @@ class Hub:
 
     # --- escalation (T-303) -----------------------------------------------------
     async def _escalation_loop(self) -> None:
+        """Every 30 s: reminders, and digests that are due."""
         while True:
             await asyncio.sleep(30)
-            try:
-                await self.escalate()
-            except asyncio.CancelledError:
-                raise
-            except Exception:
-                log.exception("escalation")
+            for job in (self.escalate, self.send_digests):
+                try:
+                    await job()
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception(job.__name__)
 
     async def escalate(self, now: float | None = None) -> int:
         """Remind about critical outages nobody acknowledged. Returns how many reminders were queued.
@@ -566,7 +682,7 @@ class Hub:
             to = [
                 t
                 for t in targets.values()
-                if not (t["kind"] in MESH_KINDS and t["mode"] == "outage_only" and not outage)
+                if not (t["kind"] in MESH_KINDS and t["mode"] == "outage_only" and not outage) and t["mode"] != "digest"
             ]
         oncall = [int(x) for x in s.get("escalation_targets") or [] if str(x).isdigit()]
         if step <= len(oncall) and oncall[step - 1] in targets and targets[oncall[step - 1]] not in to:
@@ -585,23 +701,22 @@ class Hub:
                     "alert", f"Reminder about {m['name']} not sent over the mesh: hourly limit nearly used"
                 )
         name, took = m["name"], human_duration(down_for)
+        prefix, tz = s.get("mesh_prefix") or "MH", get_zone(s.get("time_zone", ""))
+        alert = {"event": "still_down", "monitor": messages.monitor_vars(m), "reason": m.get("last_msg") or ""}
+        ctx = alert_context(
+            [alert | {"duration": took, "since": messages.clock(m["started"], tz)}], s["instance_name"], prefix
+        )
         for t in to:
             if t["kind"] in MESH_KINDS:
-                prefix = s.get("mesh_prefix") or "MH"
-                await self.enqueue(
-                    t["id"], fit_bytes(f"{prefix} STILL DOWN {took}: {name}. !ack {name}", int(s["mesh_max_bytes"]))
-                )
+                body = fit_bytes(f"{prefix} STILL DOWN {took}: {name}. !ack {name}", int(s["mesh_max_bytes"]))
+                await self.enqueue(t["id"], (await self._templated(t, ctx, None, body, s))[1])
             else:
                 body = (
                     f"{name} has been down for {took}: {m.get('last_msg') or 'no answer'}. Reminder {step} of {steps}. "
                     f"Acknowledge it on its page in MeshHound, or send !ack {name} over the mesh, to stop reminders."
                 )
-                await self.enqueue(
-                    t["id"],
-                    body,
-                    title=f"{s['instance_name']}: {name} still down",
-                    status="held" if outage else "queued",
-                )
+                title, body = await self._templated(t, ctx, f"{s['instance_name']}: {name} still down", body, s)
+                await self.enqueue(t["id"], body, title=title, status="held" if outage else "queued")
         if to:
             await self.db.log(
                 "alert", f"Reminder {step} of {steps}: {name} still down, sent to {', '.join(t['name'] for t in to)}"
@@ -712,8 +827,21 @@ class Hub:
         s = await self.db.settings()
         quiet = in_quiet_hours(s.get("quiet_hours", ""), tz=get_zone(s.get("time_zone", "")))
         internet_change = any(c.is_internet for c in changes)
+        mons = {m["id"]: m for m in await self.db.all("SELECT id, name, type, config, tags, criticality FROM monitors")}
+        tz, prefix = get_zone(s.get("time_zone", "")), (await self.db.get_setting("mesh_prefix")) or "MH"
         for t in await self.db.all("SELECT * FROM targets WHERE enabled=1"):
             sel = [c for c in changes if CRIT_ORDER.get(c.criticality, 1) >= CRIT_ORDER.get(t["min_criticality"], 1)]
+            # a digest target collects; quiet hours and the outage hold don't apply to it
+            if t["mode"] == "digest" and t["kind"] == "apprise":
+                for c in sel:
+                    await self.db.execute(
+                        "INSERT INTO digest_entries(target_id, ts, monitor_id, name, event, reason, duration) "
+                        "VALUES(?,?,?,?,?,?,?)",
+                        (t["id"], c.ts, c.monitor_id, c.name, c.new, c.msg, c.duration),
+                    )
+                continue
+            if not loads(t["config"]).get("send_up", True):
+                sel = [c for c in sel if c.new != "up"]
             if quiet:
                 sel = [c for c in sel if c.criticality == "critical"]
             if t["kind"] not in MESH_KINDS and s.get("outage_summary", True):
@@ -721,16 +849,73 @@ class Hub:
             sel = fold(sel)
             if not sel:
                 continue
+            ctx = alert_context(alert_list(sel, mons, tz), s["instance_name"], prefix)
             if t["kind"] in MESH_KINDS:
                 if t["mode"] == "outage_only" and not (outage or internet_change):
                     continue
-                body = mesh_text(sel, (await self.db.get_setting("mesh_prefix")) or "MH", int(s["mesh_max_bytes"]))
-                await self.enqueue(t["id"], body)
+                body = mesh_text(sel, prefix, int(s["mesh_max_bytes"]))
+                await self.enqueue(t["id"], (await self._templated(t, ctx, None, body, s))[1])
             else:
                 title, body = long_text(sel)
-                await self.enqueue(
-                    t["id"], body, title=f"{s['instance_name']}: {title}", status="held" if outage else "queued"
+                title, body = await self._templated(t, ctx, f"{s['instance_name']}: {title}", body, s)
+                await self.enqueue(t["id"], body, title=title, status="held" if outage else "queued")
+
+    async def _templated(self, t: dict, ctx: dict, title: str | None, body: str, s: dict) -> tuple[str | None, str]:
+        """The target's templates over the built-in text; a template that fails is logged and the built-in text sent."""
+        title, body, problem = await messages.apply(
+            t["kind"], loads(t["config"]), ctx, title, body, int(s["mesh_max_bytes"])
+        )
+        if problem:
+            log.warning("template of target %s failed (%s); sent the built-in text", t["id"], problem)
+            await self.db.log("alerts", f"{t['name']}: template failed ({problem}); sent the built-in text", "warn")
+        return title, body
+
+    # --- digests (T-312) -------------------------------------------------------
+    DIGEST_CATCH_UP = 12 * 3600  # a digest time missed while MeshHound was off is made up if this recent
+
+    async def send_digests(self, now: float | None = None) -> int:
+        """Send each digest target's summary once its time has come. Returns how many were queued.
+
+        A target's first check only notes the latest time, so collecting starts then. A time missed while MeshHound
+        was off is made up once if it passed within 12 h; an older one is skipped and its alerts go in the next
+        digest. While the internet is down, digests wait (they would otherwise be held and replaced by the outage
+        summary)."""
+        now = time.time() if now is None else now
+        targets = await self.db.all("SELECT * FROM targets WHERE enabled=1 AND mode='digest' AND kind='apprise'")
+        if not targets or await self.internet_down():
+            return 0
+        s = await self.db.settings()
+        tz, queued = get_zone(s.get("time_zone", "")), 0
+        for t in targets:
+            slot, last = messages.last_slot(loads(t["config"]), now, tz), t["digest_sent"]
+            if last is not None and slot <= last:
+                continue
+            await self.db.execute("UPDATE targets SET digest_sent=? WHERE id=?", (slot, t["id"]))
+            if last is None:
+                continue
+            if now - slot > self.DIGEST_CATCH_UP:
+                await self.db.log(
+                    "alerts", f"{t['name']}: digest of {messages.clock(slot, tz)} skipped (MeshHound was off)"
                 )
+                continue
+            entries = await self.db.all("SELECT * FROM digest_entries WHERE target_id=? ORDER BY id", (t["id"],))
+            still = await self.db.all(
+                "SELECT m.name, m.criticality, COALESCE(MIN(i.started), st.since, ?) started FROM monitors m "
+                "JOIN monitor_state st ON st.monitor_id=m.id LEFT JOIN incidents i ON i.monitor_id=m.id AND "
+                "i.ended IS NULL WHERE st.status='down' AND m.paused=0 GROUP BY m.id ORDER BY m.name",
+                (now,),
+            )
+            floor = CRIT_ORDER.get(t["min_criticality"], 1)
+            still = [r for r in still if CRIT_ORDER.get(r["criticality"], 1) >= floor]
+            start = min([last] + [e["ts"] for e in entries])
+            title, body = digest_text(entries, start, now, still, tz)
+            await self.enqueue(t["id"], body, title=f"{s['instance_name']}: {title}")
+            if entries:
+                await self.db.execute(
+                    "DELETE FROM digest_entries WHERE target_id=? AND id<=?", (t["id"], entries[-1]["id"])
+                )
+            queued += 1
+        return queued
 
     async def enqueue(self, target_id: int, body: str, title: str | None = None, status: str = "queued") -> int:
         oid = await enqueue(self.db, target_id, body, title, status)

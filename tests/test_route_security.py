@@ -84,6 +84,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/alerts"): (ADMIN, ("/alerts",)),
     ("POST", "/alerts/settings"): (ADMIN, ("/alerts/settings",)),
     ("POST", "/targets/new"): (ADMIN, ("/targets/new",)),
+    ("POST", "/targets/preview"): (ADMIN, ("/targets/preview",)),
     ("POST", "/targets/{tid}/{action}"): (
         ADMIN,
         ("/targets/{tid}/edit", "/targets/{tid}/delete", "/targets/{tid}/test", "/targets/{tid}/reveal"),

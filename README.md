@@ -374,6 +374,36 @@ default.
 - Mesh reminders never use the last message of the hourly limit, and after a restart only the latest missed reminder
   goes out.
 
+## Message templates
+Each alert target can use its own wording. Open the target on the **Alerts** page and expand **Message template**:
+Apprise targets have a title and a body, mesh targets one short text. Leave a field blank for the built-in text.
+Templates use Jinja syntax in a locked-down sandbox and see only these names:
+
+- `event`: `down`, `up`, `still_down` (a reminder) or `test`
+- `monitor`: `name`, `type`, `tags` (a list), `criticality`, `url` and `host` (never a password, token or query)
+- `reason`, `duration` (how long it was down, on `up` and `still_down`), `since` (in the alert time zone)
+- `instance`, `prefix` (the mesh prefix), and for grouped alerts `count`, `downs`, `ups` and `alerts` (each with the
+  same fields)
+
+```
+{{ prefix }} {{ event|upper }}: {{ monitor.name }}{% if count > 1 %} (+{{ count - 1 }}){% endif %}
+{% for a in alerts %}{{ a.event|upper }} {{ a.monitor.name }} {{ a.reason }}{{ " after " ~ a.duration if a.duration }}
+{% endfor %}
+```
+
+**Preview** shows the message for two sample alerts, and for the mesh how many bytes it takes; mesh text is cut to the
+mesh message size. A template with a mistake (an unknown name included) can't be saved. If one still fails when an
+alert goes out, the built-in text is sent instead and the event log says why, so no alert is lost. Templates are
+limited to 1,000 characters and a short running time. **Send test** uses the sample alerts with `event` = `test`.
+
+**UP messages** can be turned off per target: it then only hears when something goes down.
+
+**Digests:** set an Apprise target's **When** to *Collect into a daily or weekly digest*, and pick the time (and the
+day for weekly). Its alerts are collected instead of sent, then one summary goes out: how many went down and came back,
+each monitor's downtime, and what is still down. Digests are for Apprise targets only; a summary doesn't fit in a mesh
+message. If MeshHound was off at digest time, the digest goes out when it starts, if that is within 12 hours;
+otherwise its alerts go in the next one. While the internet is down a digest waits.
+
 ## Asking MeshHound from the mesh
 Send `!status` and MeshHound answers with one line, like `MH: 12 OK, DOWN: NAS, Printer`. Turn it on under
 **Alerts → Rules**:

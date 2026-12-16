@@ -25,10 +25,10 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, backup, configio, maintenance, mqtt_out
+from .. import __version__, auth, backup, configio, maintenance, messages, mqtt_out
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, seal_secrets
-from ..core import CRIT_ORDER, Hub, human_duration
+from ..core import CRIT_ORDER, Hub, human_duration, preview
 from ..db import DB, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config, secret_fields
@@ -115,7 +115,11 @@ def is_https(request: Request) -> bool:
     return request.url.scheme == "https"
 
 
-TARGET_MODES = {"always": "Always", "outage_only": "Only while the internet is down"}
+TARGET_MODES = {
+    "always": "Always",
+    "outage_only": "Only while the internet is down",
+    "digest": "Collect into a daily or weekly digest (Apprise only)",
+}
 UPTIME_SPANS = (("24 hours", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90))
 INCIDENT_LIMIT = 500  # rows on the incident timeline
 
@@ -964,7 +968,7 @@ def create_app(
             if url == "":
                 return go(back, "Enter the Apprise URL.")
         if kind == "apprise" and url is None:
-            cfg = loads(old["config"])
+            cfg = {"url": loads(old["config"])["url"]}
         elif kind == "apprise":
             from .. import notify
 
@@ -976,6 +980,14 @@ def create_app(
             cfg = {"url": db.vault.seal(url)}
         crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
         mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
+        if mode == "digest" and kind != "apprise":
+            return go(back, "Digests go to Apprise targets only: a summary doesn't fit in a mesh message.")
+        extra = target_extras(kind, f)
+        if isinstance(extra, str):
+            return go(back, extra)
+        if err := (await preview(kind, extra, await db.settings())).get("error"):
+            return go(back, f"Not saved. {err}")
+        cfg |= extra
         if tid:
             await db.execute(
                 "UPDATE targets SET name=?, kind=?, config=?, min_criticality=?, mode=?, enabled=? WHERE id=?",
@@ -988,6 +1000,34 @@ def create_app(
             )
         await db.log("admin", f"{u['username']} saved alert target '{name}'")
         return go(back, "Target saved. Use Test to try it.")
+
+    def target_extras(kind: str, f: dict) -> dict | str:
+        """Templates, the UP-message choice and the digest time from the target form (T-312), or what's wrong."""
+        keys = messages.FIELDS["apprise" if kind == "apprise" else "mesh"]
+        extra: dict[str, Any] = {k: (f.get(k) or "").replace("\r\n", "\n").strip() for k in keys}
+        extra["send_up"] = f.get("send_up") != "off"
+        if kind == "apprise":
+            at, day = (f.get("digest_at") or "08:00").strip(), str(f.get("digest_day") or "0")
+            try:
+                dt.time.fromisoformat(at)
+            except ValueError:
+                return "The digest time looks like 08:00."
+            extra |= {"digest_every": "weekly" if f.get("digest_every") == "weekly" else "daily", "digest_at": at}
+            extra["digest_day"] = int(day) % 7 if day.isdigit() else 0
+        defaults = {"send_up": True, "digest_every": "daily", "digest_at": "08:00", "digest_day": 0}
+        return {k: v for k, v in extra.items() if v != "" and v != defaults.get(k)}  # only what differs is kept
+
+    @app.post("/targets/preview")
+    async def target_preview(request: Request):
+        """The target form's message for sample alerts, as JSON. Saves nothing."""
+        f = await form(request, await user(request, "admin"))
+        kind = f.get("kind")
+        if kind not in TARGET_KINDS:
+            return JSONResponse({"error": "Unknown target kind"}, 400)
+        extra = target_extras(kind, f)
+        if isinstance(extra, str):
+            return JSONResponse({"error": extra}, 400)
+        return await preview(kind, extra, await db_(request).settings())
 
     @app.post("/targets/new")
     async def target_new(request: Request):

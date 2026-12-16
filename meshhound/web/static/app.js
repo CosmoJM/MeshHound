@@ -294,7 +294,16 @@
   const kindSel = document.querySelector("select[data-target-kind]");
   if (kindSel) {
     const show = () => document.querySelectorAll("[data-kind]").forEach(el =>
-      el.hidden = el.dataset.kind !== kindSel.value);
+      el.hidden = !el.dataset.kind.split(" ").includes(kindSel.value));
     kindSel.addEventListener("change", show); show();
   }
+  // message template preview (T-312): rendered on the server with sample alerts; nothing is saved or sent
+  document.querySelectorAll("[data-preview]").forEach(btn => btn.addEventListener("click", async () => {
+    const out = btn.parentElement.querySelector("[data-preview-out]");
+    try {
+      const r = await (await fetch(ROOT + "/targets/preview", { method: "POST", body: new FormData(btn.form), credentials: "same-origin" })).json();
+      const size = r.mesh ? `\n\n${r.bytes} of ${r.limit} bytes${r.bytes > r.limit ? " (cut to fit)" : ""}` : "";
+      out.textContent = r.error ? "Error: " + r.error : (r.title ? r.title + "\n\n" : "") + r.body + size;
+    } catch (e) { out.textContent = "Preview failed: reload the page and try again."; }
+  }));
 })();

@@ -127,6 +127,15 @@ MIGRATIONS: list[str] = [
         id INTEGER PRIMARY KEY, name TEXT NOT NULL, hash TEXT NOT NULL UNIQUE, role TEXT NOT NULL DEFAULT 'viewer',
         created REAL NOT NULL, last_used REAL, created_by TEXT NOT NULL DEFAULT '');
     """,
+    # 13: digests (T-312): alerts a digest target collected, and the last digest time each target has handled
+    """
+    CREATE TABLE digest_entries (
+        id INTEGER PRIMARY KEY, target_id INTEGER NOT NULL REFERENCES targets(id) ON DELETE CASCADE,
+        ts REAL NOT NULL, monitor_id INTEGER, name TEXT NOT NULL, event TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '',
+        duration REAL);
+    CREATE INDEX digest_entries_target ON digest_entries(target_id, id);
+    ALTER TABLE targets ADD COLUMN digest_sent REAL;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
