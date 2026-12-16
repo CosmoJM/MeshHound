@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import logging
 import os
@@ -21,7 +22,7 @@ from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth
+from .. import __version__, auth, maintenance
 from ..core import CRIT_ORDER, Hub, human_duration
 from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
@@ -35,6 +36,17 @@ from .charts import sparkline
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
 COOKIE = "mh_session"
+
+
+def _local_ts(value: str, zone) -> float:
+    """Epoch seconds for a datetime-local value ("2026-12-20T02:00") read in the alert time zone."""
+    try:
+        when = dt.datetime.fromisoformat(value.strip())
+    except ValueError:
+        raise ValueError("Pick when the window starts.") from None
+    if zone is not None:
+        when = when.replace(tzinfo=zone)
+    return when.timestamp()  # a naive time is the server's local time
 
 
 def clock(ts: float | None) -> Markup | str:
@@ -343,6 +355,7 @@ def create_app(
                         "bars",
                         "criticality",
                         "paused",
+                        "maintenance",
                     )
                 }
                 for m in mons
@@ -534,6 +547,7 @@ def create_app(
         if action == "delete":
             await db.execute("DELETE FROM monitors WHERE id=?", (mid,))
             await hub.reload_monitor(mid)
+            await hub.reload_maintenance()  # its own windows went with it
             await db.log("admin", f"{u['username']} deleted monitor '{m['name']}'")
             return go("/", f"Deleted {m['name']}.")
         if action in ("pause", "resume"):
@@ -545,6 +559,95 @@ def create_app(
             hub.check_now(mid)
             return go(f"/monitors/{mid}", "Checking now…")
         raise HTTPException(404)
+
+    # --- maintenance windows (T-302) ----------------------------------------------------------------
+    @app.get("/maintenance", response_class=HTMLResponse)
+    async def maintenance_page(request: Request):
+        u = await user(request)
+        db, hub = db_(request), hub_(request)
+        now = time.time()
+        windows = await db.all(
+            "SELECT w.*, m.name AS monitor_name FROM maintenance w LEFT JOIN monitors m ON m.id=w.monitor_id "
+            "ORDER BY w.starts IS NULL, w.starts, w.id"
+        )
+        for w in windows:
+            w["when"] = maintenance.describe(w)
+            w["active"] = maintenance.is_active(w, now, hub._maint_tz)
+            w["over"] = maintenance.is_over(w, now)
+        tags = sorted(
+            {t.strip() for r in await db.all("SELECT tags FROM monitors") for t in r["tags"].split(",") if t.strip()}
+        )
+        s = await db.settings()
+        return page(
+            request,
+            "maintenance.html",
+            u,
+            windows=windows,
+            monitors=await db.all("SELECT id, name FROM monitors ORDER BY name COLLATE NOCASE"),
+            tags=tags,
+            days=maintenance.DAYS,
+            zone=describe_zone(s.get("time_zone", "")),
+        )
+
+    @app.post("/maintenance/new")
+    async def maintenance_new(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db, hub = db_(request), hub_(request)
+        name = (f.get("name") or "").strip()[:80]
+        scope = f.get("scope") or "all"
+        monitor_id, tag = None, ""
+        try:
+            if not name:
+                raise ValueError("Give the window a name, for example Router firmware update.")
+            if scope.startswith("monitor:"):
+                monitor_id = int(scope.split(":", 1)[1])
+                if not await db.one("SELECT id FROM monitors WHERE id=?", (monitor_id,)):
+                    raise ValueError("That monitor no longer exists.")
+            elif scope.startswith("tag:"):
+                tag = scope.split(":", 1)[1].strip()[:40]
+            if f.get("kind") == "weekly":
+                days = ",".join(d for d in maintenance.DAYS if f.get(f"day_{d}") == "on")
+                if not days:
+                    raise ValueError("Pick at least one day.")
+                start, end = (f.get("start_time") or "").strip(), (f.get("end_time") or "").strip()
+                maintenance.parse_hhmm(start), maintenance.parse_hhmm(end)
+                row = (None, None, days, start, end)
+            else:
+                zone = hub._maint_tz
+                starts = _local_ts(f.get("starts") or "", zone)
+                ends = starts + 60 * max(1, min(7 * 24 * 60, int(f.get("minutes") or 60)))
+                row = (starts, ends, "", "", "")
+        except ValueError as e:
+            return go("/maintenance", str(e) or "Check the times.")
+        await db.execute(
+            "INSERT INTO maintenance(name, starts, ends, days, start_time, end_time, monitor_id, tag, created) "
+            "VALUES(?,?,?,?,?,?,?,?,?)",
+            (name, *row, monitor_id, tag, time.time()),
+        )
+        await hub.reload_maintenance()
+        await db.log("admin", f"{u['username']} added maintenance window '{name}'")
+        return go("/maintenance", f"Added {name}.")
+
+    @app.post("/maintenance/{wid}/{action}")
+    async def maintenance_action(request: Request, wid: int, action: str):
+        u = await user(request, "admin")
+        await form(request, u)
+        db, hub = db_(request), hub_(request)
+        w = await db.one("SELECT * FROM maintenance WHERE id=?", (wid,))
+        if not w or action not in ("delete", "end"):
+            raise HTTPException(404)
+        if action == "end" and w["starts"] is not None:
+            await db.execute("UPDATE maintenance SET ends=? WHERE id=?", (min(w["ends"], time.time()), wid))
+            msg = f"Ended {w['name']}."
+        else:
+            await db.execute("DELETE FROM maintenance WHERE id=?", (wid,))
+            msg = f"Deleted {w['name']}."
+        await hub.reload_maintenance()
+        await db.log(
+            "admin", f"{u['username']}: maintenance window '{w['name']}' {action}{'ed' if action == 'end' else 'd'}"
+        )
+        return go("/maintenance", msg)
 
     # --- push + webhook API (token auth, no session) -------------------------------------------------
     @app.api_route("/api/push/{token}", methods=["GET", "POST"])
@@ -663,6 +766,7 @@ def create_app(
             )
         await db.set_setting("quiet_hours", q)
         await db.set_setting("time_zone", zone)
+        await hub_(request).reload_maintenance()  # weekly windows are in this zone
         await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
         await db.set_setting("outage_summary", f.get("outage_summary") == "on")
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
@@ -1259,6 +1363,7 @@ def create_app(
                 await db.set_setting(k, v)
         for new_id, _ in idmap.values():
             await hub.reload_monitor(new_id)
+        await hub.reload_maintenance()
         await db.log("admin", f"{u['username']} imported a config file ({added} monitors)")
         return go(
             "/settings", f"Imported {added} monitor(s). Radio settings are not imported; set them on the Radio page."

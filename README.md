@@ -66,6 +66,16 @@ curl -X POST http://meshhound.lan:8787/api/notify \
 Push monitors work like Kuma's: `GET http://meshhound.lan:8787/api/push/<token>` (add `?status=down&msg=…` to report a
 failure).
 
+## Maintenance windows
+On **Status → Maintenance**, add a window when you know something will go down: a router firmware update, a nightly
+backup that takes the NAS offline. A window is **once** (start and how long) or **every week** (days and a time, which
+can run past midnight), and covers every monitor, the monitors with one tag, or one monitor. Weekly times use the time
+zone under **Alerts → Rules**.
+
+During a window MeshHound keeps checking but sends no alerts for those monitors; the Status page shows which are in
+maintenance. If a monitor is still down when the window ends (or came back up after being down before it), that is
+alerted then, once. Downtime in a window still counts in uptime and incidents.
+
 ## When an alert can't be delivered
 
 Each alert waits in a queue that survives a restart. Under **Alerts → Rules** you can set:

@@ -23,7 +23,7 @@ CHAT = "chat"  # logged in and allowed to chat (admins always are)
 ADMIN = "admin"  # admins only
 SESSION = (USER, CHAT, ADMIN)
 
-# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {token} are filled from the World below.
+# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} are filled from the World below.
 # The static mount is listed as ("MOUNT", prefix).
 ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("MOUNT", "/static"): (PUBLIC, ("/static/style.css",)),
@@ -42,6 +42,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/api/status"): (USER, ("/api/status",)),
     ("GET", "/monitors/{mid}"): (USER, ("/monitors/{mid}",)),
     ("GET", "/radio"): (USER, ("/radio",)),
+    ("GET", "/maintenance"): (USER, ("/maintenance",)),
     ("GET", "/account"): (USER, ("/account",)),
     ("POST", "/account"): (USER, ("/account",)),
     ("POST", "/account/sessions"): (USER, ("/account/sessions",)),
@@ -57,6 +58,8 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
         ADMIN,
         ("/monitors/{mid}/delete", "/monitors/{mid}/pause", "/monitors/{mid}/resume", "/monitors/{mid}/check"),
     ),
+    ("POST", "/maintenance/new"): (ADMIN, ("/maintenance/new",)),
+    ("POST", "/maintenance/{wid}/{action}"): (ADMIN, ("/maintenance/{wid}/delete", "/maintenance/{wid}/end")),
     ("GET", "/alerts"): (ADMIN, ("/alerts",)),
     ("POST", "/alerts/settings"): (ADMIN, ("/alerts/settings",)),
     ("POST", "/targets/new"): (ADMIN, ("/targets/new",)),
@@ -176,10 +179,18 @@ def build_world(client: TestClient, db_path: str, plain_users: bool = True) -> W
         w.login("chatter", "chatter")
     w.call("POST", "/monitors/new", "admin", t, data={"type": "push", "name": "Backup job", "interval": "60"})
     w.call("POST", "/targets/new", "admin", t, data={"kind": "mesh_channel", "name": "Ops", "channel_idx": "0"})
+    w.call(
+        "POST",
+        "/maintenance/new",
+        "admin",
+        t,
+        data={"name": "Backups", "kind": "weekly", "day_sun": "on", "start_time": "02:00", "end_time": "03:00"},
+    )
     ((mid, token),) = w.sql("SELECT id, push_token FROM monitors")
     ((tid,),) = w.sql("SELECT id FROM targets")
     ((uid,),) = w.sql("SELECT id FROM users WHERE username='viewer'")
-    w.ids = {"mid": mid, "tid": tid, "uid": uid, "token": token}
+    ((wid,),) = w.sql("SELECT id FROM maintenance")
+    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token}
     return w
 
 
@@ -211,7 +222,7 @@ def empty(tmp_path_factory):
     """An app before first-run setup: no accounts at all."""
     d = tmp_path_factory.mktemp("empty")
     with TestClient(create_app(str(d / "e.db"), str(d))) as c:
-        yield World(c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "token": "x"})
+        yield World(c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x"})
 
 
 # --- the table matches the app ----------------------------------------------------------------------

@@ -24,8 +24,12 @@
           const el = grid.querySelector(`[data-id="${m.id}"]`);
           if (!el) { location.reload(); return; }
           el.className = "tile " + m.status;
-          el.querySelector(".pill").className = "pill " + m.status;
-          el.querySelector(".pill").textContent = m.status;
+          const pill = el.querySelector("[data-status]");  // not the "critical" pill before it
+          pill.className = "pill " + m.status;
+          pill.textContent = m.status;
+          const maint = el.querySelector("[data-maint]");
+          maint.hidden = !m.maintenance;
+          maint.title = m.maintenance || "";
           el.querySelector(".s").textContent = (m.last_msg || "") + (m.last_ms != null ? ` · ${Math.round(m.last_ms)} ms` : "");
           el.querySelector(".u").textContent = m.uptime24 == null ? "–" : m.uptime24 + "%";
           const bars = el.querySelector(".bars");

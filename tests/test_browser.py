@@ -38,6 +38,7 @@ PAGES = (
     "/monitors/new?type=http",
     "/monitors/new?type=mesh_repeater",
     "/alerts",
+    "/maintenance",
     "/radio",
     "/chat",
     "/events",

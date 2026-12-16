@@ -13,7 +13,7 @@
   <a class="brand" href="/"><img src="/static/mark.png" alt=""><span><span class="m">Mesh</span><span class="h">Hound</span></span></a>
   {% if user %}
   <nav>
-    <a href="/" class="{{ 'on' if path == '/' or path.startswith('/monitors') }}">Status</a>
+    <a href="/" class="{{ 'on' if path == '/' or path.startswith('/monitors') or path.startswith('/maintenance') }}">Status</a>
     {% if user.can_chat or user.role == 'admin' %}<a href="/chat" class="{{ 'on' if path.startswith('/chat') }}">Chat</a>{% endif %}
     <a href="/radio" class="{{ 'on' if path.startswith('/radio') }}">Radio</a>
     {% if user.role == 'admin' %}

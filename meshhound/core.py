@@ -11,6 +11,7 @@ import time
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
+from . import maintenance
 from .db import DB, loads
 from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
 from .radio.manager import RadioManager
@@ -23,7 +24,9 @@ CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
 MESH_KINDS = ("mesh_channel", "mesh_dm")
 STATUS_COMMANDS = ("!status", "status?")
 CHANNEL_STATUS_GAP = 300.0  # seconds between !status answers on one channel (airtime etiquette)
-STATE_COLS = frozenset({"status", "since", "fails", "last_check", "last_ms", "last_msg"})  # monitor_state columns
+STATE_COLS = frozenset(
+    {"status", "since", "fails", "last_check", "last_ms", "last_msg", "alerted"}
+)  # monitor_state columns
 
 
 # ----------------------------------------------------------------------------- formatting
@@ -184,6 +187,8 @@ class Hub:
         self._tasks: dict[int, asyncio.Task] = {}
         self._bg: list[asyncio.Task] = []
         self._pending: list[Change] = []
+        self._maint: list[dict] = []  # maintenance windows, reloaded when they or the time zone change
+        self._maint_tz: dt.tzinfo | None = None
         self._flush_task: asyncio.Task | None = None
         self._outbox_wake = asyncio.Event()
         self._outbox_lock = asyncio.Lock()
@@ -199,6 +204,7 @@ class Hub:
         if not await self.db.get_setting("webhook_token"):
             await self.db.set_setting("webhook_token", secrets.token_urlsafe(24))
         self.nodes = {r["pubkey"]: r for r in await self.db.all("SELECT * FROM mesh_nodes")}
+        await self.reload_maintenance()
         await self._recover_outbox()
         await self.apply_radio_settings()
         for m in await self.db.all("SELECT * FROM monitors"):
@@ -435,7 +441,23 @@ class Hub:
         )
         if new != status and new in ("up", "down"):
             await self._transition(m, status, new, res.msg, now)
+        elif new in ("up", "down") and st.get("alerted", new) != new and not self.maintenance_for(m, now):
+            # it changed during a maintenance window and is still changed now that the window is over
+            await self._alert(m, st["alerted"], new, f"{res.msg} (after maintenance)")
         return retrying
+
+    # --- maintenance windows ---------------------------------------------------
+    async def reload_maintenance(self) -> None:
+        self._maint = await self.db.all("SELECT * FROM maintenance ORDER BY id")
+        self._maint_tz = get_zone(await self.db.get_setting("time_zone") or "")
+
+    def maintenance_for(self, m: dict, now: float | None = None) -> str | None:
+        """The name of a maintenance window covering this monitor now, if any."""
+        now = time.time() if now is None else now
+        for w in self._maint:
+            if maintenance.covers(w, m) and maintenance.is_active(w, now, self._maint_tz):
+                return w["name"]
+        return None
 
     async def _transition(self, m: dict, old: str, new: str, msg: str, now: float) -> None:
         mid = m["id"]
@@ -449,7 +471,15 @@ class Hub:
             if inc:
                 await self.db.execute("UPDATE incidents SET ended=? WHERE id=?", (now, inc["id"]))
                 duration = now - inc["started"]
-        await self.db.log("monitor", f"{m['name']}: {old} → {new} ({msg})", "warn" if new == "down" else "info")
+        window = self.maintenance_for(m, now)
+        note = f"; maintenance '{window}', no alert" if window else ""
+        await self.db.log("monitor", f"{m['name']}: {old} → {new} ({msg}{note})", "warn" if new == "down" else "info")
+        if not window:
+            await self._alert(m, old, new, msg, duration)
+
+    async def _alert(self, m: dict, old: str, new: str, msg: str, duration: float | None = None) -> None:
+        mid = m["id"]
+        await self._upsert_state(mid, alerted=new)
         if old == "pending" and new == "up":
             return  # first good check: nothing to report
         self._pending.append(Change(mid, m["name"], old, new, msg, m["criticality"], m["type"] == "internet", duration))
@@ -976,4 +1006,5 @@ class Hub:
             m["bars"] = [int(c) for c in reversed(m.pop("recent") or "")]  # oldest first
             m["status"] = m["status"] or ("paused" if m["paused"] else "pending")
             m["config"] = json.loads(m["config"])
+            m["maintenance"] = self.maintenance_for(m)
         return mons

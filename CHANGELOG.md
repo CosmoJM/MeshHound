@@ -21,6 +21,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Maintenance windows (Status → Maintenance): once or every week, for every monitor, a tag or one monitor. No alerts
+  during a window; a change that still holds when it ends is alerted then. The Status page marks monitors in
+  maintenance.
 - **MeshCore repeater health** monitor: battery, noise floor, airtime, TX queue and restarts of a repeater or room
   server, read over the mesh with its admin or guest password, with limits for each and charts of the last 7 days on
   the monitor page. It checks every 15 minutes by default (never more often than every 5, with a little jitter), and a
@@ -72,6 +75,7 @@
   summaries stay.
 
 ### Fixed
+- On the Status page, the live refresh no longer overwrote a critical monitor's "critical" label with its status.
 - Bluetooth direct over USB (Bumble) always lets go of the adapter: after a failed connection attempt (it is opened
   again on the next try, so a replugged dongle recovers), when switching to another radio type and when MeshHound
   stops. A scan that finds no radio can no longer be left running. The Radio page only accepts adapter names like

@@ -91,6 +91,17 @@ MIGRATIONS: list[str] = [
         uptime INTEGER, last_snr REAL, last_rssi INTEGER, telemetry TEXT);
     CREATE INDEX node_stats_monitor ON node_stats(monitor_id, ts);
     """,
+    # 7: maintenance windows (T-302); `alerted` is the last state alerts reported, so a change hidden by a window
+    # is alerted once the window is over if it still holds
+    """
+    CREATE TABLE maintenance (
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL, starts REAL, ends REAL,
+        days TEXT NOT NULL DEFAULT '', start_time TEXT NOT NULL DEFAULT '', end_time TEXT NOT NULL DEFAULT '',
+        monitor_id INTEGER REFERENCES monitors(id) ON DELETE CASCADE, tag TEXT NOT NULL DEFAULT '',
+        created REAL NOT NULL);
+    ALTER TABLE monitor_state ADD COLUMN alerted TEXT NOT NULL DEFAULT 'pending';
+    UPDATE monitor_state SET alerted=status WHERE status IN ('up', 'down');
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {

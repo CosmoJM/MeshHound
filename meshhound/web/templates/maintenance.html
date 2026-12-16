@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% block title %}Maintenance · MeshHound{% endblock %}
+{% block content %}
+<h1>Maintenance</h1>
+<p class="muted">During a maintenance window MeshHound keeps checking but sends no alerts for the monitors it covers. If something is still down (or back up) when the window ends, that is alerted then.</p>
+<div class="card">{% if windows %}<table>
+<tr><th>Name</th><th>When</th><th>Covers</th><th></th></tr>
+{% for w in windows %}<tr>
+  <td>{{ w.name }}{% if w.active %} <span class="pill maintenance">now</span>{% elif w.over %} <span class="pill off">over</span>{% endif %}</td>
+  <td>{% if w.starts is not none %}{{ w.starts|clock }} to {{ w.ends|clock }}{% else %}{{ w.when }}{% endif %}</td>
+  <td>{% if w.monitor_id %}<a href="/monitors/{{ w.monitor_id }}">{{ w.monitor_name }}</a>{% elif w.tag %}tag <span class="tag">{{ w.tag }}</span>{% else %}every monitor{% endif %}</td>
+  <td>{% if user.role == 'admin' %}<div class="actions">
+    {% if w.active and w.starts is not none %}<form method="post" action="/maintenance/{{ w.id }}/end"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">End now</button></form>{% endif %}
+    <form method="post" action="/maintenance/{{ w.id }}/delete" data-confirm="Delete {{ w.name }}?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="danger">Delete</button></form>
+  </div>{% endif %}</td>
+</tr>{% endfor %}
+</table>{% else %}<p class="muted">No maintenance windows.</p>{% endif %}</div>
+{% if user.role == 'admin' %}
+<details class="card" {{ 'open' if not windows }}><summary><b>+ Add a window</b></summary>
+<form method="post" action="/maintenance/new">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <label for="mw-name">Name</label><input id="mw-name" name="name" required placeholder="e.g. Router firmware update, Nightly backup">
+  <label for="mw-scope">Covers</label>
+  <select id="mw-scope" name="scope"><option value="all">Every monitor</option>
+    {% for t in tags %}<option value="tag:{{ t }}">Monitors tagged {{ t }}</option>{% endfor %}
+    {% for m in monitors %}<option value="monitor:{{ m.id }}">{{ m.name }}</option>{% endfor %}</select>
+  <label for="mw-kind">How often</label>
+  <select id="mw-kind" name="kind" data-target-kind><option value="once">Once</option><option value="weekly">Every week</option></select>
+  <div data-kind="once"><div class="row">
+    <div><label for="mw-starts">Starts</label><input id="mw-starts" name="starts" type="datetime-local"></div>
+    <div><label for="mw-minutes">Lasts (minutes)</label><input id="mw-minutes" name="minutes" inputmode="numeric" value="60"></div>
+  </div></div>
+  <div data-kind="weekly">
+    <fieldset class="days"><legend>Days</legend>{% for d in days %}<label><input type="checkbox" name="day_{{ d }}">{{ d|capitalize }}</label>{% endfor %}</fieldset>
+    <div class="row">
+      <div><label for="mw-start">From (HH:MM)</label><input id="mw-start" name="start_time" placeholder="02:00"></div>
+      <div><label for="mw-end">To (HH:MM)</label><input id="mw-end" name="end_time" placeholder="03:00"></div>
+    </div>
+    <div class="help">An end before the start runs past midnight. </div>
+  </div>
+  <div class="help">Times are in {{ zone }} (change it under Alerts → Rules).</div>
+  <div class="actions"><button class="primary">Add window</button></div>
+</form>
+</details>
+{% endif %}
+{% endblock %}
