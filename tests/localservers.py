@@ -5,11 +5,13 @@ import json
 
 
 class HttpStub:
-    """A tiny HTTP/1.1 server: GET answers with `status`; POST bodies are recorded (the Apprise json:// capture)."""
+    """A tiny HTTP/1.1 server: GET answers with `status`; POST bodies are recorded and answered with
+    `post_status` (the Apprise json:// capture)."""
 
     def __init__(self):
         self.status = 200
         self.status_for = None  # optional path -> status
+        self.post_status = 200
         self.posts: list[dict] = []
         self.port = 0
         self._server: asyncio.Server | None = None
@@ -34,7 +36,7 @@ class HttpStub:
             body = await r.readexactly(int(headers.get("content-length") or 0))
             if request.startswith(b"POST"):
                 self.posts.append(json.loads(body))
-                status = 200
+                status = self.post_status
             else:
                 path = request.split()[1].decode()
                 status = self.status_for(path) if self.status_for else self.status

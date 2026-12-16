@@ -522,19 +522,9 @@ class Hub:
 
     @staticmethod
     async def _apprise(url: str, title: str, body: str) -> tuple[bool, str]:
-        import apprise
+        from . import notify
 
-        def go() -> bool:
-            a = apprise.Apprise()
-            if not a.add(url):
-                raise ValueError("Apprise doesn't understand that URL")
-            return bool(a.notify(body=body, title=title))
-
-        try:
-            ok = await asyncio.to_thread(go)
-            return ok, "sent" if ok else "service refused the message"
-        except Exception as e:
-            return False, f"{type(e).__name__}: {e}"[:200]
+        return await notify.send(url, title, body)
 
     # --- radio events --------------------------------------------------------
     async def _on_radio_status(self, state: str, detail: str) -> None:

@@ -510,10 +510,13 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             cfg = {"contact": c}
         else:
             url = (f.get("url") or "").strip()
-            import apprise
+            from .. import notify
 
-            if not apprise.Apprise().add(url):
+            ok, why = await notify.check_url(url)
+            if not ok and why == notify.UNKNOWN_URL:
                 return go("/alerts", "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
+            if not ok:
+                return go("/alerts", f"Couldn't check that URL ({why}). Try again.")
             cfg = {"url": url}
         crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
         mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
