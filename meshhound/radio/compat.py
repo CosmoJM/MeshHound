@@ -35,8 +35,22 @@ NEEDED_COMMANDS = (
     "req_telemetry_sync",
     "req_neighbours_sync",
     "send_advert",
+    "set_name",
+    "set_tx_power",
+    "set_coords",
+    "set_manual_add_contacts",
+    "add_contact",
+    "remove_contact",
+    "reset_path",
+    "send_path_discovery_sync",
+    "send_trace",
+    "get_time",
+    "set_time",
+    "get_stats_core",
+    "get_stats_radio",
+    "get_stats_packets",
 )
-NEEDED_METHODS = ("connect", "disconnect", "subscribe", "start_auto_message_fetching")
+NEEDED_METHODS = ("connect", "disconnect", "subscribe", "start_auto_message_fetching", "pop_pending_contact")
 NEEDED_EVENTS = (
     "DISCONNECTED",
     "CHANNEL_MSG_RECV",
@@ -48,6 +62,7 @@ NEEDED_EVENTS = (
     "ERROR",
     "LOGIN_SUCCESS",
     "LOGIN_FAILED",
+    "TRACE_DATA",
 )
 
 

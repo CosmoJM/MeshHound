@@ -13,6 +13,7 @@ from typing import Any
 
 from ..i18n import N_
 from . import compat, links
+from .admin import RadioAdmin
 
 log = logging.getLogger("meshhound.radio")
 DEFAULT_CHANNELS = 8  # older firmware without a channel count in its device info
@@ -60,7 +61,7 @@ def valid_bumble_transport(spec: str) -> bool:
     return bool(TRANSPORT_RE.fullmatch(spec or ""))
 
 
-class RadioManager:
+class RadioManager(RadioAdmin):
     BACKOFF = (5, 10, 20, 40, 80, 160, 300)  # seconds between tries; back to the start after a good connection
     COMMAND_TIMEOUT = 10.0  # the radio's answer to one command
     TCP_CONNECT_TIMEOUT = 30.0  # a Wi-Fi radio that is gone can leave a TCP connect hanging for minutes
@@ -92,6 +93,8 @@ class RadioManager:
         self.channels: list[dict] = []
         self.max_channels = DEFAULT_CHANNELS
         self.device_info: dict = {}
+        self.clock: dict = {}  # what check_clock found on this connection
+        self.stats: dict = {}  # the radio's own counters, read with the battery
         self.library: dict = {}  # installed meshcore version and any warning about it
         self.room_logins: dict[str, float] = {}  # room key prefix (12 hex) -> when we logged in on this link
         self.hint = ""  # what the last error means: permission, busy, missing, stale_bond (see links.classify)
@@ -197,6 +200,7 @@ class RadioManager:
                 await mc.start_auto_message_fetching()
                 self.self_info = dict(mc.self_info or {})
                 await self.refresh()
+                self.clock = await self.check_clock()
                 addr = str(getattr(cx, "address", "") or "").upper()
                 self.address = addr if links.MAC_RE.fullmatch(addr) else self.address
                 self.connected, self.since, self.attempt = True, time.time(), 0
@@ -346,6 +350,7 @@ class RadioManager:
                 self.battery_mv = r.payload.get("level")
             await mc.commands.get_contacts()
             await self._read_device_info(mc)
+            self.stats = await self.read_stats()
             chans = []
             for i in range(self.max_channels):
                 r = await mc.commands.get_channel(i)
@@ -413,6 +418,12 @@ class RadioManager:
             "bw": self.self_info.get("radio_bw"),
             "sf": self.self_info.get("radio_sf"),
             "tx_power": self.self_info.get("tx_power"),
+            "max_tx_power": self.max_tx_power(),
+            "lat": self.self_info.get("adv_lat"),
+            "lon": self.self_info.get("adv_lon"),
+            "auto_add": not self.self_info.get("manual_add_contacts"),
+            "clock": self.clock,
+            "stats": self.stats,
             "battery_mv": self.battery_mv,
             "channels": self.channels,
             "max_channels": self.max_channels,

@@ -179,3 +179,4 @@ svg.mini{width:120px;height:28px;display:block}svg.mini polyline{fill:none;strok
 .map .scale line{stroke:var(--text);stroke-width:2}.map .scale text{fill:var(--text);font-size:.75rem}
 .key{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:var(--muted);vertical-align:middle}
 .key.t2{background:var(--up)}.key.t3{background:var(--pending)}.key.own{background:var(--orange)}
+.menu summary{cursor:pointer;white-space:nowrap}.menu[open]{display:flex;flex-direction:column;gap:.3rem}.menu form button{width:100%}

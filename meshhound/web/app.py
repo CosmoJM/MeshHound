@@ -41,7 +41,7 @@ from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
-from . import api, charts, nodes, wizard
+from . import api, charts, nodes, radio_manage, wizard
 from .charts import sparkline
 from .dashboard import group_monitors
 from .rootpath import RootPathMiddleware, app_path, root_of
@@ -1031,7 +1031,7 @@ def create_app(
         hub = hub_(request)
         return sorted(
             (
-                {"key": pk, "name": c.get("adv_name") or pk[:12], "type": c.get("type")}
+                {"key": pk, "name": c.get("adv_name") or pk[:12], "type": c.get("type"), "route": c.get("out_path_len")}
                 | {"heard": hub.nodes.get(pk.lower(), {})}
                 for pk, c in hub.radio.contacts().items()
             ),
@@ -1225,6 +1225,8 @@ def create_app(
             new_channel=request.query_params.get("secret"),
             ports=ports,
             port_hint=links.port_hint(cfg.get("serial_port", ""), ports) if cfg.get("type") == "serial" else "",
+            pending=hub_(request).radio.pending_contacts(),
+            budget_left=await hub_(request).mesh_budget_left(),
         )
 
     @app.post("/radio/settings")
@@ -1274,9 +1276,18 @@ def create_app(
         u = await user(request, "admin")
         f = await form(request, u)
         radio = hub_(request).radio
-        if action == "advert":
-            ok = await radio.send_advert(flood=f.get("flood") == "1")
-            return go("/radio", _("Advert sent.") if ok else _("Couldn't send: is the radio connected?"))
+        if action == "advert":  # transmits: counted against the hourly mesh budget (T-308)
+            flood = f.get("flood") == "1"
+
+            async def send():
+                return (True, "ok") if await radio.send_advert(flood=flood) else (None, "radio not connected")
+
+            res, why = await hub_(request).radio_transmit(
+                "advert (flood)" if flood else "advert (zero hop)", u["username"], send
+            )
+            if why == "budget":
+                return go("/radio", _("Not sent: the hourly mesh budget is used up. Try again later."))
+            return go("/radio", _("Advert sent.") if res else _("Couldn't send: is the radio connected?"))
         if action == "refresh":
             await radio.refresh()
             return go("/radio", _("Refreshed."))
@@ -2221,6 +2232,7 @@ def create_app(
 
     api.register(app, reader=reader, user=user, form=form, page=page, go=go)
     nodes.register(app, user=user, form=form, page=page, go=go)
+    radio_manage.register(app, user=user, form=form, go=go)
 
     @app.get("/healthz", response_class=PlainTextResponse)
     async def healthz():

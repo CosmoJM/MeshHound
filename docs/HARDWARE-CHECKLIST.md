@@ -88,6 +88,17 @@ the firmware version and board.
   order they come in, and how long a repeater two or three hops away takes to answer.
 - [ ] Map tiles: with OpenStreetMap tiles on, the tiles load from a phone on mobile data and from a desktop browser,
   and the requests carry only this MeshHound's origin as the referrer.
+- [ ] Radio management (T-308): rename the radio, set TX power and a position, then send a flood advert; the MeshCore
+  app on another radio shows the new name and position. A TX power above the radio's reported maximum is refused.
+- [ ] Manual contact adding: with automatic adding off, a new node shows under **waiting to be added** after its
+  advert, and **Add** puts it in the radio's contacts (check in the MeshCore app).
+- [ ] Find a route and Trace (T-308): on a node two or three hops away, the route matches what the MeshCore app finds,
+  and the trace's SNR per hop looks right. Note how long each takes, and whether firmware with 2- or 3-byte path
+  hashes traces (MeshHound refuses 3-byte hashes, which the trace packet can't carry).
+- [ ] Clock: a radio that lost its time (unplugged, no battery) is set on connect, once; a radio a few minutes off is
+  left alone; on a Pi without network time at boot, the radio is left alone and the Radio page says why.
+- [ ] Counters: uptime, airtime, noise floor and packet counts match the MeshCore app's stats. Note the first firmware
+  version that answers them; on older firmware the Counters section should stay hidden.
 
 ## Small boards
 - [ ] Ping (T-209) on Raspberry Pi OS and on the Cloud Key: unprivileged ICMP works without the `ping` command, and an

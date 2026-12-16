@@ -69,6 +69,11 @@ CMD_SEND_LOGIN = 26
 CMD_GET_CHANNEL = 31
 CMD_SET_CHANNEL = 32
 CMD_SEND_BINARY_REQ = 50
+CMD_ADD_UPDATE_CONTACT = 9
+CMD_SEND_TRACE_PATH = 36
+CMD_SET_OTHER_PARAMS = 38
+CMD_PATH_DISCOVERY = 52
+CMD_GET_STATS = 56
 
 REQ_STATUS, REQ_TELEMETRY, REQ_NEIGHBOURS = 0x01, 0x03, 0x06
 
@@ -87,6 +92,9 @@ RESP_DEVICE_INFO = 13
 RESP_CONTACT_MSG_V3 = 16
 RESP_CHANNEL_MSG_V3 = 17
 RESP_CHANNEL_INFO = 18
+RESP_STATS = 24
+PUSH_TRACE_DATA = 0x89
+PUSH_PATH_DISCOVERY = 0x8D
 PUSH_ADVERT = 0x80
 PUSH_NEW_ADVERT = 0x8A  # a new node heard (manual-add mode): the full contact frame
 PUSH_ACK = 0x82
@@ -200,6 +208,14 @@ class FakeCompanion:
         self.path_hash_mode = path_hash_mode
         self.ack_copies = ack_copies  # ACK pushes per acknowledged DM (multi-acks can bring the same one twice)
         self.suggested_timeout_ms = suggested_timeout_ms
+        self.tx_power, self.max_tx_power = 20, 22  # dBm: what it sends at, and the most it allows
+        self.lat = self.lon = 0.0  # its own advertised position (0, 0: none)
+        self.manual_add = False  # True: new nodes wait for the app to add them
+        self.clock_offset = 0  # seconds its clock is off from this computer's
+        self.time_set: list[int] = []  # every time the app set the clock to
+        self.traces: list[bytes] = []  # the path of every trace sent
+        self.path_answers = True  # False: path discoveries and traces get no answer, as when out of range
+        self.stats = {"uptime": 7200, "tx_air": 42, "rx_air": 310, "recv": 1200, "sent": 40}
         self.refuse_commands: set[int] = set()  # command codes answered with ERROR
         self.silent = False  # receive commands but answer none (a half-open link)
         self.contacts: dict[str, Contact] = {}
@@ -423,10 +439,10 @@ class FakeCompanion:
 
     def _self_info(self, w, _args: bytes) -> None:
         payload = (
-            bytes([RESP_SELF_INFO, ADV_CHAT, 22, 22])
+            bytes([RESP_SELF_INFO, ADV_CHAT, self.tx_power, self.max_tx_power])
             + bytes.fromhex(self.public_key)
-            + struct.pack("<ii", 0, 0)
-            + bytes([0, 0, 0, 0])  # multi_acks, adv_loc_policy, telemetry modes, manual_add_contacts
+            + struct.pack("<ii", round(self.lat * 1e6), round(self.lon * 1e6))
+            + bytes([0, 0, 0, int(self.manual_add)])  # multi_acks, adv_loc_policy, telemetry modes, manual add
             + struct.pack("<II", 910525, 62500)  # US preset: 910.525 MHz, 62.5 kHz
             + bytes([7, 5])  # SF7, CR5
             + self.name.encode()
@@ -453,7 +469,84 @@ class FakeCompanion:
         self._write(w, bytes([RESP_BATTERY]) + struct.pack("<HII", self.battery_mv, 128, 1024))
 
     def _time(self, w, _args: bytes) -> None:
-        self._write(w, bytes([RESP_CURRENT_TIME]) + struct.pack("<I", int(time.time())))
+        self._write(w, bytes([RESP_CURRENT_TIME]) + struct.pack("<I", int(time.time()) + self.clock_offset))
+
+    def _set_time(self, w, args: bytes) -> None:
+        t = struct.unpack("<I", args[:4])[0]
+        self.time_set.append(t)
+        self.clock_offset = t - int(time.time())
+        self._ok(w)
+
+    def _set_name(self, w, args: bytes) -> None:
+        self.name = args.decode("utf-8", "replace")
+        self._ok(w)
+
+    def _set_tx_power(self, w, args: bytes) -> None:
+        dbm = struct.unpack("<i", args[:4])[0]
+        if not 1 <= dbm <= self.max_tx_power:
+            self._write(w, bytes([RESP_ERROR, ERR_UNSUPPORTED]))
+            return
+        self.tx_power = dbm
+        self._ok(w)
+
+    def _set_latlon(self, w, args: bytes) -> None:
+        lat, lon = struct.unpack("<ii", args[:8])
+        self.lat, self.lon = lat / 1e6, lon / 1e6
+        self._ok(w)
+
+    def _set_other(self, w, args: bytes) -> None:
+        self.manual_add = bool(args[0])
+        self._ok(w)
+
+    def _add_contact(self, w, args: bytes) -> None:
+        # pubkey(32) type flags path_len path(64) name(32) last_advert lat lon
+        key, kind = args[:32].hex(), args[32]
+        name = args[99:131].rstrip(b"\0").decode("utf-8", "replace")
+        plen = args[34]
+        hops = -1 if plen == 0xFF else plen & 0x3F
+        self.contacts[key] = Contact(key, name, type=kind, out_path_len=hops)
+        self._ok(w)
+
+    def _sent(self, w) -> bytes:
+        self._ack_seq += 1
+        tag = struct.pack("<I", self._ack_seq)
+        self._write(w, bytes([RESP_MSG_SENT, 1]) + tag + struct.pack("<I", self.suggested_timeout_ms))
+        return tag
+
+    def _path_discovery(self, w, args: bytes) -> None:
+        contact = self.contacts.get(args[1:33].hex())
+        if contact is None:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
+            return
+        self._sent(w)
+        if not (self.path_answers and contact.answers):
+            return
+        contact.out_path_len = max(contact.out_path_len, 2)
+        path = bytes([contact.out_path_len]) + bytes(range(1, contact.out_path_len + 1))
+        frame = bytes([PUSH_PATH_DISCOVERY, 0]) + bytes.fromhex(contact.public_key[:12]) + path + path
+        self._later(self.ack_delay, self._push(frame))
+
+    def _trace(self, w, args: bytes) -> None:
+        # tag(4) auth(4) flags(1) path
+        tag, auth, flags, path = args[:4], args[4:8], args[8], args[9:]
+        self.traces.append(path)
+        self._sent(w)
+        if not self.path_answers:
+            return
+        hops = len(path) // (1 << (flags & 3))
+        snrs = bytes(round(snr * 4) & 0xFF for snr in [*([6.25, 4.5, 3.0] * hops)[:hops], 7.0])  # then this radio's
+        frame = bytes([PUSH_TRACE_DATA, 0, len(path), flags]) + tag + auth + path + snrs
+        self._later(self.ack_delay, self._push(frame))
+
+    def _stats(self, w, args: bytes) -> None:
+        st = self.stats
+        if args[0] == 0:
+            body = struct.pack("<HIHB", self.battery_mv, st["uptime"], 0, 0)
+        elif args[0] == 1:
+            body = struct.pack("<hbbII", -115, -90, 26, st["tx_air"], st["rx_air"])
+        else:
+            body = struct.pack("<IIIIIII", st["recv"], st["sent"], 12, st["sent"] - 12, 900, st["recv"] - 900, 3)
+        self._write(w, bytes([RESP_STATS, args[0]]) + body)
 
     def _contacts(self, w, _args: bytes) -> None:
         self._write(w, bytes([RESP_CONTACT_START]) + struct.pack("<I", len(self.contacts)))
@@ -591,7 +684,12 @@ class FakeCompanion:
         CMD_DEVICE_QUERY: _device_info,
         CMD_GET_BATT_AND_STORAGE: _battery,
         CMD_GET_DEVICE_TIME: _time,
-        CMD_SET_DEVICE_TIME: _ok,
+        CMD_SET_DEVICE_TIME: _set_time,
+        CMD_ADD_UPDATE_CONTACT: _add_contact,
+        CMD_SET_OTHER_PARAMS: _set_other,
+        CMD_PATH_DISCOVERY: _path_discovery,
+        CMD_SEND_TRACE_PATH: _trace,
+        CMD_GET_STATS: _stats,
         CMD_GET_CONTACTS: _contacts,
         CMD_RESET_PATH: _reset_path,
         CMD_REMOVE_CONTACT: _remove_contact,
@@ -603,9 +701,9 @@ class FakeCompanion:
         CMD_SEND_BINARY_REQ: _binary_req,
         CMD_SYNC_NEXT_MESSAGE: _sync_next,
         CMD_SEND_SELF_ADVERT: _ok,
-        CMD_SET_ADVERT_NAME: _ok,
-        CMD_SET_RADIO_TX_POWER: _ok,
-        CMD_SET_ADVERT_LATLON: _ok,
+        CMD_SET_ADVERT_NAME: _set_name,
+        CMD_SET_RADIO_TX_POWER: _set_tx_power,
+        CMD_SET_ADVERT_LATLON: _set_latlon,
     }
 
 

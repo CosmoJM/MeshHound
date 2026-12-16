@@ -12,6 +12,11 @@
   <div class="help mono">{{ radio.public_key }}</div>
   {% if radio.model or radio.firmware or radio.protocol is not none %}<div class="help">{{ radio.model or _('Unknown board') }}{% if radio.firmware %} · {{ _("firmware %(version)s", version=radio.firmware) }}{% endif %}{% if radio.protocol is not none %} · {{ _("protocol %(version)s", version=radio.protocol) }}{% endif %} · {{ _("%(n)s channel slots", n=radio.max_channels) }}{% if radio.path_hash_bytes %} · {{ _("%(n)s-byte path hashes", n=radio.path_hash_bytes) }}{% endif %}</div>{% endif %}
   {% if radio.firmware_warning %}<p class="help warn">{{ radio.firmware_warning }}</p>{% endif %}
+  {% set off = human_duration((radio.clock.offset or 0)|abs) %}
+  {% if radio.clock.state == 'ok' %}<p class="help">{{ _("The radio's clock is right.") }}</p>
+  {% elif radio.clock.state == 'synced' %}<p class="help">{{ _("The radio's clock was %(off)s off when it connected, so MeshHound set it from this computer's clock.", off=off) }}</p>
+  {% elif radio.clock.state == 'host_unset' %}<p class="help warn">{{ _("The radio's clock is %(off)s off, but this computer's clock isn't set either, so MeshHound left it alone. Check that this computer gets the time from the network.", off=off) }}</p>
+  {% elif radio.clock.state == 'failed' %}<p class="help warn">{{ _("The radio's clock is %(off)s off and the radio didn't take the new time.", off=off) }}</p>{% endif %}
   {% elif radio.type == 'none' %}<p>{{ _("No radio set up yet. Pick how MeshHound talks to your MeshCore companion radio below.") }}</p>
   {% elif radio.state == 'error' %}<p>{{ _("Can't use the radio:") }} <span class="muted">{{ radio.error }}</span></p>
   {% else %}<p>{{ _("Not connected") }}{% if radio.error %}: <span class="muted">{{ radio.error }}</span>{% endif %}</p>
@@ -21,10 +26,51 @@
   {% if radio.library_warning %}<p class="help warn">{{ radio.library_warning }}</p>{% endif %}
   {% if user.role == 'admin' and radio.connected %}
   <div class="actions">
-    <form method="post" action="{{ root }}/radio/advert"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("Send advert (zero hop)") }}</button></form>
+    <form method="post" action="{{ root }}/radio/advert" data-confirm="{{ _('Send a zero-hop advert? The radio transmits once and only nodes in direct range hear it. It counts against the hourly mesh budget.') }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("Send advert (zero hop)") }}</button></form>
+    <form method="post" action="{{ root }}/radio/advert" data-confirm="{{ _('Send a flood advert? Every repeater that hears it sends it on, so it uses airtime across the whole mesh that everyone shares. Repeaters already advertise on their own; send one only after changing the name or position. It counts against the hourly mesh budget.') }}"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="flood" value="1"><button class="ghost">{{ _("Send flood advert") }}</button></form>
     <form method="post" action="{{ root }}/radio/refresh"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">{{ _("Refresh") }}</button></form>
-  </div>{% endif %}
+  </div>
+  <p class="help">{% trans count=budget_left %}Adverts, route searches and traces transmit. {{ count }} more is allowed this hour.{% pluralize %}Adverts, route searches and traces transmit. {{ count }} more are allowed this hour.{% endtrans %}</p>{% endif %}
 </div>
+
+{% if radio.connected and radio.stats %}{% set st = radio.stats %}
+<h2>{{ _("Counters") }}</h2>
+<div class="card"><div class="row">
+  {% if st.core %}<div><div class="muted">{{ _("Radio up for") }}</div>{{ human_duration(st.core.uptime_secs) }}</div>{% endif %}
+  {% if st.radio %}<div><div class="muted">{{ _("Airtime") }}</div>{{ _("%(tx)s sending, %(rx)s receiving", tx=human_duration(st.radio.tx_air_secs), rx=human_duration(st.radio.rx_air_secs)) }}</div>
+  <div><div class="muted">{{ _("Noise floor") }}</div>{{ st.radio.noise_floor }} dBm</div>
+  <div><div class="muted">{{ _("Last packet") }}</div>RSSI {{ st.radio.last_rssi }} · SNR {{ st.radio.last_snr }} dB</div>{% endif %}
+  {% if st.packets %}<div><div class="muted">{{ _("Packets") }}</div>{{ _("%(rx)s received, %(tx)s sent", rx=st.packets.recv, tx=st.packets.sent) }}</div>
+  <div><div class="muted">{{ _("Flood / direct") }}</div>{{ _("sent %(f)s / %(d)s, received %(fr)s / %(dr)s", f=st.packets.flood_tx, d=st.packets.direct_tx, fr=st.packets.flood_rx, dr=st.packets.direct_rx) }}</div>{% endif %}
+  {% if st.core %}<div><div class="muted">{{ _("Errors") }}</div>{{ st.core.errors }}{% if st.packets and st.packets.recv_errors is not none %} · {{ _("%(n)s bad packets", n=st.packets.recv_errors) }}{% endif %}</div>{% endif %}
+</div><p class="help">{{ _("The radio's own counters since it last started, read when MeshHound connects and every hour.") }}</p></div>
+{% endif %}
+
+{% if radio.connected and user.role == 'admin' %}
+<h2>{{ _("This node") }}</h2>
+<div class="card">
+  <form method="post" action="{{ root }}/radio/node/name"><input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label for="f-node-name">{{ _("Name") }}</label>
+    <div class="actions"><input id="f-node-name" name="name" maxlength="31" value="{{ radio.name or '' }}" translate="no"><button class="ghost">{{ _("Rename") }}</button></div>
+    <div class="help">{{ _("Other nodes see the new name with the next advert.") }}</div>
+  </form>
+  {% if radio.max_tx_power %}
+  <form method="post" action="{{ root }}/radio/node/power"><input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <label for="f-node-power">{{ _("TX power (dBm)") }}</label>
+    <div class="actions"><input id="f-node-power" name="tx_power" type="number" min="1" max="{{ radio.max_tx_power }}" value="{{ radio.tx_power or '' }}"><button class="ghost">{{ _("Set") }}</button></div>
+    <div class="help">{{ _("This radio allows up to %(max)s dBm. More power reaches further but drains the battery faster and adds noise for nearby nodes. Stay within the legal limit where you are.", max=radio.max_tx_power) }}</div>
+  </form>{% endif %}
+  <form method="post" action="{{ root }}/radio/node/position"><input type="hidden" name="csrf" value="{{ user.csrf }}">
+    <div class="row"><div><label for="f-node-lat">{{ _("Latitude") }}</label><input id="f-node-lat" name="lat" inputmode="decimal" value="{{ radio.lat if radio.lat else '' }}"></div>
+    <div><label for="f-node-lon">{{ _("Longitude") }}</label><input id="f-node-lon" name="lon" inputmode="decimal" value="{{ radio.lon if radio.lon else '' }}"></div></div>
+    <div class="help">{{ _("The radio puts this position in every advert, so anyone on the mesh can see where it is. Leave both empty to share none.") }}</div>
+    <div class="actions"><button class="ghost">{{ _("Save position") }}</button>{% if radio.lat or radio.lon %} <button class="ghost" name="clear" value="1">{{ _("Stop sharing a position") }}</button>{% endif %}</div>
+  </form>
+  <form method="post" action="{{ root }}/radio/node/autoadd"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="on" value="{{ '0' if radio.auto_add else '1' }}">
+    <p>{{ _("New nodes are added to the radio's contacts as they're heard.") if radio.auto_add else _("New nodes wait for you to add them.") }} <button class="ghost">{{ _("Add them by hand") if radio.auto_add else _("Add them automatically") }}</button></p>
+  </form>
+</div>
+{% endif %}
 
 {% if radio.connected %}
 <h2>{{ _("Channels") }}</h2>
@@ -42,8 +88,10 @@
 </form></details>{% endif %}
 </div>
 <h2>{{ _("Contacts (%(n)s)", n=contacts|length) }}</h2>
-<div class="card"><div class="table-wrap"><table><tr><th>{{ _("Name") }}</th><th>{{ _("Type") }}</th><th>{{ _("Last heard") }}</th><th>{{ _("Signal") }}</th><th>{{ _("Key") }}</th></tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:_('companion'),2:_('repeater'),3:_('room'),4:_('sensor')}.get(c.type, c.type) }}</td><td>{{ c.heard.last_heard|ago }}</td><td>{% if c.heard.snr is not none %}SNR {{ c.heard.snr }} dB{% endif %}{% if c.heard.rssi is not none %} · RSSI {{ c.heard.rssi }}{% endif %}{% if c.heard.path_len is not none %} · {% trans count=c.heard.path_len %}{{ count }} hop{% pluralize %}{{ count }} hops{% endtrans %}{% endif %}</td><td class="mono">{{ c.key[:16] }}…</td></tr>{% endfor %}</table></div>
+<div class="card"><div class="table-wrap"><table><tr><th>{{ _("Name") }}</th><th>{{ _("Type") }}</th><th>{{ _("Last heard") }}</th><th>{{ _("Signal") }}</th><th>{{ _("Key") }}</th>{% if user.role == 'admin' %}<th>{{ _("Route") }}</th>{% endif %}</tr>{% for c in contacts %}<tr><td>{{ c.name }}</td><td>{{ {1:_('companion'),2:_('repeater'),3:_('room'),4:_('sensor')}.get(c.type, c.type) }}</td><td>{{ c.heard.last_heard|ago }}</td><td>{% if c.heard.snr is not none %}SNR {{ c.heard.snr }} dB{% endif %}{% if c.heard.rssi is not none %} · RSSI {{ c.heard.rssi }}{% endif %}{% if c.heard.path_len is not none %} · {% trans count=c.heard.path_len %}{{ count }} hop{% pluralize %}{{ count }} hops{% endtrans %}{% endif %}</td><td class="mono">{{ c.key[:16] }}…</td>{% if user.role == 'admin' %}<td>{% include "_contact_actions.html" %}</td>{% endif %}</tr>{% endfor %}</table></div>
 <p class="help">{{ _("Last heard is when this MeshHound's radio last received an advert or message from the node.") }}</p>
+{% if pending %}<h3>{% trans count=pending|length %}{{ count }} node waiting to be added{% pluralize %}{{ count }} nodes waiting to be added{% endtrans %}</h3>
+<div class="table-wrap"><table><tr><th>{{ _("Name") }}</th><th>{{ _("Type") }}</th><th>{{ _("Key") }}</th><th></th></tr>{% for c in pending %}<tr><td>{{ c.name }}</td><td>{{ {1:_('companion'),2:_('repeater'),3:_('room'),4:_('sensor')}.get(c.type, c.type) }}</td><td class="mono">{{ c.key[:16] }}…</td><td>{% if user.role == 'admin' %}<form method="post" action="{{ root }}/radio/contacts/{{ c.key }}/add"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost" aria-label="{{ _('Add %(name)s', name=c.name) }}">{{ _("Add") }}</button></form>{% endif %}</td></tr>{% endfor %}</table></div>{% endif %}
 <p class="actions"><a class="btn ghost" href="{{ root }}/nodes">{{ _("Every node heard, with signal trends") }}</a> <a class="btn ghost" href="{{ root }}/nodes/map">{{ _("Map") }}</a></p></div>
 {% endif %}
 

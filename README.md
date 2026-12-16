@@ -383,6 +383,23 @@ hears directly and their SNR, and the map draws a line between those it can plac
 over the mesh, so it asks for confirmation and counts in the hourly mesh budget. When a repeater health monitor
 watches the same repeater, MeshHound logs in with its password first.
 
+## Managing the radio
+Admins can change the radio from the **Radio** page without the MeshCore app:
+
+- **This node:** its name, TX power (up to what the radio says it allows) and the position it advertises. The radio
+  puts that position in every advert, so anyone on the mesh can see it; leave it empty to share none. Choose whether
+  new nodes are added to the contacts as they are heard or wait for an admin to **Add** them.
+- **Contacts:** each contact's stored route. **Find a route** floods one request and the node answers with its route
+  both ways; **Trace** sends one packet along the stored route and back and shows the SNR at every repeater;
+  **Forget the route** makes the next message flood; **Remove** takes it off the radio.
+- **Adverts:** a zero-hop advert reaches only nodes in direct range; a flood advert crosses the whole mesh. Repeaters
+  already advertise every 12 hours, so send one only after changing the name or position.
+
+Adverts, route searches and traces transmit, so each one asks first, says what airtime it uses, and counts in the
+hourly mesh budget; once the budget is used, they wait for the next hour. When MeshHound connects, it reads the
+radio's clock and sets it from its own only when the radio is more than 10 minutes off and this computer's clock has
+been set. **Counters** show the radio's own figures: uptime, airtime sent and received, noise floor and packets.
+
 ## Reminders and on-call
 A critical monitor that stays down with nobody acknowledging it can remind you. Under **Alerts → Rules → Reminders for
 critical outages**, set how often (for example every 30 minutes) and how many reminders at most (1 to 5). Off by

@@ -37,6 +37,14 @@ The big hardening and features release. Highlights:
   budget, logging in with a repeater health monitor's password when there is one). The map joins neighbours it can
   place with a line.
 
+### Radio
+- The Radio page manages the radio (T-308): admins set its name, TX power (limited to what the radio allows) and
+  advertised position, choose whether new nodes are added automatically, add waiting nodes, find routes, trace them,
+  forget a route or remove a contact, and send zero-hop or flood adverts. Everything that transmits asks first,
+  explains the airtime, and counts in the hourly mesh budget.
+- On connect, MeshHound sets the radio's clock only when it is more than 10 minutes off and this computer's clock has
+  been set. The radio's own counters (uptime, airtime, noise floor, packets) show on the Radio page.
+
 ### Fixes
 - MQTT publishing could stop MeshHound from shutting down on Python 3.11 (a cancel lost inside `asyncio.wait_for`).
 - With "reduce motion" turned on, every style change ran as a near-instant transition; transitions are now off.

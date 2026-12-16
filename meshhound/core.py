@@ -9,8 +9,10 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
+from typing import Any
 
 from . import backup, maintenance, messages, webpush
 from .db import DB, loads
@@ -1456,12 +1458,27 @@ class Hub:
             )
             await self.db.conn.commit()
 
+    async def mesh_budget_left(self) -> int:
+        """Messages and radio actions still allowed over the mesh this hour."""
+        s = await self.db.settings()
+        n, _ = await self._mesh_sent_last_hour()
+        return max(0, int(s.get("mesh_budget_per_hour") or 10) - n)
+
+    async def radio_transmit(self, what: str, who: str, run: Callable[[], Awaitable[tuple[Any, str]]]):
+        """A radio action that transmits (T-308): advert, path discovery or trace. Refused when the hourly mesh budget
+        is used up; otherwise run, counted against the budget whether or not an answer came (the airtime was spent),
+        and written to the event log. Returns (the action's result or None, why)."""
+        if await self.mesh_budget_left() <= 0:
+            return None, "budget"
+        res, why = await run()
+        await self._log_tx("radio", {}, what[:60], "sent" if res is not None else f"failed: {why}"[:60])
+        await self.db.log("admin", f"{who}: {what}: {'done' if res is not None else why}")
+        return res, why
+
     async def ask_neighbours(self, pubkey: str, who: str) -> tuple[bool, str]:
         """Ask a repeater for its neighbour list (T-307): one request over the mesh, so it counts against the hourly
         budget. Logs in first with the password of a repeater health monitor for it, when there is one."""
-        s = await self.db.settings()
-        n, _ = await self._mesh_sent_last_hour()
-        if n >= int(s.get("mesh_budget_per_hour") or 10):
+        if await self.mesh_budget_left() <= 0:
             return False, "budget"
         password = ""
         contact = self.radio.contact_by_prefix(pubkey) or {}

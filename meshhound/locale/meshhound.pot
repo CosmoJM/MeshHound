@@ -9,6 +9,7 @@ msgid_plural "%(count)s events"
 msgstr[0] ""
 msgstr[1] ""
 
+#: meshhound/web/templates/_contact_actions.html
 #: meshhound/web/templates/nodes.html meshhound/web/templates/radio.html
 #, python-format
 msgid "%(count)s hop"
@@ -20,6 +21,13 @@ msgstr[1] ""
 #, python-format
 msgid "%(count)s node heard doesn't advertise a position and isn't shown."
 msgid_plural "%(count)s nodes heard don't advertise a position and aren't shown."
+msgstr[0] ""
+msgstr[1] ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "%(count)s node waiting to be added"
+msgid_plural "%(count)s nodes waiting to be added"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -84,7 +92,17 @@ msgstr ""
 
 #: meshhound/web/templates/radio.html
 #, python-format
+msgid "%(n)s bad packets"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
 msgid "%(n)s channel slots"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "%(n)s hops"
 msgstr ""
 
 #: meshhound/web/templates/base.html
@@ -132,6 +150,11 @@ msgstr ""
 msgid "%(pct)s%% up (%(n)s checks)"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "%(rx)s received, %(tx)s sent"
+msgstr ""
+
 #: meshhound/web/templates/monitor.html
 #, python-format
 msgid "%(s)s s · %(count)s retry"
@@ -147,6 +170,11 @@ msgstr ""
 #: meshhound/web/charts.py
 #, python-format
 msgid "%(start)s to %(end)s UTC"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "%(tx)s sending, %(rx)s receiving"
 msgstr ""
 
 #: meshhound/web/templates/monitor_edit.html
@@ -366,6 +394,15 @@ msgstr ""
 msgid "Actions"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Add"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "Add %(name)s"
+msgstr ""
+
 #: meshhound/web/templates/base.html
 msgid "Add MeshHound to the Home Screen first (below), then turn notifications on there."
 msgstr ""
@@ -390,6 +427,14 @@ msgstr ""
 msgid "Add target"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Add them automatically"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Add them by hand"
+msgstr ""
+
 #: meshhound/web/templates/wizard.html
 msgid "Add ticked monitors"
 msgstr ""
@@ -410,6 +455,10 @@ msgstr ""
 #: meshhound/web/templates/import_result.html
 #, python-format
 msgid "Added (%(n)s)"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+msgid "Added."
 msgstr ""
 
 #: meshhound/web/app.py
@@ -450,6 +499,13 @@ msgstr ""
 msgid "Advert sent."
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "Adverts, route searches and traces transmit. %(count)s more is allowed this hour."
+msgid_plural "Adverts, route searches and traces transmit. %(count)s more are allowed this hour."
+msgstr[0] ""
+msgstr[1] ""
+
 #: meshhound/web/templates/alerts.html
 msgid "After an internet outage, send one summary to each Apprise target instead of every held alert"
 msgstr ""
@@ -459,6 +515,7 @@ msgid "After your password, MeshHound also asks for a 6-digit code from an app o
 msgstr ""
 
 #: meshhound/web/app.py meshhound/web/templates/monitor.html
+#: meshhound/web/templates/radio.html
 msgid "Airtime"
 msgstr ""
 
@@ -901,6 +958,21 @@ msgstr ""
 msgid "Copy token"
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't add it: %(why)s"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't change it: %(why)s"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't change the TX power: %(why)s"
+msgstr ""
+
 #: meshhound/web/app.py
 #, python-format
 msgid "Couldn't check that URL (%(why)s)."
@@ -931,6 +1003,21 @@ msgstr ""
 msgid "Couldn't read that config file (%(error)s). Nothing after the error was imported."
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't remove it: %(why)s"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't rename the radio: %(why)s"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't reset it: %(why)s"
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "Couldn't restore: a file couldn't be written (is the disk full?). Nothing was changed."
 msgstr ""
@@ -941,6 +1028,11 @@ msgstr ""
 
 #: meshhound/web/app.py
 msgid "Couldn't send: is the radio connected?"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Couldn't set the position: %(why)s"
 msgstr ""
 
 #: meshhound/web/templates/base.html
@@ -954,6 +1046,10 @@ msgstr ""
 
 #: meshhound/web/app.py
 msgid "Couldn't write the snapshot."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Counters"
 msgstr ""
 
 #: meshhound/web/templates/maintenance.html
@@ -1170,8 +1266,16 @@ msgstr ""
 msgid "Enter the Apprise URL."
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+msgid "Enter the TX power in dBm."
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "Enter the adapter as usb:0, usb:0CF3:3004 or serial:/dev/ttyUSB0."
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+msgid "Enter the latitude and longitude as numbers, e.g. 45.123 and -100.456."
 msgstr ""
 
 #: meshhound/web/app.py
@@ -1190,6 +1294,10 @@ msgstr ""
 #: meshhound/web/templates/base.html
 #, python-format
 msgid "Error: %(why)s"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Errors"
 msgstr ""
 
 #: meshhound/web/templates/audit.html meshhound/web/templates/events.html
@@ -1249,6 +1357,15 @@ msgstr ""
 msgid "Filter"
 msgstr ""
 
+#: meshhound/web/templates/_contact_actions.html
+msgid "Find a route"
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+#, python-format
+msgid "Find a route to %(name)s? The radio floods one request across the mesh and the node answers along the way back, using airtime everyone shares. It counts against the hourly mesh budget."
+msgstr ""
+
 #: meshhound/web/templates/dashboard.html
 #, python-format
 msgid "Finish setting up MeshHound: <a href=\"%(root)s/setup/%(setup)s\">continue setup</a>"
@@ -1262,6 +1379,10 @@ msgstr ""
 msgid "First, create the <b>admin</b> account. You can add family members as regular users later."
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Flood / direct"
+msgstr ""
+
 #: meshhound/web/templates/settings.html
 msgid "For everyone who uses this MeshHound. Mesh and Apprise alerts and the event log stay in English."
 msgstr ""
@@ -1272,6 +1393,10 @@ msgstr ""
 
 #: meshhound/web/templates/alerts.html
 msgid "For quiet hours and the times in alert messages."
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+msgid "Forget the route"
 msgstr ""
 
 #: meshhound/web/templates/radio.html
@@ -1496,6 +1621,10 @@ msgstr ""
 msgid "Last known status, updated %(ago)s:"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Last packet"
+msgstr ""
+
 #: meshhound/web/templates/base.html
 #, python-format
 msgid "Last updated %(ago)s, can't reach MeshHound."
@@ -1516,6 +1645,10 @@ msgstr ""
 #: meshhound/web/templates/wizard.html
 #, python-format
 msgid "Latest deliveries (<a href=\"%(url)s\">refresh</a>):"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Latitude"
 msgstr ""
 
 #: meshhound/web/templates/account.html
@@ -1599,6 +1732,10 @@ msgstr ""
 
 #: meshhound/web/app.py
 msgid "Logged out."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Longitude"
 msgstr ""
 
 #: meshhound/web/templates/login.html
@@ -1825,6 +1962,22 @@ msgstr ""
 msgid "New API token"
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+msgid "New nodes are added to contacts as they're heard."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "New nodes are added to the radio's contacts as they're heard."
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+msgid "New nodes wait below."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "New nodes wait for you to add them."
+msgstr ""
+
 #: meshhound/web/templates/account.html
 msgid "New password"
 msgstr ""
@@ -1864,6 +2017,11 @@ msgstr ""
 
 #: meshhound/web/templates/_radio_connection.html
 msgid "No USB serial device found. Plug the radio in, then reload."
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "No answer: %(why)s"
 msgstr ""
 
 #: meshhound/web/templates/_history.html
@@ -1937,6 +2095,11 @@ msgstr ""
 msgid "No snapshots yet."
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "No stored route to %(name)s yet. Find a route first."
+msgstr ""
+
 #: meshhound/web/api.py
 msgid "No such monitor"
 msgstr ""
@@ -1963,6 +2126,7 @@ msgid "Nodes heard"
 msgstr ""
 
 #: meshhound/web/app.py meshhound/web/templates/monitor.html
+#: meshhound/web/templates/radio.html
 msgid "Noise floor"
 msgstr ""
 
@@ -2008,7 +2172,7 @@ msgstr ""
 msgid "Not sent: %(why)s"
 msgstr ""
 
-#: meshhound/web/nodes.py
+#: meshhound/web/app.py meshhound/web/nodes.py meshhound/web/radio_manage.py
 msgid "Not sent: the hourly mesh budget is used up. Try again later."
 msgstr ""
 
@@ -2131,8 +2295,16 @@ msgstr ""
 msgid "Other"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Other nodes see the new name with the next advert."
+msgstr ""
+
 #: meshhound/web/templates/settings.html
 msgid "POST a message and MeshHound relays it to your mesh targets, e.g. from Home Assistant, Uptime Kuma or a script:"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Packets"
 msgstr ""
 
 #: meshhound/web/app.py
@@ -2241,6 +2413,14 @@ msgstr ""
 msgid "Position"
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+msgid "Position cleared."
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+msgid "Position saved: the next advert shares it."
+msgstr ""
+
 #: meshhound/web/templates/nodes_map.html
 msgid "Positions are only what each node advertises itself. MeshHound never works one out."
 msgstr ""
@@ -2321,6 +2501,10 @@ msgstr ""
 msgid "Radio settings are not imported; set them on the Radio page."
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Radio up for"
+msgstr ""
+
 #: meshhound/web/templates/dashboard.html meshhound/web/templates/wizard.html
 msgid "Radio:"
 msgstr ""
@@ -2384,8 +2568,14 @@ msgstr ""
 msgid "Reminders for critical outages"
 msgstr ""
 
+#: meshhound/web/templates/_contact_actions.html
 #: meshhound/web/templates/account.html
 msgid "Remove"
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+#, python-format
+msgid "Remove %(name)s from the radio's contacts? Messages to it stop until it is heard and added again."
 msgstr ""
 
 #: meshhound/web/templates/radio.html
@@ -2396,8 +2586,21 @@ msgstr ""
 msgid "Remove the saved password"
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Removed %(name)s."
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "Removed."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Rename"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+msgid "Renamed. Other nodes see the new name with the radio's next advert."
 msgstr ""
 
 #: meshhound/web/templates/monitor.html
@@ -2497,6 +2700,25 @@ msgstr ""
 msgid "Rooms often use the guest password <span class=\"mono\">hello</span>."
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Route"
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+#, python-format
+msgid "Route and contact actions for %(name)s"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Route forgotten: the next message to %(name)s floods and finds a new one."
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Route to %(name)s: %(out)s there, %(back)s back."
+msgstr ""
+
 #: meshhound/web/wizard.py
 msgid "Router/gateway"
 msgstr ""
@@ -2553,6 +2775,10 @@ msgstr ""
 
 #: meshhound/web/templates/wizard.html
 msgid "Save it somewhere safe now: MeshHound won't show it again. Without the key, nobody else in range can read the channel."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Save position"
 msgstr ""
 
 #: meshhound/web/templates/alerts.html
@@ -2637,6 +2863,14 @@ msgid "Send"
 msgstr ""
 
 #: meshhound/web/templates/radio.html
+msgid "Send a flood advert? Every repeater that hears it sends it on, so it uses airtime across the whole mesh that everyone shares. Repeaters already advertise on their own; send one only after changing the name or position. It counts against the hourly mesh budget."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Send a zero-hop advert? The radio transmits once and only nodes in direct range hear it. It counts against the hourly mesh budget."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
 msgid "Send advert (zero hop)"
 msgstr ""
 
@@ -2654,6 +2888,10 @@ msgstr ""
 
 #: meshhound/web/templates/alerts.html
 msgid "Send each reminder to the alert targets again"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Send flood advert"
 msgstr ""
 
 #: meshhound/web/templates/account.html meshhound/web/templates/alerts.html
@@ -2688,6 +2926,10 @@ msgstr ""
 
 #: meshhound/web/app.py
 msgid "Session logged out."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "Set"
 msgstr ""
 
 #: meshhound/configfile.py meshhound/web/templates/monitor_edit.html
@@ -2837,6 +3079,10 @@ msgstr ""
 msgid "Status:"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "Stop sharing a position"
+msgstr ""
+
 #: meshhound/web/wizard.py
 msgid "Suggested monitors"
 msgstr ""
@@ -2847,6 +3093,15 @@ msgstr ""
 
 #: meshhound/web/templates/_target_common.html
 msgid "Sunday"
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "TX power (dBm)"
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "TX power set to %(dbm)s dBm."
 msgstr ""
 
 #: meshhound/web/templates/base.html
@@ -2930,6 +3185,10 @@ msgstr ""
 msgid "That monitor no longer exists."
 msgstr ""
 
+#: meshhound/web/radio_manage.py
+msgid "That node isn't in the radio's contacts any more."
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "That session had already ended."
 msgstr ""
@@ -2983,6 +3242,33 @@ msgstr ""
 msgid "The radio isn't connected: you can read history, but sending won't work."
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "The radio puts this position in every advert, so anyone on the mesh can see where it is. Leave both empty to share none."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "The radio's clock is %(off)s off and the radio didn't take the new time."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "The radio's clock is %(off)s off, but this computer's clock isn't set either, so MeshHound left it alone. Check that this computer gets the time from the network."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "The radio's clock is right."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "The radio's clock was %(off)s off when it connected, so MeshHound set it from this computer's clock."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+msgid "The radio's own counters since it last started, read when MeshHound connects and every hour."
+msgstr ""
+
 #: meshhound/web/nodes.py
 #, python-format
 msgid "The repeater reports %(n)s neighbours."
@@ -3017,8 +3303,17 @@ msgstr ""
 msgid "This is the token <b>%(name)s</b>. Copy it now: MeshHound keeps only a fingerprint of it and can't show it again."
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+msgid "This node"
+msgstr ""
+
 #: meshhound/web/app.py
 msgid "This page can't be used that way."
+msgstr ""
+
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "This radio allows up to %(max)s dBm. More power reaches further but drains the battery faster and adds noise for nearby nodes. Stay within the legal limit where you are."
 msgstr ""
 
 #: meshhound/web/templates/wizard.html
@@ -3119,6 +3414,20 @@ msgid "Too many wrong passwords: wait %(num)s minute."
 msgid_plural "Too many wrong passwords: wait %(num)s minutes."
 msgstr[0] ""
 msgstr[1] ""
+
+#: meshhound/web/templates/_contact_actions.html
+msgid "Trace"
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+#, python-format
+msgid "Trace the route to %(name)s? One packet goes along the stored route and back, and each repeater adds the signal it heard. It counts against the hourly mesh budget."
+msgstr ""
+
+#: meshhound/web/radio_manage.py
+#, python-format
+msgid "Trace to %(name)s came back. SNR along the way: %(snr)s"
+msgstr ""
 
 #: meshhound/web/templates/alerts.html
 msgid "Tries per alert"
@@ -3530,6 +3839,10 @@ msgstr ""
 msgid "day"
 msgstr ""
 
+#: meshhound/web/radio_manage.py meshhound/web/templates/_contact_actions.html
+msgid "direct"
+msgstr ""
+
 #: meshhound/i18n.py
 msgid "down"
 msgstr ""
@@ -3586,6 +3899,10 @@ msgstr ""
 #: meshhound/web/templates/radio.html
 #, python-format
 msgid "firmware %(version)s"
+msgstr ""
+
+#: meshhound/web/templates/_contact_actions.html
+msgid "flood"
 msgstr ""
 
 #: meshhound/i18n.py
@@ -3791,6 +4108,11 @@ msgstr ""
 msgid "sent"
 msgstr ""
 
+#: meshhound/web/templates/radio.html
+#, python-format
+msgid "sent %(f)s / %(d)s, received %(fr)s / %(dr)s"
+msgstr ""
+
 #: meshhound/web/templates/alerts.html
 msgid "server time"
 msgstr ""
@@ -3834,7 +4156,7 @@ msgstr ""
 msgid "this one"
 msgstr ""
 
-#: meshhound/i18n.py meshhound/web/nodes.py
+#: meshhound/i18n.py meshhound/web/nodes.py meshhound/web/radio_manage.py
 msgid "unknown"
 msgstr ""
 
