@@ -417,3 +417,21 @@ async def test_state_upsert_refuses_unknown_columns(hub):
     """Column names go into the SQL text, so only the known ones are accepted."""
     with pytest.raises(ValueError):
         await hub._upsert_state(1, **{"status": "up", "status=1; --": 0})
+
+
+async def test_dashboard_bars_are_the_last_30_results_oldest_first(hub):
+    import random
+
+    db = hub.db
+    a = await add_monitor(db, "A")
+    b = await add_monitor(db, "B")
+    await add_monitor(db, "No results yet")
+    now = time.time()
+    rows = [(a, now - i, i % 3 != 0) for i in range(40)] + [(b, now - i, i < 5) for i in range(10)]
+    random.Random(1).shuffle(rows)  # inserted out of time order
+    for mid, ts, ok in rows:
+        await db.execute("INSERT INTO results(monitor_id, ts, ok, ms, msg) VALUES(?,?,?,?,'')", (mid, ts, ok, 1.0))
+    bars = {m["name"]: m["bars"] for m in await hub.dashboard()}
+    assert bars["A"] == [int(i % 3 != 0) for i in reversed(range(30))]
+    assert bars["B"] == [int(i < 5) for i in reversed(range(10))]
+    assert bars["No results yet"] == []

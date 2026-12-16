@@ -591,9 +591,14 @@ class Hub:
 
     # --- dashboard data ------------------------------------------------------
     async def dashboard(self) -> list[dict]:
+        # One query for every monitor and its last 30 results (newest first, read through the (monitor_id, ts)
+        # index), instead of one query per monitor, which queued behind the checks' writes with many monitors.
         mons = await self.db.all(
-            "SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg FROM monitors m "
-            "LEFT JOIN monitor_state s ON s.monitor_id=m.id ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE"
+            "SELECT m.*, s.status, s.since, s.last_check, s.last_ms, s.last_msg, "
+            "(SELECT group_concat(ok, '') FROM "
+            "(SELECT ok FROM results WHERE monitor_id=m.id ORDER BY ts DESC, id DESC LIMIT 30)) recent "
+            "FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id "
+            "ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE"
         )
         day = time.time() - 86400
         stats = {
@@ -606,13 +611,7 @@ class Hub:
             st = stats.get(m["id"], {})
             m["uptime24"] = None if st.get("up") is None else round(st["up"] * 100, 2)
             m["avg_ms"] = None if st.get("ms") is None else round(st["ms"])
-            m["bars"] = [
-                r["ok"]
-                for r in await self.db.all(
-                    "SELECT ok FROM (SELECT ok, ts FROM results WHERE monitor_id=? ORDER BY ts DESC LIMIT 30) ORDER BY ts",
-                    (m["id"],),
-                )
-            ]
+            m["bars"] = [int(c) for c in reversed(m.pop("recent") or "")]  # oldest first
             m["status"] = m["status"] or ("paused" if m["paused"] else "pending")
             m["config"] = json.loads(m["config"])
         return mons
