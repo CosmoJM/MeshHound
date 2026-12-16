@@ -2,6 +2,8 @@
 
 ## Unreleased
 ### Security
+- A reverse proxy on another machine can now be trusted (`--forwarded-allow-ips`), so the session cookie is marked
+  secure behind it too. Before, only a proxy on the same machine was believed.
 - Apprise URLs and the Bluetooth PIN are stored encrypted, with a key file (`secret.key`) in the data folder.
   Existing ones are encrypted when you upgrade. Back up `secret.key` together with the database.
 - The Alerts page no longer shows saved Apprise URLs in full: only their start (`ntfy://…`). Admins can press
@@ -11,6 +13,10 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Optional HTTPS: `--tls` (or `MESHHOUND_TLS=1`) makes a self-signed certificate on first start and prints its
+  fingerprint, also shown under Settings → Connection. `--cert`/`--key` use your own. The Docker healthcheck follows.
+- `--forwarded-allow-ips` (`MESHHOUND_FORWARDED_ALLOW_IPS`): which reverse proxies to believe about https and the
+  client's address. Default `127.0.0.1`, as before.
 - IPv6 for ping and TCP port monitors, and for Internet anchors (`[2606:4700:4700::1111]:53`).
 - Room servers in Chat: rooms on the radio are listed next to people, with a login box (rooms often use the guest
   password `hello`). Posts show their author. **Remember** keeps the password encrypted and logs in again after the

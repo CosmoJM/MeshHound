@@ -73,9 +73,26 @@ these secrets out unless you tick **Include secrets**.
 
 **Uninstall:** `curl -fsSL …/install.sh | sudo bash -s -- --uninstall` (add `--purge` to delete the data and the `meshhound` user too).
 
+## HTTPS
+MeshHound serves plain HTTP by default, which is fine on a home network you trust. Two ways to encrypt it:
+
+**Built in (self-signed).** Start it with `--tls`, or set `MESHHOUND_TLS=1` (systemd: `sudo systemctl edit meshhound`
+and add `Environment=MESHHOUND_TLS=1` under `[Service]`; Docker: add it under `environment:` in `compose.yml`). The
+first start makes a certificate in `<data>/tls/` (needs the `openssl` command, already on Debian, Ubuntu and in the
+Docker image) and prints its SHA-256 fingerprint. Your browser warns the first time because nobody vouched for the
+certificate. Compare the fingerprint in the warning with the one under **Settings → Connection**, then accept it. To
+use your own certificate instead: `--cert fullchain.pem --key privkey.pem` (or `MESHHOUND_TLS_CERT` and
+`MESHHOUND_TLS_KEY`).
+
+**Behind a reverse proxy** (Caddy, nginx, Traefik) that handles HTTPS. Point it at `http://127.0.0.1:8787`. MeshHound
+believes the proxy's `X-Forwarded-Proto` and `X-Forwarded-For` headers only from the addresses in
+`--forwarded-allow-ips` (`MESHHOUND_FORWARDED_ALLOW_IPS`), `127.0.0.1` by default. Add the proxy's address if it runs
+on another machine. Then the login cookie is marked secure and logins are counted against the real client address.
+Caddy example: `meshhound.example.com { reverse_proxy 127.0.0.1:8787 }`.
+
 ## Remote access
 MeshHound listens on your LAN. For access away from home, use a VPN (WireGuard, Tailscale), or put a reverse proxy with
-HTTPS (Caddy, nginx, Traefik) in front. It is not built to be exposed directly to the internet.
+HTTPS in front (see above). It is not built to be exposed directly to the internet.
 
 ## Troubleshooting
 - **Logs:** `journalctl -u meshhound -f`, or Docker: `docker logs -f meshhound`. In the app: **Log**.

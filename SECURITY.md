@@ -11,6 +11,9 @@ MeshHound is meant to run on your **home network or VPN**, not on the open inter
   (`ntfy://…`); admins can show the whole URL, and that is written to the event log.
 - Config downloads leave the secrets out unless you tick "Include secrets". Keep a file with secrets private.
 - If you need remote access, use a VPN (WireGuard, Tailscale) or a reverse proxy with HTTPS and its own login in front.
+- HTTPS is optional: `--tls` makes a self-signed certificate (key readable by MeshHound only), or bring your own. The
+  session cookie is marked secure whenever the page was reached over HTTPS, directly or through a proxy listed in
+  `--forwarded-allow-ips`. Forwarded headers from any other address are ignored.
 
 ## Reporting a vulnerability
 Please don't open a public issue. Use GitHub's **Security → Report a vulnerability** on this repository

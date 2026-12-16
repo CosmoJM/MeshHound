@@ -11,6 +11,12 @@
     <div class="help">The detailed check list on each monitor's page. Uptime doesn't need them.</div></div></div>
   <div class="actions"><button class="primary">Save</button></div>
 </form>
+<h2>Connection</h2>
+<div class="card">
+  {% if https %}<p>You reached MeshHound over <b>HTTPS</b>{% if not tls_fingerprint %} (through a proxy){% endif %}. Passwords and the session cookie are encrypted on the way.</p>
+  {% if tls_fingerprint %}<div class="help">Certificate SHA-256 fingerprint. If your browser warns about the certificate, check that it shows the same:</div><p class="mono" style="word-break:break-all">{{ tls_fingerprint }}</p>{% endif %}
+  {% else %}<p>You reached MeshHound over plain <b>HTTP</b>. That's fine on a home network you trust. To encrypt it, start MeshHound with <span class="mono">--tls</span> (or <span class="mono">MESHHOUND_TLS=1</span>), or put it behind a reverse proxy: see Install.</p>{% endif %}
+</div>
 <h2>Import from Uptime Kuma</h2>
 <form method="post" action="/settings/import-kuma" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">

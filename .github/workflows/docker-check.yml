@@ -142,17 +142,33 @@ jobs:
           docker exec "$CONTAINER" sh -c 'f=/data/.ci-write-test; echo ok > "$f" && [ "$(cat "$f")" = ok ] && rm "$f"'
           echo "The app created its database and can write to /data."
 
+      - name: HTTPS with MESHHOUND_TLS=1 (self-signed certificate, healthcheck over https)
+        run: |
+          set -euo pipefail
+          docker run -d --name "${CONTAINER}-tls" -e MESHHOUND_TLS=1 -p "127.0.0.1:8788:8787" \
+            --health-interval 2s --health-timeout 5s --health-retries 3 "$IMAGE"
+          deadline=$((SECONDS + 120))
+          until [ "$(docker inspect --format '{{.State.Health.Status}}' "${CONTAINER}-tls")" = healthy ]; do
+            [ "$SECONDS" -lt "$deadline" ] || { docker logs "${CONTAINER}-tls"; echo "::error::TLS container never became healthy"; exit 1; }
+            sleep 2
+          done
+          [ "$(curl -ksS --max-time 5 https://127.0.0.1:8788/healthz)" = ok ]
+          docker logs "${CONTAINER}-tls" | grep -q "Certificate SHA-256 fingerprint"
+          docker exec "${CONTAINER}-tls" sh -c 'test "$(stat -c %a /data/tls/key.pem)" = 600'
+          echo "HTTPS works, the certificate was made and its key is private."
+
       - name: Container logs and state on failure
         if: failure()
         run: |
           docker ps -a || true
           docker inspect --format '{{json .State}}' "$CONTAINER" || true
           docker logs --timestamps "$CONTAINER" || true
+          docker logs --timestamps "${CONTAINER}-tls" || true
 
       - name: Clean up
         if: always()
         run: |
-          docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+          docker rm -f "$CONTAINER" "${CONTAINER}-tls" >/dev/null 2>&1 || true
           docker volume rm "$VOLUME" >/dev/null 2>&1 || true
 
   multiarch:

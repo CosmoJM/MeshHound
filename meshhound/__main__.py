@@ -16,6 +16,24 @@ def _data_dir(args) -> str:
     return os.path.abspath(args.data or os.environ.get("MESHHOUND_DATA") or "./data")
 
 
+def _healthcheck() -> int:
+    import ssl
+    import urllib.request
+
+    tls = os.environ.get("MESHHOUND_TLS", "").lower() in ("1", "true", "yes", "on") or os.environ.get(
+        "MESHHOUND_TLS_CERT"
+    )
+    url = f"{'https' if tls else 'http'}://127.0.0.1:{os.environ.get('MESHHOUND_PORT', '8787')}/healthz"
+    # checking our own server on loopback: its certificate is self-signed or names the public host
+    ctx = ssl._create_unverified_context() if tls else None  # nosec B323  # loopback self-check only
+    try:
+        with urllib.request.urlopen(url, timeout=4, context=ctx) as r:  # nosec B310  # fixed local URL
+            return 0 if r.status == 200 else 1
+    except Exception as e:
+        print(f"unhealthy: {e}", file=sys.stderr)
+        return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="meshhound", description="Off-grid monitoring & alerts over MeshCore.")
     p.add_argument("--version", action="version", version=f"MeshHound {__version__}")
@@ -25,9 +43,25 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--host", default=os.environ.get("MESHHOUND_HOST", "0.0.0.0"))  # nosec B104  # LAN service
     s.add_argument("--port", type=int, default=int(os.environ.get("MESHHOUND_PORT", "8787")))
     s.add_argument("--log-level", default=os.environ.get("MESHHOUND_LOG", "info"))
+    s.add_argument(
+        "--tls",
+        action="store_true",
+        default=os.environ.get("MESHHOUND_TLS", "").lower() in ("1", "true", "yes", "on"),
+        help="serve HTTPS with a self-signed certificate made in the data folder",
+    )
+    s.add_argument(
+        "--cert", default=os.environ.get("MESHHOUND_TLS_CERT"), help="your own certificate (PEM); implies --tls"
+    )
+    s.add_argument("--key", default=os.environ.get("MESHHOUND_TLS_KEY"), help="the key for --cert (PEM)")
+    s.add_argument(
+        "--forwarded-allow-ips",
+        default=os.environ.get("MESHHOUND_FORWARDED_ALLOW_IPS", "127.0.0.1"),
+        help="reverse proxies whose X-Forwarded-For/-Proto headers are trusted (comma separated; default 127.0.0.1)",
+    )
     r = sub.add_parser("reset-password", help="set a user's password (e.g. a forgotten admin password)")
     r.add_argument("username")
     sub.add_parser("check-ble", help="scan for MeshCore radios over Bluetooth and exit")
+    sub.add_parser("healthcheck", help="exit 0 if the web app on this machine answers (Docker's HEALTHCHECK)")
     args = p.parse_args(argv)
     data = _data_dir(args)
     os.makedirs(data, mode=0o700, exist_ok=True)
@@ -44,9 +78,38 @@ def main(argv: list[str] | None = None) -> int:
             logging.getLogger(noisy).setLevel(logging.WARNING)
         host = getattr(args, "host", "0.0.0.0")  # nosec B104  # LAN service by design; --host narrows it
         port = getattr(args, "port", 8787)
-        print(f"MeshHound {__version__}: data in {data}; open http://<this-box>:{port}/", flush=True)
-        uvicorn.run(create_app(db_path, data), host=host, port=port, log_level="warning", proxy_headers=True)
+        cert, key = getattr(args, "cert", None), getattr(args, "key", None)
+        tls_kw, print_fp = {}, None
+        if cert or key or getattr(args, "tls", False):
+            from . import tls
+
+            try:
+                if bool(cert) != bool(key):
+                    raise tls.TLSError("--cert and --key go together")
+                if not cert:
+                    cert, key = tls.self_signed(data)
+                tls.check_pair(cert, key)
+                print_fp = tls.fingerprint(cert)
+            except tls.TLSError as e:
+                print(f"HTTPS: {e}", file=sys.stderr)
+                return 2
+            tls_kw = {"ssl_certfile": cert, "ssl_keyfile": key}
+        scheme = "https" if tls_kw else "http"
+        print(f"MeshHound {__version__}: data in {data}; open {scheme}://<this-box>:{port}/", flush=True)
+        if print_fp:
+            print(f"Certificate SHA-256 fingerprint: {print_fp}", flush=True)
+        app = create_app(
+            db_path,
+            data,
+            forwarded_allow_ips=getattr(args, "forwarded_allow_ips", "127.0.0.1"),
+            tls_fingerprint=print_fp,
+        )
+        # proxy headers are handled inside the app (create_app), so the trusted list is tested with it
+        uvicorn.run(app, host=host, port=port, log_level="warning", proxy_headers=False, **tls_kw)
         return 0
+
+    if args.cmd == "healthcheck":
+        return _healthcheck()
 
     if args.cmd == "reset-password":
         from . import auth

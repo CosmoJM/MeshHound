@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from .. import __version__, auth
 from ..core import CRIT_ORDER, Hub, human_duration
@@ -26,6 +27,13 @@ from ..vault import VaultError, mask_url
 
 HERE = os.path.dirname(__file__)
 COOKIE = "mh_session"
+
+
+def is_https(request: Request) -> bool:
+    """Served over HTTPS, directly or through a trusted proxy (the proxy middleware has already applied it)."""
+    return request.url.scheme == "https"
+
+
 TARGET_KINDS = {
     "mesh_channel": "MeshCore channel",
     "mesh_dm": "MeshCore direct message",
@@ -40,7 +48,15 @@ class Redirect(Exception):
         self.url = url
 
 
-def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True) -> FastAPI:
+def create_app(
+    db_path: str,
+    data_dir: str | None = None,
+    start_hub: bool = True,
+    forwarded_allow_ips: str = "127.0.0.1",
+    tls_fingerprint: str | None = None,
+) -> FastAPI:
+    """The web app. `forwarded_allow_ips`: reverse proxies whose X-Forwarded-For/-Proto are believed, so the real
+    client address and https show through (secure cookies, login throttling)."""
     data_dir = data_dir or os.path.dirname(os.path.abspath(db_path))
 
     @asynccontextmanager
@@ -57,6 +73,8 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         await db.close()
 
     app = FastAPI(title="MeshHound", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.add_middleware(ProxyHeadersMiddleware, trusted_hosts=forwarded_allow_ips)
+    app.state.tls_fingerprint = tls_fingerprint
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     tpl.env.globals.update(
@@ -143,7 +161,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             max_age=auth.SESSION_DAYS * 86400,
             httponly=True,
             samesite="lax",
-            secure=request.url.scheme == "https",
+            secure=is_https(request),
         )
         return r
 
@@ -183,7 +201,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             max_age=auth.SESSION_DAYS * 86400,
             httponly=True,
             samesite="lax",
-            secure=request.url.scheme == "https",
+            secure=is_https(request),
         )
         return r
 
@@ -872,7 +890,15 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         u = await user(request, "admin")
         s = await db_(request).settings()
         base = str(request.base_url).rstrip("/")
-        return page(request, "settings.html", u, s=s, notify_url=f"{base}/api/notify")
+        return page(
+            request,
+            "settings.html",
+            u,
+            s=s,
+            notify_url=f"{base}/api/notify",
+            https=is_https(request),
+            tls_fingerprint=request.app.state.tls_fingerprint,
+        )
 
     @app.post("/settings/general")
     async def settings_general(request: Request):

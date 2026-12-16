@@ -25,6 +25,6 @@ ENV MESHHOUND_DATA=/data MESHHOUND_PORT=8787 PYTHONUNBUFFERED=1
 VOLUME /data
 EXPOSE 8787
 USER meshhound
-HEALTHCHECK --interval=60s --timeout=5s CMD python -c "import urllib.request,os;urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"MESHHOUND_PORT\"]}/healthz',timeout=4)"
+HEALTHCHECK --interval=60s --timeout=5s CMD ["meshhound", "healthcheck"]
 ENTRYPOINT ["meshhound"]
 CMD ["serve"]
