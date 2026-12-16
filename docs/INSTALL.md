@@ -28,7 +28,7 @@ It asks two questions: the **web port** (default 8787), and whether to add **Blu
 yes only for boxes whose kernel is too old for BlueZ (it suggests yes on kernels older than 4.9), such as the
 [UniFi Cloud Key Gen1](HARDWARE.md).
 
-Options: `--port 8787`, `--bumble`, `--version v0.1.0`, `--yes` (no questions), `--uninstall [--purge]`.
+Options: `--port 8787`, `--bumble`, `--version v1.0.0`, `--yes` (no questions), `--uninstall [--purge]`.
 To read the script first: `curl -fsSLO https://raw.githubusercontent.com/CosmoJM/meshhound/main/install.sh`.
 
 ### Reproducible installs

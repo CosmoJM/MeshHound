@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12)
+The first stable release. Highlights since 0.2.0:
+- **The mesh itself:** every node the radio hears, with signal history, an offline map of nodes that advertise a
+  position, and a repeater's neighbours.
+- **Manage the radio from its page:** name, TX power, position, contacts, route discovery, traces, and the radio's own
+  counters; the radio's clock is set on connect when it is clearly wrong. Everything that transmits asks first and
+  counts in the hourly mesh budget.
+- **Security:** sign-in forms sent from other websites are refused, the webhook token is accepted only in its header
+  (**move any `?token=` webhook to the `X-MeshHound-Token` header**), and an open `/metrics` hides monitor names.
+- **Small boards:** ping works on kernels older than 4.3 (UniFi Cloud Key Gen1), and SQLite writes less to SD cards.
+- Each version tag now gets a GitHub Release, so the one-line installer installs the latest release, not `main`.
+
 ### Security
 - Sign-in, two-step code and first-admin forms sent by a page on another website are refused (login CSRF), using the
   browser's `Sec-Fetch-Site` header, or `Origin` on older browsers.

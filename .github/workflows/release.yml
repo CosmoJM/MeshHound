@@ -1,0 +1,36 @@
+name: Release
+# A GitHub Release for each version tag, with that version's section of CHANGELOG.md as its notes.
+# The installer installs the latest release; with no release it falls back to main.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to make a release for, e.g. v1.0.0"
+        required: true
+permissions:
+  contents: write # create the release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Notes from CHANGELOG.md
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          python3 scripts/changelog_section.py "${TAG#v}" > notes.md
+          cat notes.md
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --title "MeshHound ${TAG#v}" --notes-file notes.md --verify-tag
+          fi
