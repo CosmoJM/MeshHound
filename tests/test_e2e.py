@@ -150,8 +150,12 @@ async def test_down_and_back_up(lab):
     assert lab.apprise()[1].startswith("UP    NAS after ")
     inc = await lab.db.one("SELECT * FROM incidents")
     assert inc["ended"] is not None and inc["ended"] >= inc["started"]
-    sent = await lab.db.all("SELECT status FROM outbox ORDER BY id")
-    assert [r["status"] for r in sent] == ["sent"] * 4
+
+    # the receiver can get a notification a moment before the sender records it as sent
+    async def all_sent():
+        return [r["status"] for r in await lab.db.all("SELECT status FROM outbox ORDER BY id")] == ["sent"] * 4
+
+    await until(all_sent, what="all four alerts recorded as sent")
     assert len(await lab.db.all("SELECT * FROM mesh_messages WHERE direction='out'")) == 2
 
 
@@ -175,10 +179,15 @@ async def test_internet_outage_holds_apprise_until_it_is_back(lab):
     await lab.anchor.up()
     await lab.wait_status("Internet", "up")
     await until(lambda: any("Camera" in m for m in lab.apprise()), what="held notifications released")
-    released = await lab.db.all(
-        "SELECT o.status FROM outbox o JOIN targets t ON t.id=o.target_id WHERE t.kind='apprise' AND o.body LIKE '%Camera%'"
-    )
-    assert {r["status"] for r in released} == {"sent"}
+
+    async def released():
+        rows = await lab.db.all(
+            "SELECT o.status FROM outbox o JOIN targets t ON t.id=o.target_id "
+            "WHERE t.kind='apprise' AND o.body LIKE '%Camera%'"
+        )
+        return {r["status"] for r in rows} == {"sent"}
+
+    await until(released, what="held notifications recorded as sent")
     log = await lab.db.all("SELECT text FROM events WHERE text LIKE 'internet back%'")
     assert log
 
