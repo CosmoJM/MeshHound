@@ -20,7 +20,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-109 Performance and soak harness | pr | #11, fixes in #12 | `tests/perf/harness.py`, weekly `perf.yml` (30-minute load, 5.5-hour soak with radio drops), install-size check in the installer tests. Baseline in `docs/PERFORMANCE.md`: idle RSS 62 MB, but 85 MB once an Apprise target exists; 190 MB with 200 monitors (a new TLS context per HTTP check); `/api/status` p95 2 s (T-202). #12: one shared TLS context, 95 MB and p95 65 ms with 200 monitors. Install 191 MB (218 MB with Bumble), most of the rest being uv and its Python. |
 
 ## Decisions for the maintainer
-- Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
+- Delete the stray branch that was created automatically and is identical to main (Branches page; it is the one branch without a task number).
 - Settings > Code security: keep CodeQL **default setup** off, or the CodeQL workflow's uploads are rejected. Turning on Dependabot alerts is recommended.
 - Optional: make these required checks for main: lint, test (3.11/3.12/3.13), Smoke test (linux/amd64), Dependency audit, Static analysis, Analyze (python).
 - Alerts: should a monitor that goes down while the monitor it depends on is already down be folded into the parent (no new mesh message) instead of sent on its own? I suggest folding it, since the cause is already known; this would be part of M2.
