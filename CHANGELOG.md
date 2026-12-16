@@ -21,6 +21,11 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- The Status page groups monitors by their first tag (or **Other**), with up/down counts and folding remembered per
+  browser, and an **Ungroup** switch. It has a search box (name, tag or type), sorting (custom order, name, problems
+  first, last change), an **Only problems** filter (down or pending) and a **Compact** view, all remembered per
+  browser. Admins can **Arrange** the cards by dragging or with ↑ ↓ buttons (saved for everyone), and **Select**
+  several to pause or resume them at once; that also works as a plain form without JavaScript.
 - Charts on each monitor's page: response time and uptime bars for 24 hours, 7 days, 30 days or 90 days, with failed
   checks shaded and gaps left open, plus a small table of the average, slowest and 95th percentile. A new
   **Incidents** page shows outages across all monitors for the chosen range, newest first, with a timeline strip per

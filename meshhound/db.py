@@ -117,6 +117,10 @@ MIGRATIONS: list[str] = [
     CREATE INDEX incidents_started ON incidents(started);
     CREATE INDEX incidents_ended ON incidents(ended);
     """,
+    # 11: the dashboard's custom order (T-310); 0 until an admin arranges it, then name decides ties
+    """
+    ALTER TABLE monitors ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {

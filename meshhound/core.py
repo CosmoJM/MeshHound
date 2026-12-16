@@ -1191,7 +1191,7 @@ class Hub:
             "(SELECT group_concat(ok, '') FROM "
             "(SELECT ok FROM results WHERE monitor_id=m.id ORDER BY ts DESC, id DESC LIMIT 30)) recent "
             "FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id "
-            "ORDER BY m.criticality='critical' DESC, m.name COLLATE NOCASE"
+            "ORDER BY m.position, m.criticality='critical' DESC, m.name COLLATE NOCASE"
         )
         stats = await self.uptime(86400)
         for m in mons:

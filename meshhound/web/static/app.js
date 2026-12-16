@@ -18,6 +18,128 @@
     if (t) t.textContent = `${fmtTime(new Date(a * 1000)).slice(0, 16)} to ${fmtTime(new Date((a + Number(r.dataset.span)) * 1000)).slice(0, 16)}${r.dataset.note}`;
   });
   document.querySelectorAll("[data-browser-zone]").forEach(el => { if (zone) el.textContent = ` (${zone})`; });
+  // Dashboard (T-310): search, sort, only problems, compact, remembered group state; admins also arrange and select.
+  const dash = document.querySelector(".dash");
+  let applyDash = () => {};
+  if (dash) {
+    const store = {
+      get: k => { try { return localStorage.getItem("mh." + k); } catch (e) { return null; } },
+      set: (k, v) => { try { localStorage.setItem("mh." + k, v); } catch (e) { /* private mode */ } },
+    };
+    const $ = s => document.querySelector(s);
+    const q = $("[data-dash-q]"), sort = $("[data-dash-sort]"), probs = $("[data-dash-problems]"), compact = $("[data-dash-compact]");
+    const tools = [q, sort, probs.parentElement, compact.parentElement, ...document.querySelectorAll("[data-dash-mode]")];
+    tools.forEach(el => { el.hidden = false; });
+    dash.classList.add("js");
+    const tiles = () => [...dash.querySelectorAll(".tile")];
+    const status = t => t.querySelector("[data-status]").textContent.trim();
+    const RANK = { down: 0, pending: 1, up: 2, paused: 3 };
+    const by = {
+      custom: (a, b) => a.dataset.pos - b.dataset.pos,
+      name: (a, b) => a.dataset.name.localeCompare(b.dataset.name) || by.custom(a, b),
+      status: (a, b) => (RANK[status(a)] ?? 2) - (RANK[status(b)] ?? 2) || by.custom(a, b),
+      change: (a, b) => b.dataset.since - a.dataset.since || by.custom(a, b),
+    };
+    sort.value = store.get("sort") || "custom";
+    if (!by[sort.value]) sort.value = "custom";
+    probs.checked = store.get("problems") === "1";
+    compact.checked = store.get("compact") === "1";
+    const groups = [...dash.querySelectorAll("details.group")];
+    const restoreGroups = () => groups.forEach(g => { g.open = store.get("group." + g.dataset.group) !== "closed"; });
+    // saved on a click, so opening groups for a search below isn't remembered
+    groups.forEach(g => g.querySelector("summary").addEventListener("click", () =>
+      store.set("group." + g.dataset.group, g.open ? "closed" : "open")));
+    restoreGroups();
+    applyDash = () => {
+      dash.classList.toggle("compact", compact.checked);
+      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+      for (const grid of dash.querySelectorAll(".grid")) [...grid.children].sort(by[sort.value]).forEach(t => grid.append(t));
+      let shown = 0;
+      for (const t of tiles()) {
+        const s = status(t);
+        t.hidden = (probs.checked && s !== "down" && s !== "pending") || !words.every(w => t.dataset.search.includes(w));
+        shown += !t.hidden;
+      }
+      for (const g of groups) {
+        const ts = [...g.querySelectorAll(".tile")], n = {};
+        g.hidden = ts.every(t => t.hidden);
+        ts.forEach(t => { const s = status(t); n[s] = (n[s] || 0) + 1; });
+        const keys = Object.keys(RANK).filter(k => n[k]).concat(Object.keys(n).filter(k => !(k in RANK)).sort());
+        g.querySelector("[data-counts]").textContent = keys.map(k => `${n[k]} ${k}`).join(", ");
+      }
+      dash.querySelector("[data-dash-none]").hidden = shown > 0;
+    };
+    q.addEventListener("input", () => { if (q.value.trim()) groups.forEach(g => { g.open = true; }); else restoreGroups(); applyDash(); });
+    sort.addEventListener("change", () => { store.set("sort", sort.value); applyDash(); });
+    probs.addEventListener("change", () => { store.set("problems", probs.checked ? "1" : "0"); applyDash(); });
+    compact.addEventListener("change", () => { store.set("compact", compact.checked ? "1" : "0"); applyDash(); });
+    // Arrange and Select modes (admins): one at a time.
+    const modes = [...document.querySelectorAll("[data-dash-mode]")];
+    modes.forEach(b => b.addEventListener("click", () => {
+      const on = !dash.classList.contains(b.dataset.dashMode);
+      modes.forEach(o => { dash.classList.remove(o.dataset.dashMode); o.setAttribute("aria-pressed", "false"); });
+      dash.classList.toggle(b.dataset.dashMode, on);
+      b.setAttribute("aria-pressed", String(on));
+      const arranging = dash.classList.contains("arranging");
+      if (arranging) { q.value = ""; probs.checked = false; sort.value = "custom"; groups.forEach(g => { g.open = true; }); }
+      [q, sort, probs].forEach(c => { c.disabled = arranging; });
+      tiles().forEach(t => { t.draggable = arranging; });
+      applyDash();
+    }));
+    let saveTimer;
+    const saveOrder = () => {
+      tiles().forEach((t, i) => { t.dataset.pos = i; });
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const body = new FormData(), out = dash.querySelector("[data-dash-saved]");
+        body.set("csrf", dash.dataset.csrf);
+        body.set("ids", tiles().map(t => t.dataset.id).join(","));
+        let ok = false;
+        try { ok = (await fetch("/monitors/order", { method: "POST", body, credentials: "same-origin" })).ok; } catch (e) { ok = false; }
+        out.textContent = ok ? "Saved." : "Couldn't save the order: reload the page and try again.";
+      }, 400);
+    };
+    dash.addEventListener("click", e => {
+      const t = e.target.closest(".tile");
+      if (!t) return;
+      const mv = e.target.closest("[data-move]");
+      if (mv) {
+        const d = Number(mv.dataset.move), other = d < 0 ? t.previousElementSibling : t.nextElementSibling;
+        if (other) { if (d < 0) other.before(t); else other.after(t); mv.focus(); saveOrder(); }
+      } else if (dash.classList.contains("selecting") && !e.target.matches(".pick")) {
+        e.preventDefault();
+        const c = t.querySelector(".pick");
+        c.checked = !c.checked;
+      } else if (dash.classList.contains("arranging")) {
+        e.preventDefault();
+      }
+    });
+    // Drag and drop on desktop, inside one group; the arrows above do the same on phones and from the keyboard.
+    let dragged = null;
+    dash.addEventListener("dragstart", e => {
+      dragged = dash.classList.contains("arranging") ? e.target.closest(".tile") : null;
+      if (!dragged) return;
+      dragged.dataset.dragging = "";
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", dragged.dataset.id);
+    });
+    dash.addEventListener("dragover", e => {
+      const t = e.target.closest && e.target.closest(".tile");
+      if (!dragged || !t || t.parentElement !== dragged.parentElement) return;
+      e.preventDefault();
+      if (t === dragged) return;
+      const list = [...t.parentElement.children];
+      if (list.indexOf(dragged) < list.indexOf(t)) t.after(dragged); else t.before(dragged);
+    });
+    dash.addEventListener("drop", e => { if (dragged) e.preventDefault(); });
+    dash.addEventListener("dragend", () => {
+      if (!dragged) return;
+      delete dragged.dataset.dragging;
+      dragged = null;
+      saveOrder();
+    });
+    applyDash();
+  }
   const grid = document.querySelector("[data-live-dashboard]");
   if (grid) {
     setInterval(async () => {
@@ -29,6 +151,7 @@
           const el = grid.querySelector(`[data-id="${m.id}"]`);
           if (!el) { location.reload(); return; }
           el.className = "tile " + m.status;
+          el.dataset.since = m.since || 0;
           const pill = el.querySelector("[data-status]");  // not the "critical" pill before it
           pill.className = "pill " + m.status;
           pill.textContent = m.status;
@@ -43,6 +166,7 @@
             .concat(m.bars.map(b => b ? "<i></i>" : '<i class="f"></i>'));
           bars.innerHTML = cells.join("");
         }
+        applyDash();
         const ob = document.querySelector("[data-outage]");
         if (ob) ob.hidden = !d.outage;
       } catch (e) { /* offline: try again next tick */ }

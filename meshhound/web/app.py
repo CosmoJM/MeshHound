@@ -33,6 +33,7 @@ from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
 from . import charts
 from .charts import sparkline
+from .dashboard import group_monitors
 
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
@@ -322,14 +323,76 @@ def create_app(
     async def dashboard(request: Request):
         u = await user(request)
         hub = hub_(request)
-        return page(
+        # grouping by tag is a per-browser choice: a link sets it, a cookie remembers it, no JavaScript needed
+        choice = request.query_params.get("groups")
+        grouped = (choice or request.cookies.get("mh_groups", "on")) != "off"
+        monitors = await hub.dashboard()
+        for i, m in enumerate(monitors):
+            m["pos"] = i
+        r = page(
             request,
             "dashboard.html",
             u,
-            monitors=await hub.dashboard(),
+            monitors=monitors,
+            groups=group_monitors(monitors, grouped),
+            grouped=grouped,
             radio=hub.radio.status(),
             outage=await hub.internet_down(),
         )
+        if choice in ("on", "off"):
+            r.set_cookie("mh_groups", choice, max_age=365 * 86400, httponly=True, samesite="lax")
+        return r
+
+    def posted_ids(values: list) -> list[int]:
+        """Monitor ids from a form, in order, once each; anything that isn't a whole number is refused."""
+        ids: list[int] = []
+        for v in values:
+            for part in (p.strip() for p in str(v).split(",")):
+                if not part:
+                    continue
+                if not (part.isascii() and part.isdigit()) or len(part) > 9:
+                    raise HTTPException(400, "Monitor ids must be whole numbers.")
+                ids.append(int(part))
+                if len(ids) > 10000:
+                    raise HTTPException(400, "Too many monitors.")
+        return list(dict.fromkeys(ids))
+
+    @app.post("/monitors/order")
+    async def monitors_order(request: Request):
+        """Save the dashboard's custom order (T-310): ids in order; unknown ids are skipped."""
+        u = await user(request, "admin")
+        await form(request, u)
+        db = db_(request)
+        ids = posted_ids((await request.form()).getlist("ids"))
+        known = {r["id"] for r in await db.all("SELECT id FROM monitors")}
+        ids = [i for i in ids if i in known]
+        if ids:
+            await db.conn.executemany(
+                "UPDATE monitors SET position=? WHERE id=?", [(n, i) for n, i in enumerate(ids, start=1)]
+            )
+            await db.conn.commit()
+            await db.log("admin", f"{u['username']} rearranged the dashboard")
+        return JSONResponse({"ok": True, "saved": len(ids)})
+
+    @app.post("/monitors/bulk")
+    async def monitors_bulk(request: Request):
+        """Pause or resume the ticked monitors (T-310); a plain form, so it works without JavaScript."""
+        u = await user(request, "admin")
+        data = await form(request, u)
+        action = data.get("action")
+        if action not in ("pause", "resume"):
+            raise HTTPException(400, "Choose pause or resume.")
+        db, hub = db_(request), hub_(request)
+        ids = posted_ids((await request.form()).getlist("id"))
+        mons = [m for m in await db.all("SELECT id, name FROM monitors ORDER BY name COLLATE NOCASE") if m["id"] in ids]
+        if not mons:
+            return go("/", "Tick at least one monitor first.")
+        for m in mons:
+            await db.execute("UPDATE monitors SET paused=? WHERE id=?", (int(action == "pause"), m["id"]))
+            await hub.reload_monitor(m["id"])
+        names = ", ".join(f"'{m['name']}'" for m in mons)
+        await db.log("admin", f"{u['username']} {action}d {len(mons)} monitor{'s' * (len(mons) != 1)}: {names}"[:1000])
+        return go("/", f"{action.title()}d {len(mons)} monitor{'s' * (len(mons) != 1)}.")
 
     @app.get("/api/status")
     async def api_status(request: Request):
@@ -448,7 +511,8 @@ def create_app(
         else:
             mid = await db.execute(
                 "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, depends_on, "
-                "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,"
+                "(SELECT COALESCE(NULLIF(MAX(position), 0) + 1, 0) FROM monitors))",  # last, once arranged
                 (
                     name,
                     mtype,
@@ -1334,7 +1398,7 @@ def create_app(
             s["radio"] = radio
         mons = await db.all(
             "SELECT id, name, type, config, interval, retries, timeout, criticality, tags, paused, "
-            "depends_on FROM monitors ORDER BY id"
+            "depends_on, position FROM monitors ORDER BY id"
         )
         for m in mons:
             m["config"] = loads(m["config"])
@@ -1401,7 +1465,7 @@ def create_app(
                 cfg[name] = db.vault.seal(str(cfg[name])) if cfg.get(name) else ""
             new_id = await db.execute(
                 "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
-                "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     m["name"],
                     m["type"],
@@ -1414,6 +1478,7 @@ def create_app(
                     int(m.get("paused") or 0),
                     secrets.token_urlsafe(16) if m["type"] == "push" else None,
                     time.time(),
+                    int(m["position"]) if str(m.get("position", "")).isdigit() else 0,  # the Status page order
                 ),
             )
             idmap[m.get("id")] = (new_id, m.get("depends_on"))

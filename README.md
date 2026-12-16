@@ -56,6 +56,18 @@ uninstall) is in [docs/INSTALL.md](docs/INSTALL.md) too.
    Mark the router as **critical**, and make the other monitors **depend on** it.
 4. Optional: set **quiet hours** (and your time zone if MeshHound runs in Docker), add family members under **Settings → Users**, and import your Uptime Kuma backup.
 
+## The Status page
+Monitors are grouped by tag, with a count per group (for example "Home · 5 up, 1 down"). A monitor with several tags
+sits in its **first** tag's group; monitors without a tag are under **Other**. Click a group's name to fold it; your
+browser remembers which are folded. **Ungroup** shows one list instead (also remembered by this browser).
+
+Above the list you can search by name, tag or type, sort (custom order, name, problems first or last change), show
+**Only problems** (monitors that are down or pending) and switch to a **Compact** view. These are remembered by your
+browser too. Admins can press **Arrange** to drag the cards into their own order, or use the ↑ ↓ buttons on a phone or
+from the keyboard; the order is saved for everyone, and a monitor added later goes at the end. **Select** puts a tick
+box on each card to pause or resume many monitors at once. Without JavaScript the page still lists every monitor, and
+admins get the tick boxes all the time.
+
 ## Importing from Uptime Kuma
 **Settings → Import from Uptime Kuma** takes the JSON file from Kuma's **Settings → Backup → Export**. Monitors of the
 types MeshHound has come over; the rest are listed with the reason. The sections below say what each type brings.
