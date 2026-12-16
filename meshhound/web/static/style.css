@@ -65,6 +65,7 @@ button.danger{background:#7a2226}
 .actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin-top:1rem}
 .actions form{display:inline}
 .actions form.inline{display:flex;flex-wrap:wrap;gap:.35rem}.actions select{width:auto}
+.inline-restore{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.3rem}.inline-restore input{width:9rem}
 .ack{border-left:3px solid var(--orange);padding-left:.6rem}
 /* a wide table scrolls inside its wrapper, never the whole page (app.js makes it focusable when it does) */
 .table-wrap{max-width:100%;overflow-x:auto;overflow-y:hidden}

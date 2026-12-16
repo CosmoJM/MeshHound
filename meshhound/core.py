@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
-from . import maintenance
+from . import backup, maintenance
 from .db import DB, loads
 from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
 from .mqtt_out import Publisher
@@ -1181,6 +1181,7 @@ class Hub:
                 s = await self.db.settings()
                 await self.db.prune(int(s["retention_days"]), int(s["raw_retention_days"]))
                 await self.radio.refresh()
+                await backup.scheduled(self.db)  # the copy runs in a thread; checks carry on
             except asyncio.CancelledError:
                 raise
             except Exception:

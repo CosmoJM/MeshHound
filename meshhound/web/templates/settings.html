@@ -62,7 +62,7 @@
   <div><label for="f-mqtt-prefix">Discovery prefix</label><input id="f-mqtt-prefix" name="prefix" value="{{ mqtt.prefix }}"></div>
   <div class="actions"><button class="primary">Save</button><button class="ghost" formaction="{{ root }}/settings/mqtt/test">Test connection</button></div>
 </form>
-<h2>Backup</h2>
+<h2>Config file</h2>
 <div class="card">
   <p>Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out.</p>
   <form method="get" action="{{ root }}/settings/export">
@@ -77,4 +77,41 @@
     <div class="actions"><button>Restore</button></div>
   </form>
 </div>
+<h2>Backups</h2>
+<form method="post" action="{{ root }}/settings/backups" class="card">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <p>MeshHound saves a copy of its database (snapshot) in <span class="mono">backups/</span> in its data folder. Snapshots are skipped while the disk has less than 200 MB free.</p>
+  <div class="row"><div><label for="f-backup_schedule">Snapshots</label><select id="f-backup_schedule" name="backup_schedule">
+    {% for v, label in (("off", "Off"), ("daily", "Every day"), ("weekly", "Every week")) %}<option value="{{ v }}"{% if s.backup_schedule == v %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+  <div><label for="f-backup_keep">Snapshots to keep</label><input id="f-backup_keep" name="backup_keep" value="{{ s.backup_keep }}" inputmode="numeric"></div></div>
+  <div class="actions"><button class="primary">Save</button><button class="ghost" formaction="{{ root }}/settings/backups/snapshot">Take a snapshot now</button></div>
+</form>
+<div class="card">
+  {% if snapshots %}<div class="table-wrap"><table><caption class="sr-only">Saved snapshots</caption><thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Saved</th><th scope="col">Actions</th></tr></thead><tbody>
+  {% for b in snapshots %}<tr><td class="mono">{{ b.name }}</td><td>{{ size_text(b.size) }}</td><td>{{ b.ts|clock }}</td>
+    <td><a href="{{ root }}/settings/backups/{{ b.name }}">Download</a>
+    <form method="post" action="{{ root }}/settings/backups/{{ b.name }}/restore" class="inline-restore">
+      <input type="hidden" name="csrf" value="{{ user.csrf }}">
+      <label class="sr-only" for="c-{{ loop.index }}">Type RESTORE to restore {{ b.name }}</label><input id="c-{{ loop.index }}" name="confirm" placeholder="Type RESTORE" autocomplete="off" size="12">
+      <button class="ghost">Restore</button></form></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="help">A snapshot holds the database only; restoring one keeps this install's key. A <span class="mono">pre-restore</span> file is the full backup MeshHound saved just before a restore.</div>
+  {% else %}<p>No snapshots yet.</p>{% endif %}
+</div>
+<form method="post" action="{{ root }}/settings/backup" class="card">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <p><b>Full backup:</b> the database, the key that opens saved passwords and URLs, and a manifest, in one file. Restore it here or on a new machine.</p>
+  <p class="help warn">Anyone with this file can read your saved passwords and Apprise URLs. Store it somewhere safe, or set a passphrase.</p>
+  <label for="f-passphrase">Passphrase (optional, at least 8 characters)</label><input id="f-passphrase" type="password" name="passphrase" autocomplete="new-password">
+  <div class="help">Encrypts the file. Without the passphrase it can't be restored, so keep it with the file's location.</div>
+  <div class="actions"><button class="primary">Download full backup</button></div>
+</form>
+<form method="post" action="{{ root }}/settings/restore" enctype="multipart/form-data" class="card" data-confirm="Replace everything in MeshHound with this backup? Everyone will be logged out.">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <p><b>Restore from a full backup.</b> This replaces all monitors, targets, users, history and settings. The current data is saved in <span class="mono">backups/</span> first, and everyone is logged out.</p>
+  <label for="f-restore-file">Backup file</label><input id="f-restore-file" type="file" name="file" accept=".gz,.enc" required>
+  <div class="row"><div><label for="f-restore-pass">Passphrase (if it has one)</label><input id="f-restore-pass" type="password" name="passphrase" autocomplete="off"></div>
+  <div><label for="f-restore-confirm">Type RESTORE to confirm</label><input id="f-restore-confirm" name="confirm" autocomplete="off" required></div></div>
+  <div class="actions"><button class="danger">Restore</button></div>
+</form>
 {% endblock %}

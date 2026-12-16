@@ -353,6 +353,24 @@ The contacts you list can also send these as direct messages (never on a channel
 A name can be any case, or the start of one monitor's name (`!mute nas` for "NAS backup"). The same buttons are on each
 monitor's page.
 
+## Backups
+**Snapshots:** every day (or week; **Settings → Backups**) MeshHound saves a copy of its database in `backups/` in
+its data folder (`/var/lib/meshhound/backups/`, or `./data/backups/` with Docker) and keeps the newest 7. The copy is
+made while MeshHound runs, without pausing checks, and is skipped with a warning when less than 200 MB of disk is free.
+A snapshot holds the database only; the key that opens saved passwords stays in `secret.key` beside it.
+
+**Full backup:** **Download full backup** gives one `.tar.gz` file with a fresh copy of the database, `secret.key` and
+a small `manifest.json` (MeshHound version, database version, when, and an ID for this install). Anyone with the file
+can read your saved Apprise URLs and Bluetooth PIN, so keep it somewhere safe, or set a passphrase to encrypt it.
+
+**Restore:** on the same or a new machine, install MeshHound, create any admin account, then **Settings → Backups →
+Restore** with the file and `RESTORE` typed to confirm. A backup from a newer MeshHound is refused. The current data is
+saved first as `backups/pre-restore-<date>.tar.gz` (restore that to undo), then MeshHound swaps the files, updates the
+database if it's from an older version, and logs everyone out: log in with an account from the backup. A snapshot in the
+list can be restored the same way.
+
+Without the web page: stop MeshHound, copy the data folder (`meshhound.db` and `secret.key` together), start it again.
+
 ## Behind a reverse proxy
 You can put MeshHound behind Caddy, nginx, Traefik or Nginx Proxy Manager, with its own name
 (`meshhound.example.com`) or under a path on a site you already have (`example.com/meshhound/`). For a path, start

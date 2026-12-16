@@ -6,6 +6,7 @@ Adding a route without adding it to ROUTES fails test_every_route_is_classified.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 from dataclasses import dataclass, field
@@ -23,7 +24,7 @@ CHAT = "chat"  # logged in and allowed to chat (admins always are)
 ADMIN = "admin"  # admins only
 SESSION = (USER, CHAT, ADMIN)
 
-# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} are filled from the World below.
+# (method, path template) -> (access, sample paths). {mid} {tid} {uid} {wid} {token} {snap} are filled from the World below.
 # The static mount is listed as ("MOUNT", prefix).
 ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("MOUNT", "/static"): (PUBLIC, ("/static/style.css",)),
@@ -98,6 +99,12 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("POST", "/settings/import-kuma"): (ADMIN, ("/settings/import-kuma",)),
     ("GET", "/settings/export"): (ADMIN, ("/settings/export",)),
     ("POST", "/settings/import"): (ADMIN, ("/settings/import",)),
+    ("POST", "/settings/backups"): (ADMIN, ("/settings/backups",)),
+    ("POST", "/settings/backups/snapshot"): (ADMIN, ("/settings/backups/snapshot",)),
+    ("GET", "/settings/backups/{name}"): (ADMIN, ("/settings/backups/{snap}",)),
+    ("POST", "/settings/backups/{name}/restore"): (ADMIN, ("/settings/backups/{snap}/restore",)),
+    ("POST", "/settings/backup"): (ADMIN, ("/settings/backup",)),
+    ("POST", "/settings/restore"): (ADMIN, ("/settings/restore",)),
 }
 
 SAMPLE_ACCESS = {(m if m != "MOUNT" else "GET", s): a for (m, _), (a, samples) in ROUTES.items() for s in samples}
@@ -209,7 +216,9 @@ def build_world(client: TestClient, db_path: str, plain_users: bool = True) -> W
     ((tid,),) = w.sql("SELECT id FROM targets")
     ((uid,),) = w.sql("SELECT id FROM users WHERE username='viewer'")
     ((wid,),) = w.sql("SELECT id FROM maintenance")
-    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token}
+    w.call("POST", "/settings/backups/snapshot", "admin", t)
+    (snap,) = os.listdir(os.path.join(os.path.dirname(db_path), "backups"))
+    w.ids = {"mid": mid, "tid": tid, "uid": uid, "wid": wid, "token": token, "snap": snap}
     return w
 
 
@@ -241,7 +250,7 @@ def empty(tmp_path_factory):
     """An app before first-run setup: no accounts at all."""
     d = tmp_path_factory.mktemp("empty")
     with TestClient(create_app(str(d / "e.db"), str(d))) as c:
-        yield World(c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x"})
+        yield World(c, str(d / "e.db"), ids={"mid": 1, "tid": 1, "uid": 1, "wid": 1, "token": "x", "snap": "x"})
 
 
 # --- the table matches the app ----------------------------------------------------------------------

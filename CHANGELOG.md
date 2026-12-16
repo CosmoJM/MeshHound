@@ -30,6 +30,11 @@
   (the same file as the Settings page) and `meshhound doctor`, which checks ping, BlueZ, serial permissions, the
   radio, disk space, time sync, versions and the web port and prints a fix for each problem. Changes reach a
   running MeshHound at once through a local-only endpoint, or apply at the next start.
+- Backups (**Settings → Backups**): a snapshot of the database every day or week (newest 7 kept, skipped when the
+  disk has under 200 MB free) in `backups/` in the data folder; **Download full backup** (database, `secret.key` and a
+  manifest in one `.tar.gz`, optionally encrypted with a passphrase); and **Restore** from such a file or a listed
+  snapshot. A restore checks the file first (manifest, database version, integrity, file names), saves the current
+  data as a `pre-restore` backup, swaps the files without a restart and logs everyone out.
 - Radio connections: the Radio page lists USB serial radios with their chip (CH340, CH9102, CP210x, FTDI, ESP32-S3 or
   nRF52 native USB) and USB ID, saves the stable `/dev/serial/by-id/…` name, and warns about a `ttyUSB`/`ttyACM` name.
   A serial port MeshHound may not open, one held by another program, or an unplugged radio gets a plain message on the

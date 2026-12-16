@@ -87,9 +87,9 @@ repeater, or of the phones directly.
 Run the installer again; it keeps your port, your data and Bumble support. To move to another port, add `--port N`. With Docker:
 `docker compose pull && docker compose up -d`.
 
-**Backup:** Settings → Download config (YAML) covers monitors, targets and settings. For everything, including history,
-copy `/var/lib/meshhound/` (or `./data`) while MeshHound is stopped. Keep `secret.key` with `meshhound.db`: without
-it, the saved Apprise URLs and Bluetooth PIN can't be read and have to be entered again. The config download leaves
+**Backup:** MeshHound keeps daily database snapshots in `backups/`, and Settings → Backups → **Download full backup**
+gives everything (database and `secret.key`) in one file; see the README. By hand: copy `/var/lib/meshhound/` (or
+`./data`) while MeshHound is stopped. Keep `secret.key` with `meshhound.db`: without it, the saved Apprise URLs and Bluetooth PIN can't be read and have to be entered again. The config download leaves
 these secrets out unless you tick **Include secrets**.
 
 **Uninstall:** `curl -fsSL …/install.sh | sudo bash -s -- --uninstall` (add `--purge` to delete the data and the `meshhound` user too).

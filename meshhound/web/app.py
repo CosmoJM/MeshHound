@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import ipaddress
 import json
 import logging
 import os
 import secrets
+import shutil
 import time
 from contextlib import asynccontextmanager
 from typing import Any
@@ -15,14 +17,15 @@ from urllib.parse import quote, unquote
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
+from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, configio, maintenance, mqtt_out
+from .. import __version__, auth, backup, configio, maintenance, mqtt_out
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, seal_secrets
 from ..core import CRIT_ORDER, Hub, human_duration
@@ -147,8 +150,8 @@ def create_app(
             await hub.start()
         yield
         if start_hub:
-            await hub.stop()
-        await db.close()
+            await app.state.hub.stop()  # a restore replaces the hub
+        await app.state.db.close()
         if local_token:  # the command line then knows nothing is running here
             remove_local_file(data_dir)
 
@@ -158,6 +161,7 @@ def create_app(
         app.add_middleware(RootPathMiddleware, root=root_path)
     app.state.tls_fingerprint = tls_fingerprint
     app.state.local_token = local_token
+    app.state.start_hub = start_hub
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
     tpl = Jinja2Templates(directory=os.path.join(HERE, "templates"))
     tpl.env.globals.update(
@@ -1451,6 +1455,8 @@ def create_app(
             "settings.html",
             u,
             s=s,
+            snapshots=await asyncio.to_thread(backup.listing, backup.backup_dir(db_(request))),
+            size_text=backup.size_text,
             https=is_https(request),
             tls_fingerprint=request.app.state.tls_fingerprint,
             server_zone=describe_zone(""),
@@ -1604,6 +1610,130 @@ def create_app(
         await hub.reload_maintenance()
         hub.wake_outbox()
         return {"ok": True}
+
+    # --- settings: backups (T-314) ---------------------------------------------------------------------
+    @app.post("/settings/backups")
+    async def backups_settings(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        if f.get("backup_schedule") in backup.SCHEDULES:
+            await db.set_setting("backup_schedule", f["backup_schedule"])
+        try:
+            await db.set_setting("backup_keep", max(1, min(60, int(f.get("backup_keep") or 7))))
+        except ValueError:
+            return go("/settings", "Snapshots to keep: enter a number.")
+        return go("/settings", "Saved.")
+
+    @app.post("/settings/backups/snapshot")
+    async def backups_snapshot(request: Request):
+        u = await user(request, "admin")
+        await form(request, u)
+        db = db_(request)
+        try:
+            return go("/settings", await backup.snapshot(db, int(await db.get_setting("backup_keep") or 7)))
+        except (backup.BackupError, OSError, ValueError) as e:
+            return go("/settings", str(e) if isinstance(e, backup.BackupError) else "Couldn't write the snapshot.")
+
+    def listed(request: Request, name: str) -> str:
+        if not backup.NAME_RE.fullmatch(name):  # fixed pattern: no slashes, no dots to climb out
+            raise HTTPException(404)
+        path = os.path.join(backup.backup_dir(db_(request)), name)
+        if not os.path.isfile(path):  # one stat
+            raise HTTPException(404)
+        return path
+
+    @app.get("/settings/backups/{name}")
+    async def backups_download(request: Request, name: str):
+        await user(request, "admin")
+        return FileResponse(listed(request, name), filename=name, media_type="application/octet-stream")
+
+    @app.post("/settings/backup")
+    async def backup_download(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        passphrase = str(f.get("passphrase") or "")
+        if passphrase and len(passphrase) < 8:
+            return go("/settings", "Use a passphrase of at least 8 characters, or none.")
+        work = await asyncio.to_thread(backup.work_dir, db)
+        name = f"meshhound-backup-{backup.stamp(time.time())}.tar.gz" + (".enc" if passphrase else "")
+        out = os.path.join(work, name)
+        try:
+            await asyncio.to_thread(backup.make_archive, db.path, db.vault.key, out, passphrase)
+        except OSError:
+            await asyncio.to_thread(shutil.rmtree, work, True)
+            return go("/settings", "Couldn't write the backup (is the disk full?).")
+        await db.log("admin", f"{u['username']} downloaded a full backup{' (encrypted)' if passphrase else ''}")
+        return FileResponse(
+            out, filename=name, media_type="application/octet-stream", background=BackgroundTask(shutil.rmtree, work)
+        )
+
+    @app.post("/settings/restore")
+    async def restore_upload(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        up = f.get("file")
+        if f.get("confirm", "").strip() != "RESTORE":
+            return go("/settings", "Type RESTORE in the box to confirm. Nothing was changed.")
+        if up is None or not hasattr(up, "read"):
+            return go("/settings", "Choose a MeshHound backup file first.")
+        if (up.size or 0) > backup.MAX_SIZE:
+            return go("/settings", "That file is too big for a MeshHound backup.")
+        return await restore(request, u, up.filename or "a file", up.file, str(f.get("passphrase") or ""))
+
+    @app.post("/settings/backups/{name}/restore")
+    async def restore_listed(request: Request, name: str):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        path = listed(request, name)
+        if f.get("confirm", "").strip() != "RESTORE":
+            return go("/settings", "Type RESTORE in the box to confirm. Nothing was changed.")
+        return await restore(request, u, name, path, "")
+
+    async def restore(request: Request, u: dict, label: str, src, passphrase: str):
+        """Check a backup (an upload's file, or a listed file's path), keep the current data in backups/, stop the
+        hub, swap the files in, start a new hub. Ends every session, so the admin logs in again."""
+        db = db_(request)
+        work = await asyncio.to_thread(backup.work_dir, db)
+        try:
+            if isinstance(src, str) and src.endswith(".db"):  # a snapshot: database only, this install's key
+                new_db, key = os.path.join(work, backup.DB_NAME), None
+                await asyncio.to_thread(backup.copy_db, src, new_db)
+                await asyncio.to_thread(backup.check_db, new_db)
+            else:
+                if not isinstance(src, str):
+                    path = os.path.join(work, "upload")
+                    await asyncio.to_thread(backup.save_upload, src, path)
+                    src = path
+                new_db, key, _ = await asyncio.to_thread(backup.unpack, src, work, passphrase)
+            keep = os.path.join(backup.backup_dir(db), f"pre-restore-{backup.stamp(time.time())}.tar.gz")
+            await asyncio.to_thread(backup.make_archive, db.path, db.vault.key, keep)
+            await hub_(request).stop()
+            try:
+                await backup.swap_in(db, new_db, key)
+            finally:
+                hub = request.app.state.hub = Hub(db, data_dir)
+                if request.app.state.start_hub:
+                    await hub.start()
+        except backup.BackupError as e:
+            return go("/settings", f"{e} Nothing was changed.")
+        except OSError:
+            log.exception("restore")
+            return go(
+                "/settings", "Couldn't restore: a file couldn't be written (is the disk full?). Nothing was changed."
+            )
+        finally:
+            await asyncio.to_thread(shutil.rmtree, work, True)
+        await db.log(
+            "admin",
+            f"{u['username']} restored a backup ({label[:80]}); the data before it is in backups/{os.path.basename(keep)}. "
+            "Everyone was logged out.",
+            "warn",
+        )
+        r = go("/login", "Backup restored. Everyone has been logged out: log in with an account from the backup.")
+        r.delete_cookie(COOKIE)
+        return r
 
     @app.get("/healthz", response_class=PlainTextResponse)
     async def healthz():
