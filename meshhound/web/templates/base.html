@@ -26,8 +26,8 @@
   {% endif %}
 </div></header>
 <main>
-{% if flash %}<div class="flash">{{ flash }}</div>{% endif %}
-{% if error %}<div class="error">{{ error }}</div>{% endif %}
+{% if flash %}<div class="flash" role="status">{{ flash }}</div>{% endif %}
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
 <footer>MeshHound {{ version }} · off-grid monitoring &amp; alerts</footer>

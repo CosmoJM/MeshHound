@@ -14,6 +14,9 @@
   partway or crashing. Imported monitors get the same checks and limits as the monitor form (for example a ping
   monitor needs a host; interval, retries and timeout are kept within the form's bounds).
 - Restoring a MeshHound config file checks the file even when Python runs with optimisations (`-O`).
+- Accessibility: every form field now has a label that screen readers announce, the chat history can be scrolled
+  with the keyboard, and messages and errors are announced. Primary buttons use navy text on the brand orange, and the
+  light theme's notices, links and sent chat bubbles have enough contrast to read.
 
 ### Development
 - Lint and format with `ruff` (config in `pyproject.toml`), a `pre-commit` config, and a coverage gate in CI
@@ -38,6 +41,9 @@
 - End-to-end alert flows (`tests/test_e2e.py`): the real monitor, batch and delivery loops against the fake radio,
   a local HTTP service and a local Apprise `json://` capture server. Covers down and back up with the incident
   closed, an internet outage holding Apprise until the internet is back, and dependency folding across batches.
+- Browser tests (`tests/test_browser.py`, Playwright and axe, extra `e2e`): the whole admin flow in Chromium, plus
+  screenshots of every page on phone and desktop in dark and light, with no serious or critical accessibility
+  findings allowed.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

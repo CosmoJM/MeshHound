@@ -1,5 +1,5 @@
-{% set tc = t if t is defined and t else {} %}
+{% set tc = t if t is defined and t else {} %}{% set pfx = 't%d-'|format(tc.id) if tc else 'new-' %}
 <div class="row">
-  <div><label>Send alerts of</label><select name="min_criticality">{% for c, l in [('info','All (info and up)'),('normal','Normal and critical'),('critical','Critical only')] %}<option value="{{ c }}" {{ 'selected' if c == (tc.min_criticality or 'normal') }}>{{ l }}</option>{% endfor %}</select></div>
-  <div><label>When</label><select name="mode">{% for k, v in TARGET_MODES.items() %}<option value="{{ k }}" {{ 'selected' if k == (tc.mode or 'always') }}>{{ v }}</option>{% endfor %}</select></div>
+  <div><label for="{{ pfx }}min_criticality">Send alerts of</label><select id="{{ pfx }}min_criticality" name="min_criticality">{% for c, l in [('info','All (info and up)'),('normal','Normal and critical'),('critical','Critical only')] %}<option value="{{ c }}" {{ 'selected' if c == (tc.min_criticality or 'normal') }}>{{ l }}</option>{% endfor %}</select></div>
+  <div><label for="{{ pfx }}mode">When</label><select id="{{ pfx }}mode" name="mode">{% for k, v in TARGET_MODES.items() %}<option value="{{ k }}" {{ 'selected' if k == (tc.mode or 'always') }}>{{ v }}</option>{% endfor %}</select></div>
 </div>

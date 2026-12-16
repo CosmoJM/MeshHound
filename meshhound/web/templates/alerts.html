@@ -8,10 +8,10 @@
   <span class="muted">· {{ t.min_criticality }}+ · {{ TARGET_MODES[t.mode] }}</span></summary>
   <form method="post" action="/targets/{{ t.id }}/edit">
     <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="kind" value="{{ t.kind }}">
-    <label>Name</label><input name="name" value="{{ t.name }}">
-    {% if t.kind == 'mesh_channel' %}<label>Channel</label><select name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}" {{ 'selected' if c.idx == t.cfg.channel_idx }}>{{ c.idx }}: {{ c.name }}</option>{% else %}<option value="{{ t.cfg.channel_idx }}">slot {{ t.cfg.channel_idx }} (radio offline)</option>{% endfor %}</select>
-    {% elif t.kind == 'mesh_dm' %}<label>Contact public key</label><input name="contact" value="{{ t.cfg.contact }}">
-    {% else %}<label>Apprise URL</label><input name="url" value="{{ t.cfg.url }}">{% endif %}
+    <label for="t{{ t.id }}-name">Name</label><input id="t{{ t.id }}-name" name="name" value="{{ t.name }}">
+    {% if t.kind == 'mesh_channel' %}<label for="t{{ t.id }}-channel_idx">Channel</label><select id="t{{ t.id }}-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}" {{ 'selected' if c.idx == t.cfg.channel_idx }}>{{ c.idx }}: {{ c.name }}</option>{% else %}<option value="{{ t.cfg.channel_idx }}">slot {{ t.cfg.channel_idx }} (radio offline)</option>{% endfor %}</select>
+    {% elif t.kind == 'mesh_dm' %}<label for="t{{ t.id }}-contact">Contact public key</label><input id="t{{ t.id }}-contact" name="contact" value="{{ t.cfg.contact }}">
+    {% else %}<label for="t{{ t.id }}-url">Apprise URL</label><input id="t{{ t.id }}-url" name="url" value="{{ t.cfg.url }}">{% endif %}
     {% include "_target_common.html" %}
     <label><input type="checkbox" name="enabled" {{ 'checked' if t.enabled }}>Enabled</label>
     <div class="actions"><button class="primary">Save</button></div>
@@ -26,15 +26,15 @@
 <details class="card" {{ 'open' if not targets }}><summary><b>+ Add a target</b></summary>
 <form method="post" action="/targets/new">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>Kind</label><select name="kind" data-target-kind>{% for k, v in TARGET_KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
-  <label>Name</label><input name="name" placeholder="e.g. Family channel, Mom's phone">
-  <div data-kind="mesh_channel"><label>Channel</label>
-    <select name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}">{{ c.idx }}: {{ c.name }}</option>{% endfor %}</select>
+  <label for="new-kind">Kind</label><select id="new-kind" name="kind" data-target-kind>{% for k, v in TARGET_KINDS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
+  <label for="new-name">Name</label><input id="new-name" name="name" placeholder="e.g. Family channel, Mom's phone">
+  <div data-kind="mesh_channel"><label for="new-channel_idx">Channel</label>
+    <select id="new-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}">{{ c.idx }}: {{ c.name }}</option>{% endfor %}</select>
     <div class="help">{% if not channels %}Connect the radio first. {% endif %}Use a <b>private</b> channel (make one on the <a href="/radio">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them.</div></div>
-  <div data-kind="mesh_dm"><label>Contact</label>
-    <select name="contact">{% for c in contacts if c.type == 1 %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
+  <div data-kind="mesh_dm"><label for="new-contact">Contact</label>
+    <select id="new-contact" name="contact">{% for c in contacts if c.type == 1 %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
     <div class="help">Direct messages are acknowledged; MeshHound retries if no ACK comes back.</div></div>
-  <div data-kind="apprise"><label>Apprise URL</label><input name="url" placeholder="ntfy://ntfy.sh/your-topic  ·  tgram://bot-token/chat-id  ·  pover://user@token">
+  <div data-kind="apprise"><label for="new-url">Apprise URL</label><input id="new-url" name="url" placeholder="ntfy://ntfy.sh/your-topic  ·  tgram://bot-token/chat-id  ·  pover://user@token">
     <div class="help">Any of the 100+ services Apprise supports: see the Apprise wiki for URL formats. These are held while the internet is down and sent when it's back.</div></div>
   {% include "_target_common.html" %}
   <div class="actions"><button class="primary">Add target</button></div>
@@ -44,14 +44,14 @@
 <form method="post" action="/alerts/settings" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <div class="row">
-    <div><label>Group changes for (s)</label><input name="batch_seconds" value="{{ s.batch_seconds }}"><div class="help">Changes within this window go out as one message.</div></div>
-    <div><label>Mesh messages per hour (max)</label><input name="mesh_budget_per_hour" value="{{ s.mesh_budget_per_hour }}"><div class="help">Airtime etiquette. Extra messages wait.</div></div>
-    <div><label>Mesh message size (bytes)</label><input name="mesh_max_bytes" value="{{ s.mesh_max_bytes }}"></div>
-    <div><label>Mesh message prefix</label><input name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
+    <div><label for="new-batch_seconds">Group changes for (s)</label><input id="new-batch_seconds" name="batch_seconds" value="{{ s.batch_seconds }}"><div class="help">Changes within this window go out as one message.</div></div>
+    <div><label for="new-mesh_budget_per_hour">Mesh messages per hour (max)</label><input id="new-mesh_budget_per_hour" name="mesh_budget_per_hour" value="{{ s.mesh_budget_per_hour }}"><div class="help">Airtime etiquette. Extra messages wait.</div></div>
+    <div><label for="new-mesh_max_bytes">Mesh message size (bytes)</label><input id="new-mesh_max_bytes" name="mesh_max_bytes" value="{{ s.mesh_max_bytes }}"></div>
+    <div><label for="new-mesh_prefix">Mesh message prefix</label><input id="new-mesh_prefix" name="mesh_prefix" value="{{ s.get('mesh_prefix', 'MH') }}"></div>
   </div>
-  <label>Quiet hours (only critical alerts)</label><input name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00">
+  <label for="new-quiet_hours">Quiet hours (only critical alerts)</label><input id="new-quiet_hours" name="quiet_hours" value="{{ s.quiet_hours }}" placeholder="22:00-07:00">
   <label><input type="checkbox" name="mesh_commands" {{ 'checked' if s.mesh_commands }}>Answer <code>!status</code> direct messages from these contacts</label>
-  <input name="mesh_command_contacts" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
+  <input name="mesh_command_contacts" aria-label="Contacts allowed to use !status" value="{{ s.mesh_command_contacts|join(', ') }}" placeholder="public-key prefixes, comma separated">
   <div class="actions"><button class="primary">Save rules</button></div>
 </form>
 

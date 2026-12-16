@@ -26,8 +26,8 @@
 <details style="margin-top:.8rem"><summary><b>+ Create a private channel</b> (recommended for alerts)</summary>
 <form method="post" action="/radio/channel">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <div class="row"><div><label>Slot</label><select name="idx">{% for i in range(1, 8) %}<option {{ 'disabled' if i in radio.channels|map(attribute='idx')|list }}>{{ i }}</option>{% endfor %}</select></div>
-  <div><label>Name</label><input name="name" maxlength="31" placeholder="e.g. Family"></div></div>
+  <div class="row"><div><label for="f-idx">Slot</label><select id="f-idx" name="idx">{% for i in range(1, 8) %}<option {{ 'disabled' if i in radio.channels|map(attribute='idx')|list }}>{{ i }}</option>{% endfor %}</select></div>
+  <div><label for="f-name">Name</label><input id="f-name" name="name" maxlength="31" placeholder="e.g. Family"></div></div>
   <div class="help">MeshHound makes a random secret key. Afterwards you'll see it once, to add the same channel on your family's phones.</div>
   <div class="actions"><button class="primary">Create channel</button></div>
 </form></details>{% endif %}
@@ -40,16 +40,16 @@
 <h2>Connection</h2>
 <form method="post" action="/radio/settings" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>How is the radio connected?</label>
-  <select name="type" data-radio-type>{% for k, v in RADIO_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.get('type', 'none') }}>{{ v }}</option>{% endfor %}</select>
+  <label for="f-type">How is the radio connected?</label>
+  <select id="f-type" name="type" data-radio-type>{% for k, v in RADIO_TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == cfg.get('type', 'none') }}>{{ v }}</option>{% endfor %}</select>
   <div data-for="ble bumble">
-    <label>Bluetooth address (optional)</label><input name="address" value="{{ cfg.get('address', '') }}" placeholder="blank = first radio named MeshCore-…">
-    <label>Bluetooth PIN</label><input name="pin" inputmode="numeric" maxlength="6" placeholder="{{ 'saved: leave blank to keep' if cfg.get('type') in ('ble','bumble') else '6 digits, shown on the radio or set in its app' }}">
+    <label for="f-address">Bluetooth address (optional)</label><input id="f-address" name="address" value="{{ cfg.get('address', '') }}" placeholder="blank = first radio named MeshCore-…">
+    <label for="f-pin">Bluetooth PIN</label><input id="f-pin" name="pin" inputmode="numeric" maxlength="6" placeholder="{{ 'saved: leave blank to keep' if cfg.get('type') in ('ble','bumble') else '6 digits, shown on the radio or set in its app' }}">
     <div class="help">Disconnect the radio from your phone app first: it only takes one Bluetooth connection at a time.</div>
   </div>
-  <div data-for="bumble"><label>USB transport</label><input name="transport" value="{{ cfg.get('transport', 'usb:0') }}"><div class="help">Bumble transport, e.g. <code>usb:0</code> or <code>usb:0CF3:3004</code>. MeshHound takes the adapter over from the kernel while it runs.</div></div>
-  <div data-for="tcp"><div class="row"><div><label>Radio IP</label><input name="host" value="{{ cfg.get('host', '') }}"></div><div><label>Port</label><input name="port" value="{{ cfg.get('port', 5000) }}"></div></div></div>
-  <div data-for="serial"><div class="row"><div><label>Serial port</label><input name="serial_port" value="{{ cfg.get('serial_port', '/dev/ttyUSB0') }}"></div><div><label>Baud</label><input name="baud" value="{{ cfg.get('baud', 115200) }}"></div></div></div>
+  <div data-for="bumble"><label for="f-transport">USB transport</label><input id="f-transport" name="transport" value="{{ cfg.get('transport', 'usb:0') }}"><div class="help">Bumble transport, e.g. <code>usb:0</code> or <code>usb:0CF3:3004</code>. MeshHound takes the adapter over from the kernel while it runs.</div></div>
+  <div data-for="tcp"><div class="row"><div><label for="f-host">Radio IP</label><input id="f-host" name="host" value="{{ cfg.get('host', '') }}"></div><div><label for="f-port">Port</label><input id="f-port" name="port" value="{{ cfg.get('port', 5000) }}"></div></div></div>
+  <div data-for="serial"><div class="row"><div><label for="f-serial_port">Serial port</label><input id="f-serial_port" name="serial_port" value="{{ cfg.get('serial_port', '/dev/ttyUSB0') }}"></div><div><label for="f-baud">Baud</label><input id="f-baud" name="baud" value="{{ cfg.get('baud', 115200) }}"></div></div></div>
   <div class="actions"><button class="primary">Save &amp; connect</button></div>
 </form>
 {% endif %}

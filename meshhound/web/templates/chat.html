@@ -4,14 +4,14 @@
 {% if not radio.connected %}<div class="error">The radio isn't connected: you can read history, but sending won't work.</div>{% endif %}
 <div class="convs">{% for c in convs %}<a href="/chat?c={{ c.key }}" class="{{ 'on' if c.key == cur }}">{{ c.name }}</a>{% endfor %}</div>
 <div class="card">
-  <div class="chat" data-chat="{{ cur }}" data-last="{{ messages[-1].id if messages else 0 }}">
+  <div class="chat" tabindex="0" role="log" aria-label="Messages" data-chat="{{ cur }}" data-last="{{ messages[-1].id if messages else 0 }}">
   {% for m in messages %}<div class="msg {{ m.direction }}"><div class="who">{{ m.sender or '' }}</div><div>{{ m.text }}</div>
     <div class="meta">{{ m.ts|clock }}{% if m.snr is not none %} · SNR {{ m.snr }}{% endif %}{% if m.status %} · {{ m.status }}{% endif %}</div></div>
   {% else %}<p class="muted empty">No messages here yet.</p>{% endfor %}
   </div>
   <form method="post" action="/chat/send" class="sendrow">
     <input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="c" value="{{ cur }}">
-    <input name="text" maxlength="150" autocomplete="off" placeholder="Message" required><button class="primary">Send</button>
+    <input name="text" aria-label="Message" maxlength="150" autocomplete="off" placeholder="Message" required><button class="primary">Send</button>
   </form>
   {% if cur.startswith('chan:0') %}<div class="help">Channel 0 is usually <b>Public</b>: everyone in range can read it.</div>{% endif %}
 </div>

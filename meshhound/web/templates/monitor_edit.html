@@ -3,33 +3,33 @@
 <h1>{{ 'Edit ' + m.name if m else 'Add a monitor' }}</h1>
 <form method="post" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <label>What to watch</label>
-  <select name="type" data-retype>{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == mtype }}>{{ t.label }}</option>{% endfor %}</select>
-  <label>Name</label><input name="name" required value="{{ values.get('name') or (m.name if m else '') }}" placeholder="e.g. Router, NAS, Home Assistant">
+  <label for="f-type">What to watch</label>
+  <select id="f-type" name="type" data-retype>{% for k, t in TYPES.items() %}<option value="{{ k }}" {{ 'selected' if k == mtype }}>{{ t.label }}</option>{% endfor %}</select>
+  <label for="f-name">Name</label><input id="f-name" name="name" required value="{{ values.get('name') or (m.name if m else '') }}" placeholder="e.g. Router, NAS, Home Assistant">
   {% for f in TYPES[mtype].fields %}
     {% set v = values.get(f.name, f.default) %}
     {% if f.kind == 'bool' %}
       <label><input type="checkbox" name="{{ f.name }}" {{ 'checked' if v in (true, 'on', '1') }}>{{ f.label }}</label>
     {% elif f.kind == 'select' %}
-      <label>{{ f.label }}</label><select name="{{ f.name }}">{% for o in f.options %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}</select>
+      <label for="f-{{ f.name }}">{{ f.label }}</label><select id="f-{{ f.name }}" name="{{ f.name }}">{% for o in f.options %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}</select>
     {% else %}
-      <label>{{ f.label }}</label><input name="{{ f.name }}" value="{{ v if v is not none else '' }}" {{ 'required' if f.required }} {% if f.kind == 'int' %}inputmode="numeric"{% endif %}>
+      <label for="f-{{ f.name }}">{{ f.label }}</label><input id="f-{{ f.name }}" name="{{ f.name }}" value="{{ v if v is not none else '' }}" {{ 'required' if f.required }} {% if f.kind == 'int' %}inputmode="numeric"{% endif %}>
     {% endif %}
     {% if f.help %}<div class="help">{{ f.help }}</div>{% endif %}
   {% endfor %}
   <div class="row">
-    <div><label>Check every (s)</label><input name="interval" inputmode="numeric" value="{{ values.get('interval') or (m.interval if m else 60) }}"></div>
-    <div><label>Retries before DOWN</label><input name="retries" inputmode="numeric" value="{{ values.get('retries') or (m.retries if m else 2) }}"></div>
-    <div><label>Timeout (s)</label><input name="timeout" inputmode="decimal" value="{{ values.get('timeout') or (m.timeout if m else 10) }}"></div>
+    <div><label for="f-interval">Check every (s)</label><input id="f-interval" name="interval" inputmode="numeric" value="{{ values.get('interval') or (m.interval if m else 60) }}"></div>
+    <div><label for="f-retries">Retries before DOWN</label><input id="f-retries" name="retries" inputmode="numeric" value="{{ values.get('retries') or (m.retries if m else 2) }}"></div>
+    <div><label for="f-timeout">Timeout (s)</label><input id="f-timeout" name="timeout" inputmode="decimal" value="{{ values.get('timeout') or (m.timeout if m else 10) }}"></div>
   </div>
   {% set crit = values.get('criticality') or (m.criticality if m else 'normal') %}
-  <label>Importance</label>
-  <select name="criticality">{% for c, lbl in [('critical','Critical: always alert, even in quiet hours'),('normal','Normal'),('info','Info: only to targets that want everything')] %}<option value="{{ c }}" {{ 'selected' if c == crit }}>{{ lbl }}</option>{% endfor %}</select>
-  <label>Depends on (optional)</label>
+  <label for="f-criticality">Importance</label>
+  <select id="f-criticality" name="criticality">{% for c, lbl in [('critical','Critical: always alert, even in quiet hours'),('normal','Normal'),('info','Info: only to targets that want everything')] %}<option value="{{ c }}" {{ 'selected' if c == crit }}>{{ lbl }}</option>{% endfor %}</select>
+  <label for="f-depends_on">Depends on (optional)</label>
   {% set dep = (values.get('depends_on') or (m.depends_on if m else ''))|string %}
-  <select name="depends_on"><option value="">Nothing</option>{% for o in others %}<option value="{{ o.id }}" {{ 'selected' if o.id|string == dep }}>{{ o.name }}</option>{% endfor %}</select>
+  <select id="f-depends_on" name="depends_on"><option value="">Nothing</option>{% for o in others %}<option value="{{ o.id }}" {{ 'selected' if o.id|string == dep }}>{{ o.name }}</option>{% endfor %}</select>
   <div class="help">If the thing it depends on (e.g. the router) is down, this one is folded into that alert instead of sending its own.</div>
-  <label>Tags (comma separated)</label><input name="tags" value="{{ values.get('tags') or (m.tags if m else '') }}">
+  <label for="f-tags">Tags (comma separated)</label><input id="f-tags" name="tags" value="{{ values.get('tags') or (m.tags if m else '') }}">
   <div class="actions"><button class="primary">Save</button><a class="btn ghost" href="{{ '/monitors/%d' % m.id if m else '/' }}">Cancel</a></div>
 </form>
 {% endblock %}

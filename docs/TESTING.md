@@ -64,7 +64,7 @@ MESHHOUND_EXPLORE=1 pytest tests/test_properties.py   # fresh random inputs, ten
 ## What CI runs
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | every PR and push | ruff lint and format, pytest with coverage on Python 3.11 to 3.13, installer checks |
+| `ci.yml` | every PR and push | ruff lint and format, pytest with coverage on Python 3.11 to 3.13, browser tests with screenshots, installer checks |
 | `docker-check.yml` | every PR and push to main; weekly | amd64 image smoke test (healthy, `/healthz`, non-root, ping, writable `/data`, `--version`); weekly amd64, arm64 and armv7 builds |
 | `security.yml` | every PR and push to main; weekly | `pip-audit` on the installed dependencies, `bandit` on `meshhound/` |
 | `codeql.yml` | every PR and push to main; weekly | CodeQL for the Python code and the workflows |
@@ -80,3 +80,21 @@ HTTP service the monitors check, a TCP port standing in for "the internet", and 
 Apprise `json://` notifications. Monitors check every second and the batch is 0.3 s, so the three flows take about
 10 s together. To add a flow, use the `lab` fixture: `lab.add_web_monitor(name)`, flip `lab.web.status` (or
 `lab.web.status_for`), then wait on `lab.mesh()` and `lab.apprise()`.
+
+## Browser tests and accessibility
+`tests/test_browser.py` starts MeshHound with `python -m meshhound serve`, connects it to the fake radio over TCP and
+drives it with Chromium (Playwright): first-run setup, radio, a private channel, a mesh and an Apprise target with
+test sends, one monitor of each type, pause, resume and delete, users, chat both ways, Uptime Kuma import, config
+export and restore, and logging out and in. Everything talks to `127.0.0.1` only.
+
+A second test opens every main page on a phone (390 px) and a desktop (1280 px) viewport, in dark and light, saves a
+full-page screenshot of each and runs [axe](https://github.com/dequelabs/axe-core). Serious and critical findings
+fail the build. CI uploads the screenshots as the `screenshots` artifact of the run.
+
+```bash
+pip install -e ".[dev,e2e]" && python -m playwright install chromium
+SCREENSHOT_DIR=/tmp/shots pytest tests/test_browser.py -v
+```
+
+Without Playwright or Chromium the browser tests are skipped. `tests/test_form_labels.py` runs everywhere: it checks
+that every form field on every page has a label (or `aria-label`) and that ids are unique.

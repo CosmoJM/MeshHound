@@ -6,10 +6,10 @@
   <div class="card">
     <p>First, create the <b>admin</b> account. You can add family members as regular users later.</p>
     <form method="post">
-      <label>Username</label><input name="username" value="{{ username or '' }}" required autofocus autocomplete="username">
-      <label>Password</label><input name="password" type="password" required minlength="10" autocomplete="new-password">
+      <label for="f-username">Username</label><input id="f-username" name="username" value="{{ username or '' }}" required autofocus autocomplete="username">
+      <label for="f-password">Password</label><input id="f-password" name="password" type="password" required minlength="10" autocomplete="new-password">
       <div class="help">At least 10 characters.</div>
-      <label>Password again</label><input name="password2" type="password" required minlength="10" autocomplete="new-password">
+      <label for="f-password2">Password again</label><input id="f-password2" name="password2" type="password" required minlength="10" autocomplete="new-password">
       <div class="actions"><button class="primary">Create admin</button></div>
     </form>
   </div>

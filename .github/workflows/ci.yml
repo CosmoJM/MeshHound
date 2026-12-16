@@ -32,6 +32,25 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: coverage run -m pytest -q
       - run: coverage report
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,e2e]"
+      - run: python -m playwright install --with-deps chromium
+      - run: pytest tests/test_browser.py tests/test_form_labels.py -v
+        env:
+          SCREENSHOT_DIR: ${{ runner.temp }}/screenshots
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
   installer:
     runs-on: ubuntu-latest
     steps:

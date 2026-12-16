@@ -4,9 +4,9 @@
 <form method="post" action="/account" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <h2 style="margin-top:0">Change password</h2>
-  <label>Current password</label><input name="current" type="password" required autocomplete="current-password">
-  <label>New password</label><input name="password" type="password" minlength="10" required autocomplete="new-password">
-  <label>New password again</label><input name="password2" type="password" minlength="10" required autocomplete="new-password">
+  <label for="f-current">Current password</label><input id="f-current" name="current" type="password" required autocomplete="current-password">
+  <label for="f-password">New password</label><input id="f-password" name="password" type="password" minlength="10" required autocomplete="new-password">
+  <label for="f-password2">New password again</label><input id="f-password2" name="password2" type="password" minlength="10" required autocomplete="new-password">
   <div class="actions"><button class="primary">Change password</button></div>
 </form>
 <form method="post" action="/logout" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Log out</button></form>

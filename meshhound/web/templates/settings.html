@@ -4,15 +4,15 @@
 <div class="actions" style="margin-top:0;margin-bottom:1rem"><a class="btn" href="/users">Users</a></div>
 <form method="post" action="/settings/general" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
-  <div class="row"><div><label>Name of this MeshHound</label><input name="instance_name" value="{{ s.instance_name }}"></div>
-  <div><label>Keep history for (days)</label><input name="retention_days" value="{{ s.retention_days }}"></div></div>
+  <div class="row"><div><label for="f-instance_name">Name of this MeshHound</label><input id="f-instance_name" name="instance_name" value="{{ s.instance_name }}"></div>
+  <div><label for="f-retention_days">Keep history for (days)</label><input id="f-retention_days" name="retention_days" value="{{ s.retention_days }}"></div></div>
   <div class="actions"><button class="primary">Save</button></div>
 </form>
 <h2>Import from Uptime Kuma</h2>
 <form method="post" action="/settings/import-kuma" enctype="multipart/form-data" class="card">
   <input type="hidden" name="csrf" value="{{ user.csrf }}">
   <p>In Uptime Kuma: <b>Settings → Backup → Export</b> (JSON). Then choose that file here. HTTP, keyword, TCP port, ping, DNS and push monitors come across; notifications don't (add them as Apprise targets).</p>
-  <input type="file" name="file" accept=".json,application/json" required>
+  <input type="file" name="file" accept=".json,application/json" aria-label="Uptime Kuma backup file" required>
   <div class="actions"><button class="primary">Import</button></div>
 </form>
 <h2>Send to the mesh from other apps (webhook)</h2>
@@ -27,8 +27,8 @@
   <div class="actions"><a class="btn" href="/settings/export">Download config</a></div>
   <form method="post" action="/settings/import" enctype="multipart/form-data" style="margin-top:1rem">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
-    <label>Restore from a config file (adds monitors that don't exist yet)</label>
-    <input type="file" name="file" accept=".yaml,.yml" required>
+    <label for="f-file">Restore from a config file (adds monitors that don't exist yet)</label>
+    <input id="f-file" type="file" name="file" accept=".yaml,.yml" required>
     <div class="actions"><button>Restore</button></div>
   </form>
 </div>

@@ -1,0 +1,356 @@
+"""Browser tests: drive a real MeshHound server with Chromium, take screenshots and run axe accessibility checks.
+
+Needs the `e2e` extra and a browser: `pip install -e ".[dev,e2e]" && playwright install chromium`. Skipped when
+either is missing. Screenshots go to $SCREENSHOT_DIR (default: a temp folder).
+
+The server runs as `python -m meshhound serve` in a subprocess. The fake radio and an Apprise json:// receiver run on
+an asyncio loop in a background thread, so the tests can inject mesh messages and see what was transmitted.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+playwright_api = pytest.importorskip("playwright.sync_api")
+axe_api = pytest.importorskip("axe_playwright_python.sync_playwright")
+
+from tests.fakeradio import FakeCompanion  # noqa: E402
+from tests.localservers import HttpStub  # noqa: E402
+
+PASSWORD = "demo-password-1"
+VIEWS = {"phone": {"width": 390, "height": 844}, "desktop": {"width": 1280, "height": 860}}
+PAGES = (
+    "/",
+    "/monitors/1",
+    "/monitors/1/edit",
+    "/monitors/new?type=http",
+    "/alerts",
+    "/radio",
+    "/chat",
+    "/events",
+    "/settings",
+    "/users",
+    "/account",
+)
+BLOCKING = ("serious", "critical")  # axe impact levels that fail the build
+
+
+class Background:
+    """An asyncio loop in a thread, for the fake radio and the Apprise receiver."""
+
+    def __init__(self):
+        self.loop = asyncio.new_event_loop()
+        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
+        self.thread.start()
+
+    def run(self, coro, timeout: float = 10):
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+
+    def stop(self) -> None:
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.thread.join(5)
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def wait_for(pred, timeout: float = 15, what: str = "condition"):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        got = pred()
+        if got:
+            return got
+        time.sleep(0.2)
+    raise AssertionError(f"{what} not met in {timeout} s")
+
+
+@pytest.fixture(scope="module")
+def lab(tmp_path_factory):
+    bg = Background()
+    radio = FakeCompanion(name="Base")
+    radio.add_contact("Example Phone")
+    radio.add_contact("Example Repeater", type=2)
+    bg.run(radio.start())
+    capture = HttpStub()
+    bg.run(capture.start())
+
+    data = tmp_path_factory.mktemp("data")
+    port = free_port()
+    log = open(data / "server.log", "w")  # noqa: SIM115  # closed below
+    env = {**os.environ, "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "meshhound", "--data", str(data), "serve", "--host", "127.0.0.1", "--port", str(port)],
+        stdout=log,
+        stderr=subprocess.STDOUT,
+        env=env,
+    )
+    base = f"http://127.0.0.1:{port}"
+
+    def healthy():
+        try:
+            return urllib.request.urlopen(base + "/healthz", timeout=1).status == 200
+        except OSError:
+            return False
+
+    try:
+        wait_for(healthy, 30, "server healthy")
+        yield {"base": base, "port": port, "radio": radio, "capture": capture, "bg": bg, "data": data}
+    finally:
+        proc.terminate()
+        proc.wait(10)
+        log.close()
+        if os.environ.get("CI"):
+            print((data / "server.log").read_text()[-4000:])
+        bg.run(capture.stop())
+        bg.run(radio.stop())
+        bg.stop()
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with playwright_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except Exception as e:  # browser not installed
+            pytest.skip(f"Chromium isn't available: {e}")
+        yield b
+        b.close()
+
+
+@pytest.fixture(scope="module")
+def shots() -> Path:
+    out = Path(os.environ.get("SCREENSHOT_DIR") or Path(os.environ.get("TMPDIR", "/tmp")) / "meshhound-screens")
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def new_page(browser, view: str = "desktop", scheme: str = "dark"):
+    ctx = browser.new_context(
+        viewport=VIEWS[view],
+        device_scale_factor=2 if view == "phone" else 1,
+        color_scheme=scheme,
+        accept_downloads=True,
+    )
+    page = ctx.new_page()
+    page.on("dialog", lambda d: d.accept())  # "Delete …?" confirmations
+    page.set_default_timeout(15000)
+    return page
+
+
+def flash(page) -> str:
+    return page.locator(".flash").inner_text()
+
+
+def login(page, base: str, username: str = "admin", password: str = PASSWORD) -> None:
+    page.goto(base + "/login")
+    page.fill("input[name=username]", username)
+    page.fill("input[name=password]", password)
+    page.click("button.primary")
+    page.wait_for_url(re.compile(r"/(\?.*)?$"))
+
+
+def open_details(page, summary_text: str):
+    det = page.locator("details", has=page.locator("summary", has_text=summary_text)).first
+    if det.get_attribute("open") is None:
+        det.locator("summary").first.click()
+    return det
+
+
+# ----------------------------------------------------------------------------------------------- the full flow
+@pytest.mark.timeout(300)
+def test_full_flow(browser, lab):
+    """First run to logout, as one admin would do it, against the fake radio."""
+    base, radio, capture = lab["base"], lab["radio"], lab["capture"]
+    page = new_page(browser)
+
+    # first run: create the admin
+    page.goto(base + "/")
+    assert "/setup" in page.url
+    page.fill("input[name=username]", "admin")
+    page.fill("input[name=password]", PASSWORD)
+    page.fill("input[name=password2]", PASSWORD)
+    page.click("text=Create admin")
+    page.wait_for_url("**/radio")
+    assert "Welcome!" in flash(page)
+
+    # radio: the fake companion over TCP
+    page.select_option("select[name=type]", "tcp")
+    page.fill("input[name=host]", "127.0.0.1")
+    page.fill("input[name=port]", str(radio.port))
+    page.click("text=Save & connect")
+
+    def connected():
+        page.reload()
+        return page.locator("h1 .pill.connected").count() == 1
+
+    wait_for(connected, 20, "radio connected")
+    assert page.locator("text=Example Phone").count() >= 1
+
+    # private channel
+    open_details(page, "Create a private channel")
+    slot = page.locator("select[name=idx] option:not([disabled])").first.inner_text().strip()
+    page.select_option("select[name=idx]", slot)
+    page.fill("input[name=name]", "Family")
+    page.click("text=Create channel")
+    page.wait_for_selector("text=Private channel “Family” created")
+    secret = page.locator(".card p.mono").inner_text().strip()
+    assert re.fullmatch(r"[0-9a-f]{32}", secret)
+    assert radio.channels[int(slot)][0] == "Family"
+
+    # alert targets: the new channel and an Apprise receiver
+    page.click("text=Send alerts to it")
+    page.wait_for_url("**/alerts")
+    add = open_details(page, "Add a target")
+    add.locator("select[name=kind]").select_option("mesh_channel")
+    add.locator("input[name=name]").fill("Family channel")
+    add.locator("select[name=channel_idx]").select_option(slot)
+    add.locator("text=Add target").click()
+    assert "Target saved" in flash(page)
+    add = open_details(page, "Add a target")
+    add.locator("select[name=kind]").select_option("apprise")
+    add.locator("input[name=name]").fill("Phone push")
+    add.locator("input[name=url]").fill(f"json://127.0.0.1:{capture.port}/")
+    add.locator("text=Add target").click()
+    for name in ("Family channel", "Phone push"):
+        open_details(page, name).locator("text=Send test").click()
+    wait_for(lambda: "MeshHound test message" in radio.sent_to_channel(int(slot)), what="mesh test message")
+    wait_for(lambda: any(p["message"] == "MeshHound test message" for p in capture.posts), what="Apprise test")
+
+    # one monitor of each type, all aimed at this machine
+    port = lab["port"]
+    monitors = {
+        "ping": ("Router", {"host": "127.0.0.1"}),
+        "tcp": ("NAS (SMB)", {"host": "127.0.0.1", "port": str(port)}),
+        "http": ("Home Assistant", {"url": f"http://127.0.0.1:{port}/healthz"}),
+        "dns": ("DNS", {"hostname": "nas.local", "server": "127.0.0.1"}),
+        "internet": ("Internet", {"anchors": f"127.0.0.1:{port}"}),
+        "push": ("Nightly backup", {}),
+        "mesh_node": ("Solar repeater", {"node": "Example Repeater"}),
+    }
+    for mtype, (name, fields) in monitors.items():
+        page.goto(f"{base}/monitors/new?type={mtype}")
+        page.fill("input[name=name]", name)
+        for k, v in fields.items():
+            page.fill(f"input[name={k}]", v)
+        page.fill("input[name=interval]", "20")
+        page.click("form.card button.primary")
+        page.wait_for_url(re.compile(r"/monitors/\d+$"))
+        assert page.locator("h1").inner_text().startswith(name)
+    page.goto(base + "/")
+    for _, (name, _) in monitors.items():
+        assert page.locator(f"text={name}").count() >= 1
+
+    # pause, resume, delete
+    page.click("text=Nightly backup")
+    page.click("button:has-text('Pause')")
+    assert flash(page) == "Paused."
+    page.click("button:has-text('Resume')")
+    assert flash(page) == "Resumed."
+    page.click("button:has-text('Delete')")
+    page.wait_for_url(base + "/")
+    assert flash(page) == "Deleted Nightly backup."
+
+    # users
+    page.goto(base + "/users")
+    page.fill("form[action='/users/new'] input[name=username]", "viewer")
+    page.fill("form[action='/users/new'] input[name=password]", "viewer-password")
+    page.select_option("form[action='/users/new'] select[name=role]", "user")
+    page.click("text=Add user")
+    row = page.locator("tr", has_text="viewer")
+    assert row.count() == 1
+    row.locator("summary").click()
+    row.locator("input[name=password]").fill("viewer-password-2")
+    row.locator("text=Set password").click()
+    page.locator("tr", has_text="viewer").locator("summary").click()
+    page.locator("tr", has_text="viewer").locator("button.danger").click()
+    page.wait_for_load_state()
+    assert page.locator("td", has_text="viewer").count() == 0
+
+    # chat: send to the channel, then a message arrives over the air
+    page.goto(f"{base}/chat?c=chan:{slot}")
+    page.fill("input[name=text]", "Hello from the browser")
+    page.click(".sendrow button")
+    wait_for(lambda: "Hello from the browser" in radio.sent_to_channel(int(slot)), what="chat sent")
+    lab["bg"].run(radio.inject_channel_msg(int(slot), "Hello back", sender="Example Phone"))
+    page.goto(f"{base}/chat?c=chan:{slot}")
+    page.wait_for_selector("text=Hello back", timeout=20000)
+
+    # Uptime Kuma import
+    kuma = {"monitorList": [{"name": "Printer", "type": "ping", "hostname": "192.168.1.20", "interval": 60}]}
+    page.goto(base + "/settings")
+    page.set_input_files(
+        "form[action='/settings/import-kuma'] input[type=file]",
+        {"name": "kuma.json", "mimeType": "application/json", "buffer": json.dumps(kuma).encode()},
+    )
+    page.click("form[action='/settings/import-kuma'] button")
+    page.wait_for_selector("text=Added (1)")
+
+    # YAML export, then restore it (nothing new to add)
+    page.goto(base + "/settings")
+    with page.expect_download() as dl:
+        page.click("text=Download config")
+    exported = Path(dl.value.path()).read_text()
+    assert "Printer" in exported and "Family channel" in exported
+    page.set_input_files(
+        "form[action='/settings/import'] input[type=file]",
+        {"name": "meshhound.yaml", "mimeType": "application/x-yaml", "buffer": exported.encode()},
+    )
+    page.click("form[action='/settings/import'] button")
+    page.wait_for_load_state()
+    assert page.locator(".flash, .error").count() == 1
+
+    # log out and back in
+    page.goto(base + "/account")
+    page.click("text=Log out")
+    page.wait_for_url(re.compile(r"/login"))
+    login(page, base)
+    assert page.locator("h1").count() >= 1
+    page.context.close()
+
+
+# ---------------------------------------------------------------------------- screenshots and accessibility
+@pytest.mark.timeout(300)
+@pytest.mark.parametrize("scheme", ["dark", "light"])
+@pytest.mark.parametrize("view", list(VIEWS))
+def test_pages_screenshots_and_accessibility(browser, lab, shots, view, scheme):
+    """Every main page on phone and desktop, dark and light: a screenshot, and no serious axe findings."""
+    base = lab["base"]
+    page = new_page(browser, view, scheme)
+    page.goto(base + "/login")
+    if "/setup" in page.url:
+        pytest.skip("needs test_full_flow to set the server up first")
+    page.screenshot(path=shots / f"{view}-{scheme}-login.png", full_page=True)
+    findings = axe_findings(page, "/login")
+    login(page, base)
+    for path in PAGES:
+        page.goto(base + path)
+        name = path.strip("/").replace("/", "-").replace("?", "_").replace("=", "-") or "status"
+        page.screenshot(path=shots / f"{view}-{scheme}-{name}.png", full_page=True)
+        findings += axe_findings(page, path)
+    page.context.close()
+    assert not findings, "accessibility findings:\n" + "\n".join(findings)
+
+
+def axe_findings(page, path: str) -> list[str]:
+    res = axe_api.Axe().run(page)
+    out = []
+    for v in res.response["violations"]:
+        if v["impact"] in BLOCKING:
+            targets = ", ".join(str(n["target"]) for n in v["nodes"][:3])
+            out.append(f"{path}: {v['id']} ({v['impact']}, {len(v['nodes'])}x) {v['help']} [{targets}]")
+    return out
