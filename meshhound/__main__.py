@@ -65,6 +65,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     r = sub.add_parser("reset-password", help="set a user's password (e.g. a forgotten admin password)")
     r.add_argument("username")
+    r.add_argument(
+        "--reset-2fa",
+        action="store_true",
+        help="also turn off the user's two-step sign-in (a lost phone); leave the password empty to keep it",
+    )
     sub.add_parser("check-ble", help="scan for MeshCore radios over Bluetooth and exit")
     sub.add_parser("healthcheck", help="exit 0 if the web app on this machine answers (Docker's HEALTHCHECK)")
     mon = sub.add_parser("monitor", help="list, add, pause or resume monitors").add_subparsers(dest="action")
@@ -167,12 +172,16 @@ def main(argv: list[str] | None = None) -> int:
                 if not u:
                     print("No such user.", file=sys.stderr)
                     return 1
-                pw = getpass.getpass("New password: ")
+                pw = getpass.getpass("New password" + (" (empty: keep it)" if args.reset_2fa else "") + ": ")
                 if pw != getpass.getpass("Again: "):
                     print("Passwords don't match.", file=sys.stderr)
                     return 1
-                await auth.set_password(db, u["id"], pw)
-                await db.log("auth", f"password for '{args.username}' reset from the command line")
+                if pw or not args.reset_2fa:
+                    await auth.set_password(db, u["id"], pw)
+                    await db.log("auth", f"password for '{args.username}' reset from the command line")
+                if args.reset_2fa:
+                    await auth.reset_two_step(db, u["id"])
+                    await db.log("auth", f"two-step sign-in for '{args.username}' turned off from the command line")
                 print("Done.")
                 return 0
             except ValueError as e:

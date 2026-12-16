@@ -374,6 +374,32 @@ default.
 - Mesh reminders never use the last message of the hourly limit, and after a restart only the latest missed reminder
   goes out.
 
+### Your own alerts
+Anyone with an account can add their own alert target on their **Account** page: a direct message to their mesh node
+(picked from the radio's contacts) or an Apprise URL such as their phone's ntfy topic. It doesn't get every alert:
+it only hears about an outage when an admin picks that person as a step of the on-call list above. That keeps the
+mesh quiet and leaves who is on call to the admin.
+
+## Two-step sign-in
+Each account can turn on two-step sign-in on its **Account** page: after the password, MeshHound asks for a 6-digit
+code from an authenticator app on your phone (any app that does TOTP codes). MeshHound can't draw a QR code, so it
+shows the key as text and as an `otpauth://` link: type the key into the app, or paste the link on the phone. Enter
+one code to finish. You then get 10 recovery codes, shown once: each logs you in once if you lose the phone.
+
+- You have 5 minutes after the password to enter the code. Each code works once, and wrong codes count towards the
+  same lockout as wrong passwords.
+- Admins can require it for every admin (**Settings → Users**). An admin without it is sent to the Account page
+  after logging in and can't do anything else until it's on.
+- An admin can turn it off for someone who lost their phone and their recovery codes (**Users → Manage**). On the
+  server, `meshhound reset-password --reset-2fa NAME` does the same for a locked-out admin; leave the new password
+  empty to keep the old one.
+
+## Audit log
+**Log → audit log** (`/audit`, admins only) lists what admins changed, sign-ins (including failed ones) and account
+changes, apart from the monitor and radio events in the full log. Filter by user, by text and by date (days in the
+alert time zone), and **Download CSV** to keep a copy. Passwords, keys and Apprise URLs are never written to the log;
+a failed login with an unknown username shows as "an unknown username", in case a password was typed there.
+
 ## Message templates
 Each alert target can use its own wording. Open the target on the **Alerts** page and expand **Message template**:
 Apprise targets have a title and a body, mesh targets one short text. Leave a field blank for the built-in text.

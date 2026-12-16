@@ -4,6 +4,8 @@
 ### Security
 - Requests to `/api/…` without a login now get `401` JSON instead of a redirect to the login page. FastAPI's own
   `/openapi.json` (which listed every route) is gone; `/api/openapi.json` covers only the API and needs a login or token.
+- A failed login with a username that doesn't exist is logged as "an unknown username", so a password typed into
+  the username box never ends up in the event log.
 - Login throttling now also counts per username (10 wrong passwords in 15 minutes locks that username, from any
   address) as well as per address (8 in 5 minutes), and the counts survive a restart. Behind a trusted reverse proxy
   it counts the real client address. A new password, set by an admin or with `meshhound reset-password`, lifts the
@@ -36,6 +38,14 @@
 - A per-target **UP messages** choice, for targets that only want to hear when something goes down.
 - Digest targets: an Apprise target can collect its alerts and send one daily or weekly summary (counts, downtime per
   monitor, what is still down). A digest missed while MeshHound was off is sent on start if it was due within 12 hours.
+- Two-step sign-in: each account can turn on authenticator app codes (TOTP) on its Account page, with 10 one-time
+  recovery codes. Admins can require it for all admins, turn it off for a user who lost their phone, and
+  `meshhound reset-password --reset-2fa` does the same from the server.
+- An audit log page (Log → audit log): admin changes, sign-ins and account changes, filtered by user, text and date,
+  with a CSV download. Changing the general or snapshot settings, taking a snapshot and downloading one are now
+  logged too.
+- Your own alerts: an Account page setting for a mesh DM to your node or an Apprise URL, which admins can put on the
+  on-call list for reminders.
 - Home Assistant and MQTT: MeshHound can publish each monitor's state and attributes, and the radio's, to an MQTT
   broker (retained, with `offline` as the last will), with Home Assistant MQTT discovery: one device, a connectivity
   sensor per monitor, and radio connected, battery and last-heard sensors. Off by default; set it up under Settings,

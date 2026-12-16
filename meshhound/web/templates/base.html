@@ -20,7 +20,7 @@
     <a href="{{ root }}/radio" class="{{ 'on' if path.startswith('/radio') }}">Radio</a>
     {% if user.role == 'admin' %}
     <a href="{{ root }}/alerts" class="{{ 'on' if path.startswith('/alerts') }}">Alerts</a>
-    <a href="{{ root }}/events" class="{{ 'on' if path.startswith('/events') }}">Log</a>
+    <a href="{{ root }}/events" class="{{ 'on' if path.startswith('/events') or path.startswith('/audit') }}">Log</a>
     <a href="{{ root }}/settings" class="{{ 'on' if path.startswith('/settings') or path.startswith('/users') }}">Settings</a>
     {% endif %}
     <a href="{{ root }}/account" class="{{ 'on' if path.startswith('/account') }}" title="Account">{{ user.username }}</a>

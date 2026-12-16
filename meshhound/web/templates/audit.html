@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block title %}Audit log · MeshHound{% endblock %}
+{% block content %}
+<h1>Audit log</h1>
+<p class="muted">What admins changed, sign-ins and account changes. The full <a href="{{ root }}/events">log</a> has everything else.</p>
+<form method="get" action="{{ root }}/audit" class="card">
+  <div class="row">
+    <div><label for="f-who">User</label><select id="f-who" name="who"><option value="">anyone</option>{% for n in users %}<option {{ 'selected' if f.who == n }}>{{ n }}</option>{% endfor %}</select></div>
+    <div><label for="f-text">Text contains</label><input id="f-text" name="text" value="{{ f.text }}"></div>
+  </div>
+  <div class="row">
+    <div><label for="f-since">From</label><input id="f-since" name="since" type="date" value="{{ f.since }}"></div>
+    <div><label for="f-until">To</label><input id="f-until" name="until" type="date" value="{{ f.until }}"></div>
+  </div>
+  <div class="help">Days are in the alert time zone (Alerts page).</div>
+  <div class="actions"><button class="primary">Filter</button><a class="btn ghost" href="{{ root }}/audit.csv?{{ query }}">Download CSV</a></div>
+</form>
+<div class="card"><p class="muted" style="margin-top:0">{{ total }} event{{ '' if total == 1 else 's' }}{% if pages > 1 %}, page {{ pg }} of {{ pages }}{% endif %}</p>
+<div class="table-wrap"><table><tr><th>Time</th><th>Source</th><th>Event</th></tr>
+{% for e in events %}<tr><td style="white-space:nowrap">{{ e.ts|clock }}</td><td><span class="pill {{ 'down' if e.level == 'warn' else 'unknown' }}">{{ e.source }}</span></td><td>{{ e.text }}</td></tr>{% else %}<tr><td colspan="3" class="muted">Nothing matches.</td></tr>{% endfor %}
+</table></div>
+{% if pages > 1 %}<nav class="actions" aria-label="Pages">{% if pg > 1 %}<a class="btn ghost" href="{{ root }}/audit?{{ query }}{{ '&' if query }}page={{ pg - 1 }}">Newer</a>{% endif %}{% if pg < pages %}<a class="btn ghost" href="{{ root }}/audit?{{ query }}{{ '&' if query }}page={{ pg + 1 }}">Older</a>{% endif %}</nav>{% endif %}
+</div>
+{% endblock %}

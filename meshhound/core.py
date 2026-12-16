@@ -682,7 +682,9 @@ class Hub:
             to = [
                 t
                 for t in targets.values()
-                if not (t["kind"] in MESH_KINDS and t["mode"] == "outage_only" and not outage) and t["mode"] != "digest"
+                if t["owner"] is None  # a personal target only hears reminders as an on-call step
+                and not (t["kind"] in MESH_KINDS and t["mode"] == "outage_only" and not outage)
+                and t["mode"] != "digest"
             ]
         oncall = [int(x) for x in s.get("escalation_targets") or [] if str(x).isdigit()]
         if step <= len(oncall) and oncall[step - 1] in targets and targets[oncall[step - 1]] not in to:
@@ -829,7 +831,7 @@ class Hub:
         internet_change = any(c.is_internet for c in changes)
         mons = {m["id"]: m for m in await self.db.all("SELECT id, name, type, config, tags, criticality FROM monitors")}
         tz, prefix = get_zone(s.get("time_zone", "")), (await self.db.get_setting("mesh_prefix")) or "MH"
-        for t in await self.db.all("SELECT * FROM targets WHERE enabled=1"):
+        for t in await self.db.all("SELECT * FROM targets WHERE enabled=1 AND owner IS NULL"):
             sel = [c for c in changes if CRIT_ORDER.get(c.criticality, 1) >= CRIT_ORDER.get(t["min_criticality"], 1)]
             # a digest target collects; quiet hours and the outage hold don't apply to it
             if t["mode"] == "digest" and t["kind"] == "apprise":
@@ -994,7 +996,9 @@ class Hub:
         if target_id:
             targets = await self.db.all("SELECT * FROM targets WHERE id=? AND enabled=1", (target_id,))
         else:
-            targets = await self.db.all("SELECT * FROM targets WHERE enabled=1 AND kind IN ('mesh_channel','mesh_dm')")
+            targets = await self.db.all(
+                "SELECT * FROM targets WHERE enabled=1 AND owner IS NULL AND kind IN ('mesh_channel','mesh_dm')"
+            )
         for t in targets:
             await self.enqueue(t["id"], fit_bytes(text, limit) if t["kind"] in MESH_KINDS else text)
         return len(targets)

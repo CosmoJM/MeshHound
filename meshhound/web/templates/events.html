@@ -1,6 +1,7 @@
 {% extends "base.html" %}{% block title %}Log · MeshHound{% endblock %}
 {% block content %}
 <h1>Log</h1>
+<p class="muted">Admin changes and sign-ins, with filters and a CSV download, are in the <a href="{{ root }}/audit">audit log</a>.</p>
 <div class="card"><div class="table-wrap"><table><tr><th>Time</th><th>Source</th><th>Event</th></tr>
 {% for e in events %}<tr><td style="white-space:nowrap">{{ e.ts|clock }}</td><td><span class="pill {{ 'down' if e.level == 'warn' else 'unknown' }}">{{ e.source }}</span></td><td>{{ e.text }}</td></tr>{% endfor %}
 </table></div></div>

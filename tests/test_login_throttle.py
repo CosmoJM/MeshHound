@@ -40,7 +40,8 @@ def test_one_address_is_slowed_down_whatever_the_username(tmp_path):
         assert "Too many wrong passwords: wait 5 minutes." in r.text
         assert "Wrong username" not in try_login(c, "admin", GOOD, ip="192.168.1.51").text  # another address is fine
         events = html.unescape(c.get("/events").text)
-        assert "failed login for 'guess0' from 192.168.1.50" in events
+        assert "failed login for an unknown username from 192.168.1.50" in events  # it may be a password
+        assert "guess0" not in events
 
 
 def test_one_username_is_locked_whatever_the_address(tmp_path):

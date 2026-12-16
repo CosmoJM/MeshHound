@@ -136,6 +136,18 @@ MIGRATIONS: list[str] = [
     CREATE INDEX digest_entries_target ON digest_entries(target_id, id);
     ALTER TABLE targets ADD COLUMN digest_sent REAL;
     """,
+    # 14: two-step sign-in (T-313): the TOTP secret (sealed), whether it is on, the last time step used (a code
+    # works once), hashed recovery codes (JSON list); logins waiting for their code; personal alert targets
+    """
+    ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT '';
+    ALTER TABLE users ADD COLUMN totp_on INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE users ADD COLUMN recovery TEXT NOT NULL DEFAULT '[]';
+    CREATE TABLE login_pending (
+        token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires REAL NOT NULL, next TEXT NOT NULL DEFAULT '/');
+    ALTER TABLE targets ADD COLUMN owner INTEGER REFERENCES users(id) ON DELETE CASCADE;
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
@@ -162,6 +174,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "escalation_repeat": True,  # reminders go to the alert targets again
     "escalation_targets": [],  # on-call order: reminder N also goes to the Nth target here
     "webhook_token": "",
+    "admin_two_step": False,  # admins must turn on two-step sign-in before they can do anything else (T-313)
     "instance_id": "",  # random, made on first start; names this install to Home Assistant (MQTT discovery)
     "mqtt": {  # publish states to an MQTT broker, with Home Assistant discovery (mqtt_out.py); off by default
         "enabled": False,
@@ -274,6 +287,7 @@ class DB:
             (cut,),
         )
         await self.conn.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+        await self.conn.execute("DELETE FROM login_pending WHERE expires < ?", (time.time(),))
         await self.conn.execute("DELETE FROM login_failures WHERE ts < ?", (now - 86400,))
         await self.conn.commit()
 

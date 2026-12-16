@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import csv
 import datetime as dt
+import io
 import ipaddress
 import json
 import logging
@@ -13,7 +15,7 @@ import shutil
 import time
 from contextlib import asynccontextmanager
 from typing import Any
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlencode
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -25,7 +27,7 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, backup, configio, maintenance, messages, mqtt_out
+from .. import __version__, auth, backup, configio, maintenance, messages, mqtt_out, totp
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, seal_secrets
 from ..core import CRIT_ORDER, Hub, human_duration, preview
@@ -45,6 +47,15 @@ from .rootpath import RootPathMiddleware, app_path, root_of
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
 COOKIE = "mh_session"
+PENDING = "mh_pending"  # the login waiting for its two-step code (T-313)
+TWO_STEP_FREE = (
+    "/account",
+    "/account/2fa",
+    "/account/sessions",
+    "/logout",
+)  # what an admin may still open before turning two-step on
+AUDIT_SOURCES = ("admin", "auth", "account")
+AUDIT_PAGE = 100
 
 
 def _local_ts(value: str, zone) -> float:
@@ -125,8 +136,17 @@ INCIDENT_LIMIT = 500  # rows on the incident timeline
 
 
 class Redirect(Exception):
-    def __init__(self, url: str):
-        self.url = url
+    def __init__(self, url: str, msg: str | None = None):
+        self.url, self.msg = url, msg
+
+
+def like_escape(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def csv_cell(text: str) -> str:
+    """Spreadsheets run a cell that starts like a formula; event text starts with a username, which anyone may pick."""
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
 def create_app(
@@ -183,7 +203,7 @@ def create_app(
 
     @app.exception_handler(Redirect)
     async def _redir(request: Request, exc: Redirect):
-        return RedirectResponse(exc.url, status_code=303)
+        return go(exc.url, exc.msg)
 
     # Errors: JSON under /api/ (as before), a page everywhere else.
     async def error_response(request: Request, status: int, detail: Any) -> Response:
@@ -236,6 +256,13 @@ def create_app(
             raise Redirect("/login?next=" + app_path(request.scope))
         if role == "admin" and u["role"] != "admin":
             raise HTTPException(403, "Admins only")
+        if (
+            u["role"] == "admin"
+            and not u["totp_on"]
+            and app_path(request.scope) not in TWO_STEP_FREE
+            and await db.get_setting("admin_two_step")
+        ):
+            raise Redirect("/account#two-step", "Admins here need two-step sign-in: turn it on to carry on.")
         if chat and not (u["can_chat"] or u["role"] == "admin"):
             raise HTTPException(403, "Chat isn't enabled for your account")
         return u
@@ -248,6 +275,10 @@ def create_app(
             u = await auth.token_user(db, request.headers.get("authorization"))
         if u is None:
             raise HTTPException(401, "Log in, or send an API token", headers={"WWW-Authenticate": "Bearer"})
+        if (
+            u["id"] is not None and u["role"] == "admin" and not u["totp_on"] and await db.get_setting("admin_two_step")
+        ):  # the same rule as pages: an admin session without two-step can't read anything yet
+            raise HTTPException(403, "Turn on two-step sign-in on your Account page first")
         return u
 
     async def form(request: Request, u: dict | None) -> dict[str, Any]:
@@ -296,15 +327,7 @@ def create_app(
         await db.log("auth", f"admin account '{f.get('username')}' created")
         await db.set_setting("setup_step", "radio")
         r = go("/setup/radio", "Welcome! A few quick steps to finish setting up. Skip any of them.")
-        r.set_cookie(
-            COOKIE,
-            await auth.new_session(db, uid, *client_info(request)),
-            max_age=auth.SESSION_DAYS * 86400,
-            httponly=True,
-            samesite="lax",
-            secure=is_https(request),
-        )
-        return r
+        return logged_in(request, r, await auth.new_session(db, uid, *client_info(request)))
 
     @app.get("/login", response_class=HTMLResponse)
     async def login_page(request: Request):
@@ -329,25 +352,72 @@ def create_app(
                 next="/",
             )
         u = await auth.authenticate(db, name, f.get("password", ""))
+        # a password typed into the username box must not end up in the log: name only accounts that exist
+        who = (
+            f"'{name.strip()[:40]}'"
+            if await db.one("SELECT id FROM users WHERE username=?", (name.strip(),))
+            else ("an unknown username")
+        )
         if u is None and await auth.login_failed(db, ip, name):
-            await db.log("auth", f"too many wrong passwords for '{name[:40]}': locked for up to 15 minutes", "warn")
-        elif u is not None:
-            await auth.login_succeeded(db, ip, name)
+            await db.log("auth", f"too many wrong passwords for {who}: locked for up to 15 minutes", "warn")
         nxt = f.get("next") or "/"
         if not nxt.startswith("/") or nxt.startswith("//"):
             nxt = "/"
         if u is None:
-            await db.log("auth", f"failed login for '{name[:40]}' from {ip}", "warn")
+            await db.log("auth", f"failed login for {who} from {ip}", "warn")
             return page(request, "login.html", None, error="Wrong username or password.", next=nxt)
-        r = go(nxt)
+        if u["totp_on"]:  # the failure counts stay until the code is right too, so a known password can't reset them
+            r = go("/login/code")
+            r.set_cookie(
+                PENDING,
+                await auth.new_pending(db, u["id"], nxt),
+                max_age=auth.PENDING_SECONDS,
+                httponly=True,
+                samesite="lax",
+                secure=is_https(request),
+            )
+            return r
+        await auth.login_succeeded(db, ip, name)
+        return logged_in(request, go(nxt), await auth.new_session(db, u["id"], *client_info(request)))
+
+    def logged_in(request: Request, r: Response, token: str) -> Response:
         r.set_cookie(
-            COOKIE,
-            await auth.new_session(db, u["id"], *client_info(request)),
-            max_age=auth.SESSION_DAYS * 86400,
-            httponly=True,
-            samesite="lax",
-            secure=is_https(request),
+            COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=is_https(request)
         )
+        return r
+
+    @app.get("/login/code", response_class=HTMLResponse)
+    async def login_code_page(request: Request):
+        if not await auth.pending_user(db_(request), request.cookies.get(PENDING)):
+            return go("/login", "Log in again: the code wasn't entered within 5 minutes.")
+        return page(request, "login.html", None, code=True)
+
+    @app.post("/login/code")
+    async def login_code(request: Request):
+        db = db_(request)
+        f = await form(request, None)
+        p = await auth.pending_user(db, request.cookies.get(PENDING))
+        if p is None:
+            return go("/login", "Log in again: the code wasn't entered within 5 minutes.")
+        ip = request.client.host if request.client else "?"
+        wait = await auth.login_wait(db, ip, p["username"])
+        if wait:
+            minutes = max(1, round(wait / 60))
+            error = f"Too many wrong codes: wait {minutes} minute{'s' if minutes != 1 else ''}."
+            return page(request, "login.html", None, code=True, error=error)
+        used = await auth.check_code(db, p["id"], str(f.get("code", "")))
+        if used is None:
+            if await auth.login_failed(db, ip, p["username"]):
+                await db.log("auth", f"too many wrong codes for '{p['username']}': locked for up to 15 minutes", "warn")
+            await db.log("auth", f"wrong two-step code for '{p['username']}' from {ip}", "warn")
+            return page(request, "login.html", None, code=True, error="That code isn't right, or was already used.")
+        await db.execute("DELETE FROM login_pending WHERE token=?", (p["token"],))
+        await auth.login_succeeded(db, ip, p["username"])
+        if used == "recovery":
+            left = len(json.loads((await db.one("SELECT recovery FROM users WHERE id=?", (p["id"],)))["recovery"]))
+            await db.log("auth", f"{p['username']} logged in with a recovery code ({left} left)", "warn")
+        r = logged_in(request, go(p["next"]), await auth.new_session(db, p["id"], *client_info(request)))
+        r.delete_cookie(PENDING)
         return r
 
     @app.post("/logout")
@@ -855,7 +925,10 @@ def create_app(
 
     async def alerts_view(request: Request, u: dict, reveal: int | None):
         db = db_(request)
-        targets = await db.all("SELECT * FROM targets ORDER BY id")
+        targets = await db.all("SELECT * FROM targets WHERE owner IS NULL ORDER BY id")
+        personal = await db.all(
+            "SELECT t.id, u.username FROM targets t JOIN users u ON u.id=t.owner ORDER BY u.username COLLATE NOCASE"
+        )
         for t in targets:
             t["cfg"] = loads(t["config"])
             if t["kind"] == "apprise":
@@ -873,6 +946,7 @@ def create_app(
             "alerts.html",
             u,
             targets=targets,
+            personal=personal,
             outbox=outbox,
             s=await db.settings(),
             server_zone=server_zone_name(),
@@ -1182,7 +1256,7 @@ def create_app(
         elif step == "monitors":
             ctx["offers"] = await monitor_offers(request)
         else:
-            ctx["targets"] = await db.all("SELECT id, name, kind FROM targets ORDER BY id")
+            ctx["targets"] = await db.all("SELECT id, name, kind FROM targets WHERE owner IS NULL ORDER BY id")
             ctx["outbox"] = await db.all(
                 "SELECT o.*, t.name tname FROM outbox o JOIN targets t ON t.id=o.target_id ORDER BY o.id DESC LIMIT 5"
             )
@@ -1390,6 +1464,73 @@ def create_app(
             request, "events.html", u, events=await db_(request).all("SELECT * FROM events ORDER BY id DESC LIMIT 300")
         )
 
+    # --- audit log (T-313): admin changes, sign-ins and account changes, with filters ---------------------
+    async def audit_query(request: Request) -> tuple[str, list, dict]:
+        q = request.query_params
+        filters = {k: (q.get(k) or "").strip()[:80] for k in ("who", "text", "since", "until")}
+        where, args = [f"source IN ({','.join('?' * len(AUDIT_SOURCES))})"], list(AUDIT_SOURCES)
+        if filters["who"]:  # "<name> did …", "… for '<name>'"
+            name = like_escape(filters["who"])
+            where.append("(text LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\')")
+            args += [name + " %", name + ":%", f"%'{name}'%"]
+        if filters["text"]:
+            where.append("text LIKE ? ESCAPE '\\'")
+            args.append(f"%{like_escape(filters['text'])}%")
+        zone = hub_(request)._maint_tz  # days are read in the alert time zone, like maintenance windows
+        for key, op, extra in (("since", ">=", 0), ("until", "<", 86400)):
+            if filters[key]:
+                try:
+                    args.append(_local_ts(filters[key] + "T00:00", zone) + extra)
+                except ValueError:
+                    raise HTTPException(400, "Dates look like 2026-12-31.") from None
+                where.append(f"ts {op} ?")
+        return " AND ".join(where), args, filters
+
+    @app.get("/audit", response_class=HTMLResponse)
+    async def audit_page(request: Request):
+        u = await user(request, "admin")
+        db = db_(request)
+        where, args, filters = await audit_query(request)
+        raw = request.query_params.get("page") or "1"
+        pg = max(1, int(raw)) if raw.isdigit() else 1
+        total = (await db.one(f"SELECT COUNT(*) n FROM events WHERE {where}", args))["n"]  # nosec B608  # fixed SQL
+        rows = await db.all(
+            f"SELECT * FROM events WHERE {where} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?",  # nosec B608
+            [*args, AUDIT_PAGE, (pg - 1) * AUDIT_PAGE],
+        )
+        return page(
+            request,
+            "audit.html",
+            u,
+            events=rows,
+            f=filters,
+            pg=pg,
+            pages=max(1, -(-total // AUDIT_PAGE)),
+            total=total,
+            query=urlencode({k: v for k, v in filters.items() if v}),
+            users=[r["username"] for r in await db.all("SELECT username FROM users ORDER BY username COLLATE NOCASE")],
+        )
+
+    @app.get("/audit.csv")
+    async def audit_csv(request: Request):
+        await user(request, "admin")
+        where, args, _ = await audit_query(request)
+        rows = await db_(request).all(
+            f"SELECT ts, level, source, text FROM events WHERE {where} ORDER BY ts, id LIMIT 100000",  # nosec B608
+            args,
+        )
+        out = io.StringIO()
+        w = csv.writer(out)
+        w.writerow(["time_utc", "level", "source", "event"])
+        for r in rows:
+            when = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(r["ts"]))
+            w.writerow([when, r["level"], r["source"], csv_cell(r["text"])])
+        return Response(
+            out.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="meshhound-audit.csv"'},
+        )
+
     # --- users + account ------------------------------------------------------------------------------
     @app.get("/users", response_class=HTMLResponse)
     async def users_page(request: Request):
@@ -1399,12 +1540,27 @@ def create_app(
             "users.html",
             u,
             users=await db_(request).all(
-                "SELECT u.id, u.username, u.role, u.can_chat, u.created, "
+                "SELECT u.id, u.username, u.role, u.can_chat, u.created, u.totp_on, "
                 "(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires>?) sessions "
                 "FROM users u ORDER BY u.username COLLATE NOCASE",
                 (time.time(),),
             ),
+            admin_two_step=await db_(request).get_setting("admin_two_step"),
         )
+
+    @app.post("/users/two-step")
+    async def users_two_step(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        on = f.get("admin_two_step") == "on"
+        if on and not u["totp_on"]:
+            return go("/users", "Turn on two-step sign-in for your own account first (on Account).")
+        await db.set_setting("admin_two_step", on)
+        await db.log(
+            "admin", f"{u['username']} {'now requires' if on else 'no longer requires'} two-step sign-in for admins"
+        )
+        return go("/users", "Saved.")
 
     @app.post("/users/new")
     async def users_new(request: Request):
@@ -1453,12 +1609,128 @@ def create_app(
             if uid == u["id"]:
                 return go("/login", "You were logged out everywhere.")
             return go("/users", f"Logged {target['username']} out of {n} session(s).")
+        if action == "reset2fa":
+            await auth.reset_two_step(db, uid)
+            await db.log("admin", f"{u['username']} turned off two-step sign-in for '{target['username']}'", "warn")
+            return go("/users", f"Two-step sign-in is off for {target['username']}; they can turn it on again.")
         raise HTTPException(404)
 
     @app.get("/account", response_class=HTMLResponse)
     async def account_page(request: Request):
+        return await account_view(request, await user(request))
+
+    async def account_view(request: Request, u: dict, **extra) -> HTMLResponse:
+        db = db_(request)
+        me = await db.one("SELECT totp_on, recovery FROM users WHERE id=?", (u["id"],))
+        mine = await db.one("SELECT id, kind, config FROM targets WHERE owner=?", (u["id"],))
+        if mine:
+            cfg = loads(mine["config"])
+            try:
+                mine["shown"] = mask_url(db.vault.open(cfg["url"])) if mine["kind"] == "apprise" else cfg["contact"]
+            except VaultError:
+                mine["shown"] = "can't be read: enter it again"
+            names = {c["key"].lower(): c["name"] for c in contact_list(request)}
+            mine["shown"] = names.get(mine["shown"], mine["shown"]) if mine["kind"] == "mesh_dm" else mine["shown"]
+        return page(
+            request,
+            "account.html",
+            u,
+            sessions=await auth.list_sessions(db, u["id"]),
+            two_step=bool(me["totp_on"]),
+            codes_left=len(json.loads(me["recovery"] or "[]")),
+            required=u["role"] == "admin" and await db.get_setting("admin_two_step"),
+            mine=mine,
+            contacts=[c for c in contact_list(request) if c.get("type") == 1],
+            **extra,
+        )
+
+    @app.post("/account/2fa")
+    async def account_two_step(request: Request):
         u = await user(request)
-        return page(request, "account.html", u, sessions=await auth.list_sessions(db_(request), u["id"]))
+        f = await form(request, u)
+        db = db_(request)
+        do = f.get("do")
+        if do == "confirm":
+            codes = await auth.confirm_two_step(db, u["id"], str(f.get("code", "")))
+            if codes is None:
+                row = await db.one("SELECT totp_secret FROM users WHERE id=? AND totp_on=0", (u["id"],))
+                if not row or not row["totp_secret"]:
+                    return go("/account", "Start again: turn on two-step sign-in.")
+                return await account_view(
+                    request,
+                    u,
+                    setup=setup_info(db.vault.open(row["totp_secret"]), u),
+                    error="That code didn't match. Check the phone's clock and try a new code.",
+                )
+            await db.log("auth", f"{u['username']} turned on two-step sign-in")
+            return await account_view(request, u | {"totp_on": 1}, codes=codes)
+        if do not in ("start", "off", "codes"):
+            raise HTTPException(400)
+        full = await db.one("SELECT username FROM users WHERE id=?", (u["id"],))
+        if not await auth.authenticate(db, full["username"], f.get("current", "")):
+            return go("/account#two-step", "Your current password is wrong.")
+        if do == "start":
+            return await account_view(request, u, setup=setup_info(await auth.start_two_step(db, u["id"]), u))
+        if do == "codes":
+            codes = await auth.new_recovery_codes(db, u["id"])
+            await db.log("auth", f"{u['username']} made new recovery codes")
+            return await account_view(request, u, codes=codes)
+        if u["role"] == "admin" and await db.get_setting("admin_two_step"):
+            return go("/account#two-step", "Admins must keep two-step sign-in on (see Users).")
+        await auth.reset_two_step(db, u["id"])
+        await db.log("auth", f"{u['username']} turned off two-step sign-in")
+        return go("/account", "Two-step sign-in is off.")
+
+    def setup_info(secret: str, u: dict) -> dict:
+        return {"secret": totp.grouped(secret), "uri": totp.uri(secret, u["username"], "MeshHound")}
+
+    @app.post("/account/notify")
+    async def account_notify(request: Request):
+        """Your own alert target (a mesh DM to your node, or an Apprise URL). It gets nothing by itself: an admin
+        picks it as an on-call step under Alerts."""
+        u = await user(request)
+        f = await form(request, u)
+        db = db_(request)
+        mine = await db.one("SELECT id FROM targets WHERE owner=?", (u["id"],))
+        if f.get("do") == "delete" and mine:
+            await db.execute("DELETE FROM targets WHERE id=?", (mine["id"],))
+            await db.log("account", f"{u['username']} removed their personal alert target")
+            return go("/account#notify", "Removed.")
+        if f.get("do") == "test" and mine:
+            await hub_(request).send_test(mine["id"])
+            return go("/account#notify", "Test queued.")
+        if f.get("do") != "save":
+            raise HTTPException(400)
+        if f.get("kind") == "mesh_dm":
+            c = (f.get("contact") or "").strip().lower()
+            if c not in {x["key"].lower() for x in contact_list(request)}:
+                return go("/account#notify", "Pick your node from the radio's contacts.")
+            kind, cfg = "mesh_dm", {"contact": c}
+        else:
+            from .. import notify
+
+            url = (f.get("url") or "").strip()
+            ok, why = await notify.check_url(url) if url else (False, "")
+            if not ok:
+                return go(
+                    "/account#notify",
+                    "Enter an Apprise URL that Apprise recognises."
+                    if not why or why == notify.UNKNOWN_URL
+                    else f"Couldn't check that URL ({why}).",
+                )
+            kind, cfg = "apprise", {"url": db.vault.seal(url)}
+        name = f"{u['username']} (personal)"
+        if mine:
+            await db.execute(
+                "UPDATE targets SET name=?, kind=?, config=? WHERE id=?", (name, kind, json.dumps(cfg), mine["id"])
+            )
+        else:
+            await db.execute(
+                "INSERT INTO targets(name, kind, config, owner, created) VALUES(?,?,?,?,?)",
+                (name, kind, json.dumps(cfg), u["id"], time.time()),
+            )
+        await db.log("account", f"{u['username']} saved their personal alert target ({TARGET_KINDS[kind]})")
+        return go("/account#notify", "Saved. Use Send test to try it.")
 
     @app.post("/account/sessions")
     async def account_sessions(request: Request):
@@ -1542,6 +1814,7 @@ def create_app(
             return go("/settings", "Keep history for: enter a number of days.")
         await db.set_setting("retention_days", days)
         await db.set_setting("raw_retention_days", raw)
+        await db.log("admin", f"{u['username']} changed the general settings")
         return go("/settings", "Saved.")
 
     @app.post("/settings/mqtt")
@@ -1682,6 +1955,7 @@ def create_app(
             await db.set_setting("backup_keep", max(1, min(60, int(f.get("backup_keep") or 7))))
         except ValueError:
             return go("/settings", "Snapshots to keep: enter a number.")
+        await db.log("admin", f"{u['username']} changed the snapshot settings")
         return go("/settings", "Saved.")
 
     @app.post("/settings/backups/snapshot")
@@ -1689,6 +1963,7 @@ def create_app(
         u = await user(request, "admin")
         await form(request, u)
         db = db_(request)
+        await db.log("admin", f"{u['username']} asked for a database snapshot")
         try:
             return go("/settings", await backup.snapshot(db, int(await db.get_setting("backup_keep") or 7)))
         except (backup.BackupError, OSError, ValueError) as e:
@@ -1704,8 +1979,10 @@ def create_app(
 
     @app.get("/settings/backups/{name}")
     async def backups_download(request: Request, name: str):
-        await user(request, "admin")
-        return FileResponse(listed(request, name), filename=name, media_type="application/octet-stream")
+        u = await user(request, "admin")
+        path = listed(request, name)
+        await db_(request).log("admin", f"{u['username']} downloaded the snapshot {name}")
+        return FileResponse(path, filename=name, media_type="application/octet-stream")
 
     @app.post("/settings/backup")
     async def backup_download(request: Request):

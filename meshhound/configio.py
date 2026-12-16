@@ -109,7 +109,9 @@ async def export_config(db: DB, with_secrets: bool) -> dict:
         for name in secret_fields(m["type"]):
             if name in m["config"]:
                 m["config"][name] = open_or_blank(db, m["config"][name]) if with_secrets else ""
-    targets = await db.all("SELECT id, name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
+    targets = await db.all(
+        "SELECT id, name, kind, config, enabled, min_criticality, mode FROM targets WHERE owner IS NULL ORDER BY id"
+    )
     for t in targets:
         t["config"] = loads(t["config"])
         if "url" in t["config"]:

@@ -58,6 +58,7 @@ PAGES = (
     "/radio",
     "/chat",
     "/events",
+    "/audit",
     "/settings",
     "/api/docs",
     "/users",

@@ -9,6 +9,35 @@
   <label for="f-password2">New password again</label><input id="f-password2" name="password2" type="password" minlength="10" required autocomplete="new-password">
   <div class="actions"><button class="primary">Change password</button></div>
 </form>
+<h2 id="two-step">Two-step sign-in</h2>
+<div class="card">
+{% if codes %}<p><b>Your recovery codes.</b> Each one logs you in once if you lose your phone. Save them now somewhere safe: they won't be shown again.</p>
+  <ul class="mono">{% for c in codes %}<li>{{ c }}</li>{% endfor %}</ul>
+{% elif setup %}<p>Add MeshHound to your authenticator app (any TOTP app works). This page can't show a QR code, so type the key in, or paste the link on the phone.</p>
+  <label for="f-key">Key</label><input id="f-key" class="mono" value="{{ setup.secret }}" readonly>
+  <label for="f-uri">Link</label><input id="f-uri" class="mono" value="{{ setup.uri }}" readonly>
+  <form method="post" action="{{ root }}/account/2fa"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="confirm">
+  <label for="f-code">Code the app shows</label><input id="f-code" name="code" required inputmode="numeric" autocomplete="one-time-code">
+  <div class="actions"><button class="primary">Turn on</button></div></form>
+{% elif two_step %}<p><span class="pill up">on</span> You enter a code from your app after your password. {{ codes_left }} recovery code{{ '' if codes_left == 1 else 's' }} left.</p>
+  <form method="post" action="{{ root }}/account/2fa"><input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <label for="f-2fa-current">Current password</label><input id="f-2fa-current" name="current" type="password" required autocomplete="current-password">
+  <div class="actions"><button class="ghost" name="do" value="codes">New recovery codes</button>{% if not required %}<button class="danger" name="do" value="off">Turn off</button>{% endif %}</div></form>
+{% else %}{% if required %}<p class="help warn">Admins here must turn this on before they can do anything else.</p>{% endif %}
+  <p>After your password, MeshHound also asks for a 6-digit code from an app on your phone.</p>
+  <form method="post" action="{{ root }}/account/2fa"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="do" value="start">
+  <label for="f-2fa-current">Current password</label><input id="f-2fa-current" name="current" type="password" required autocomplete="current-password">
+  <div class="actions"><button class="primary">Turn on two-step sign-in</button></div></form>
+{% endif %}</div>
+<h2 id="notify">My alerts</h2>
+<form method="post" action="{{ root }}/account/notify" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}">
+  {% if mine %}<p>Saved: {{ 'mesh DM to ' if mine.kind == 'mesh_dm' else 'Apprise ' }}<span class="mono">{{ mine.shown }}</span></p>{% endif %}
+  <label for="f-kind">Send to</label><select id="f-kind" name="kind"><option value="mesh_dm" {{ 'selected' if mine and mine.kind == 'mesh_dm' }}>My mesh node (direct message)</option><option value="apprise" {{ 'selected' if mine and mine.kind == 'apprise' }}>An Apprise URL</option></select>
+  <label for="f-contact">My node</label><select id="f-contact" name="contact"><option value="">pick a contact</option>{% for c in contacts %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
+  <label for="f-url">Apprise URL</label><input id="f-url" name="url" autocomplete="off" placeholder="ntfy://ntfy.example.com/my-topic">
+  <div class="help">Your own target. It gets alerts only when an admin puts you on call (Alerts → reminders for critical outages).</div>
+  <div class="actions"><button class="primary" name="do" value="save">Save</button>{% if mine %}<button class="ghost" name="do" value="test">Send test</button><button class="danger" name="do" value="delete">Remove</button>{% endif %}</div>
+</form>
 <h2>Where you're logged in</h2>
 <div class="card">
   <div class="table-wrap"><table><tr><th>Browser</th><th>From</th><th>Last used</th><th>Since</th><th></th></tr>

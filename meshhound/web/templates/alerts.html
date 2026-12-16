@@ -64,9 +64,10 @@
     {% set oncall = s.get('escalation_targets') or [] %}
     {% for n in range(3) %}<div><label for="new-oncall{{ n }}">{{ ['1st', '2nd', '3rd'][n] }} reminder also goes to</label>
     <select id="new-oncall{{ n }}" name="escalation_target{{ n }}"><option value="">nobody else</option>
-    {% for t in targets %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ t.name }}</option>{% endfor %}</select></div>{% endfor %}
+    {% for t in targets %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ t.name }}</option>{% endfor %}
+    {% for t in personal %}<option value="{{ t.id }}" {{ 'selected' if oncall|length > n and oncall[n]|string == t.id|string }}>{{ t.username }} (their own alerts)</option>{% endfor %}</select></div>{% endfor %}
   </div>
-  <div class="help">An on-call list: the next person hears about it if the first doesn't act. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit.</div>
+  <div class="help">An on-call list: the next person hears about it if the first doesn't act. People set up their own alerts on their Account page. Reminders stop when someone acknowledges (on the monitor's page or with <code>!ack</code>), the monitor recovers, or it's muted. Mesh reminders never use the last message of the hourly limit.</div>
   </fieldset>
   <div class="actions"><button class="primary">Save rules</button></div>
 </form>

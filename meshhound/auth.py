@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import secrets
 import time
@@ -10,6 +11,7 @@ import time
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
+from . import totp
 from .db import DB
 
 SESSION_DAYS = 30
@@ -73,7 +75,7 @@ async def session_user(db: DB, token: str | None) -> dict | None:
         return None
     now = time.time()
     row = await db.one(
-        "SELECT u.id, u.username, u.role, u.can_chat, s.csrf, s.token, s.rowid sid, s.last_seen FROM sessions s "
+        "SELECT u.id, u.username, u.role, u.can_chat, u.totp_on, s.csrf, s.token, s.rowid sid, s.last_seen FROM sessions s "
         "JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
         (token, now),
     )
@@ -224,3 +226,87 @@ async def token_user(db: DB, header: str | None) -> dict | None:
     if (found["last_used"] or 0) < now - TOKEN_SEEN_EVERY:
         await db.execute("UPDATE api_tokens SET last_used=? WHERE id=?", (now, found["id"]))
     return {"id": None, "username": f"token:{found['name']}", "role": found["role"], "can_chat": 0, "token": True}
+
+
+# Two-step sign-in (T-313). The secret is sealed with the vault; recovery codes are kept as hashes.
+PENDING_SECONDS = 300  # a login that passed the password step waits this long for its code
+
+
+async def start_two_step(db: DB, user_id: int) -> str:
+    """A new secret for the user to add to their app. Two-step stays off until `confirm_two_step`."""
+    secret = totp.new_secret()
+    await db.execute(
+        "UPDATE users SET totp_secret=?, totp_on=0, totp_last=0, recovery='[]' WHERE id=?",
+        (db.vault.seal(secret), user_id),
+    )
+    return secret
+
+
+async def confirm_two_step(db: DB, user_id: int, code: str) -> list[str] | None:
+    """Turn two-step on once a code from the app matches. Returns the recovery codes (shown once), or None."""
+    u = await db.one("SELECT totp_secret, totp_on FROM users WHERE id=?", (user_id,))
+    if not u or u["totp_on"] or not u["totp_secret"]:
+        return None
+    step = totp.match(db.vault.open(u["totp_secret"]), code, time.time())
+    if step is None:
+        return None
+    codes = totp.new_recovery_codes()
+    await db.execute(
+        "UPDATE users SET totp_on=1, totp_last=?, recovery=? WHERE id=?",
+        (step, json.dumps([totp.hash_recovery(c) for c in codes]), user_id),
+    )
+    return codes
+
+
+async def new_recovery_codes(db: DB, user_id: int) -> list[str]:
+    codes = totp.new_recovery_codes()
+    await db.execute(
+        "UPDATE users SET recovery=? WHERE id=? AND totp_on=1",
+        (json.dumps([totp.hash_recovery(c) for c in codes]), user_id),
+    )
+    return codes
+
+
+async def check_code(db: DB, user_id: int, code: str) -> str | None:
+    """The second step: "code" for a valid code from the app (each works once), "recovery" for an unused recovery
+    code (now used up), None otherwise."""
+    u = await db.one("SELECT totp_secret, totp_last, recovery FROM users WHERE id=? AND totp_on=1", (user_id,))
+    if not u:
+        return None
+    step = totp.match(db.vault.open(u["totp_secret"]), code, time.time(), u["totp_last"])
+    if step is not None:
+        await db.execute("UPDATE users SET totp_last=? WHERE id=?", (step, user_id))
+        return "code"
+    hashes, given = json.loads(u["recovery"] or "[]"), totp.hash_recovery(code)
+    for h in hashes:
+        if secrets.compare_digest(h, given):
+            hashes.remove(h)
+            await db.execute("UPDATE users SET recovery=? WHERE id=?", (json.dumps(hashes), user_id))
+            return "recovery"
+    return None
+
+
+async def reset_two_step(db: DB, user_id: int) -> None:
+    await db.execute("UPDATE users SET totp_secret='', totp_on=0, totp_last=0, recovery='[]' WHERE id=?", (user_id,))
+    await db.execute("DELETE FROM login_pending WHERE user_id=?", (user_id,))
+
+
+async def new_pending(db: DB, user_id: int, next_url: str) -> str:
+    """The half-logged-in state between the password and the code, kept here rather than in the browser."""
+    token = secrets.token_urlsafe(32)
+    await db.execute("DELETE FROM login_pending WHERE expires<?", (time.time(),))
+    await db.execute(
+        "INSERT INTO login_pending(token, user_id, expires, next) VALUES(?,?,?,?)",
+        (token, user_id, time.time() + PENDING_SECONDS, next_url),
+    )
+    return token
+
+
+async def pending_user(db: DB, token: str | None) -> dict | None:
+    if not token:
+        return None
+    return await db.one(
+        "SELECT p.token, p.next, u.id, u.username FROM login_pending p JOIN users u ON u.id=p.user_id "
+        "WHERE p.token=? AND p.expires>?",
+        (token, time.time()),
+    )
