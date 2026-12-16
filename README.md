@@ -273,6 +273,33 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
 - The Uptime Kuma import brings over MQTT monitors (keyword and JSON query checks; not MQTT over WebSocket) and SNMP
   v1 and v2c monitors with their community string. SNMPv3 monitors are skipped.
 
+## Home Assistant and MQTT
+MeshHound can publish every monitor's state, and the radio's, to an MQTT broker such as Mosquitto. It is off until
+you turn it on under **Settings → Home Assistant and MQTT**: give the broker's address, port (1883, or 8883 with
+**Use TLS**; tick **Allow a self-signed certificate** if yours is), and a user name and password if the broker asks
+for them. The password is stored encrypted and never shown again. **Test connection** tries to log in with what is
+in the form and says plainly what went wrong, and the section shows whether MeshHound is connected right now. If
+the broker goes away, MeshHound keeps trying (waiting longer each time, up to 2 minutes); checks and alerts never
+wait for it.
+
+Everything is published retained, under the base topic (`meshhound` by default):
+- `meshhound/status`: `online`, or `offline` when MeshHound stops or loses the connection.
+- `meshhound/monitor/<id>/state`: `up`, `down`, `pending`, `paused` or `maintenance`, sent when it changes.
+- `meshhound/monitor/<id>/attributes`: JSON with the name, type, last check, response time, message and since when,
+  at most once a minute per monitor unless its state changed.
+- `meshhound/radio/state` (`connected`, `waiting`, `off`…) and `meshhound/radio/attributes` (battery, when the mesh
+  was last heard, model, firmware, protocol).
+
+With **Home Assistant discovery** on (it is by default), Home Assistant adds a **MeshHound** device with one
+connectivity sensor per monitor (on when the monitor is up, unknown while pending, paused or in maintenance), a
+**Radio** connectivity sensor, **Radio battery** (%) and **Mesh last heard**. They show as unavailable while
+MeshHound is offline. For example, a monitor called NAS appears as `binary_sensor.meshhound_nas`, `Connected`, with
+its message and response time as attributes. Rename a monitor and the entity's name follows; delete it and the entity
+and its retained topics go away. When Home Assistant restarts it announces itself on `homeassistant/status`, and
+MeshHound sends the discovery messages again. Change the discovery prefix only if you changed it in Home Assistant.
+
+Changing the base topic or prefix leaves the old retained topics on the broker; clear them with your broker's tools.
+
 ## Watching a repeater's health
 The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,
 noise floor, how much of the time it transmits (airtime), packets waiting to send, how long it has been running, and

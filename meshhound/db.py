@@ -145,6 +145,20 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "escalation_repeat": True,  # reminders go to the alert targets again
     "escalation_targets": [],  # on-call order: reminder N also goes to the Nth target here
     "webhook_token": "",
+    "instance_id": "",  # random, made on first start; names this install to Home Assistant (MQTT discovery)
+    "mqtt": {  # publish states to an MQTT broker, with Home Assistant discovery (mqtt_out.py); off by default
+        "enabled": False,
+        "host": "",
+        "port": 1883,
+        "tls": False,
+        "insecure": False,  # TLS without checking the certificate (self-signed)
+        "username": "",
+        "password": "",  # sealed with the vault
+        "base": "meshhound",
+        "client_id": "",  # "" = meshhound-<instance id>
+        "discovery": True,
+        "prefix": "homeassistant",
+    },
     "setup_step": "done",  # setup wizard progress (T-214): a step name, "done" or "skipped"; new installs start at radio
 }
 

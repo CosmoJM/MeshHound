@@ -22,7 +22,7 @@ from markupsafe import Markup
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, maintenance
+from .. import __version__, auth, maintenance, mqtt_out
 from ..core import CRIT_ORDER, Hub, human_duration
 from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
@@ -1481,6 +1481,8 @@ def create_app(
             server_zone=describe_zone(""),
             alert_zone=describe_zone(s.get("time_zone", "")),
             token_masked=mask_token(s.get("webhook_token") or ""),
+            mqtt=s["mqtt"] | {"password": bool(s["mqtt"].get("password"))},  # whether one is saved, never what
+            mqtt_status=hub_(request).mqtt.status(),
             webhook_cmd=lambda t: (
                 f"curl -X POST {base}/api/notify -H 'X-MeshHound-Token: {t}' "
                 """-H 'Content-Type: application/json' -d '{"text":"Garage door open"}'"""
@@ -1501,6 +1503,35 @@ def create_app(
         await db.set_setting("retention_days", days)
         await db.set_setting("raw_retention_days", raw)
         return go("/settings", "Saved.")
+
+    @app.post("/settings/mqtt")
+    async def settings_mqtt(request: Request):
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        try:
+            cfg = mqtt_out.clean_settings(f, await db.get_setting("mqtt") or {}, db.vault)
+        except ValueError as e:
+            return go("/settings#mqtt", str(e))
+        await db.set_setting("mqtt", cfg)
+        await hub_(request).mqtt.configure()
+        await db.log("admin", f"{u['username']} changed the MQTT settings ({'on' if cfg['enabled'] else 'off'})")
+        return go("/settings#mqtt", "Saved. MQTT is on." if cfg["enabled"] else "Saved. MQTT is off.")
+
+    @app.post("/settings/mqtt/test")
+    async def settings_mqtt_test(request: Request):
+        """Try the settings in the form (a blank password uses the saved one) without saving them."""
+        u = await user(request, "admin")
+        f = await form(request, u)
+        db = db_(request)
+        try:
+            cfg = mqtt_out.clean_settings(f | {"enabled": "on"}, await db.get_setting("mqtt") or {}, db.vault)
+            cfg["password"] = db.vault.open(cfg["password"])
+        except (ValueError, VaultError) as e:
+            return go("/settings#mqtt", str(e))
+        err = await mqtt_out.try_connect(cfg)
+        where = f"{cfg['host']}:{cfg['port']}"
+        return go("/settings#mqtt", f"Couldn't connect to {where}: {err}." if err else f"Connected to {where}.")
 
     @app.post("/settings/webhook-token")
     async def settings_token(request: Request):
@@ -1546,6 +1577,10 @@ def create_app(
         s.pop("webhook_token", None)
         s.pop("room_passwords", None)  # sealed with this install's key; useless anywhere else
         s.pop("setup_step", None)  # this install's own progress
+        s.pop("instance_id", None)  # names this install to Home Assistant; a copy must not reuse it
+        if isinstance(s.get("mqtt"), dict):
+            pw = s["mqtt"].get("password") or ""
+            s["mqtt"] = s["mqtt"] | {"password": open_or_blank(db, pw) if with_secrets else ""}
         if isinstance(s.get("radio"), dict):
             radio = {k: v for k, v in s["radio"].items() if k != "pin"}
             if with_secrets and s["radio"].get("pin"):
@@ -1665,11 +1700,14 @@ def create_app(
         for k, v in (doc.get("settings") or {}).items():
             if k == "escalation_targets":
                 v = [tmap[i] for i in v or [] if i in tmap]  # targets are added anew, with new ids
-            if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token", "setup_step"):
+            if k == "mqtt" and isinstance(v, dict):
+                v = DEFAULT_SETTINGS["mqtt"] | v | {"password": db.vault.seal(str(v.get("password") or ""))}
+            if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token", "setup_step", "instance_id"):
                 await db.set_setting(k, v)
         for new_id, _ in idmap.values():
             await hub.reload_monitor(new_id)
         await hub.reload_maintenance()
+        await hub.mqtt.configure()
         await db.log("admin", f"{u['username']} imported a config file ({added} monitors)")
         return go(
             "/settings", f"Imported {added} monitor(s). Radio settings are not imported; set them on the Radio page."

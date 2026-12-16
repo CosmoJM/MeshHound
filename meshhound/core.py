@@ -15,6 +15,7 @@ from dataclasses import replace as dc_replace
 from . import maintenance
 from .db import DB, loads
 from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
+from .mqtt_out import Publisher
 from .radio.manager import RadioManager
 from .tz import get_zone
 from .vault import VaultError
@@ -219,12 +220,15 @@ class Hub:
         self.last_push: dict[int, float] = {}
         self._check_now: dict[int, asyncio.Event] = {}
         self._chan_status_at: dict[int, float] = {}  # channel slot -> when !status was last answered there
+        self.mqtt = Publisher(self)
         self.started = time.time()
 
     # --- lifecycle -----------------------------------------------------------
     async def start(self) -> None:
         if not await self.db.get_setting("webhook_token"):
             await self.db.set_setting("webhook_token", secrets.token_urlsafe(24))
+        if not await self.db.get_setting("instance_id"):
+            await self.db.set_setting("instance_id", secrets.token_hex(4))
         self.nodes = {r["pubkey"]: r for r in await self.db.all("SELECT * FROM mesh_nodes")}
         await self.reload_maintenance()
         await self._recover_outbox()
@@ -234,6 +238,7 @@ class Hub:
         self._bg.append(asyncio.create_task(self._outbox_loop(), name="outbox"))
         self._bg.append(asyncio.create_task(self._housekeeping(), name="housekeeping"))
         self._bg.append(asyncio.create_task(self._escalation_loop(), name="escalation"))
+        await self.mqtt.configure()
         await self.db.log("system", "MeshHound started")
 
     SEND_GRACE = 5.0  # seconds to keep sending on shutdown (Docker stops a container after 10 s)
@@ -266,6 +271,7 @@ class Hub:
             t.cancel()
         await asyncio.gather(*self._bg, return_exceptions=True)
         self._bg.clear()
+        await self.mqtt.stop()
         await self.radio.stop()
 
     async def _outbox_idle(self) -> None:
@@ -317,12 +323,14 @@ class Hub:
             await asyncio.gather(old, return_exceptions=True)
         m = await self.db.one("SELECT * FROM monitors WHERE id=?", (mid,))
         if m is None:
+            await self.mqtt.monitor_changed(mid)  # deleted: clears its MQTT topics
             return
         if m["paused"]:
             await self._upsert_state(mid, status="paused", fails=0)
         elif (await self._state(mid)).get("status") == "paused":
             await self._upsert_state(mid, status="pending", fails=0)
         self._start_monitor(m)
+        await self.mqtt.monitor_changed(mid)
 
     def check_now(self, mid: int) -> None:
         ev = self._check_now.get(mid)
@@ -462,6 +470,7 @@ class Hub:
         await self._upsert_state(
             mid, status=new, fails=fails, since=since, last_check=now, last_ms=res.ms, last_msg=res.msg
         )
+        self.mqtt.monitor_result(m, new, since, now, res.ms, res.msg)
         if new != status and new in ("up", "down"):
             await self._transition(m, status, new, res.msg, now)
         elif new in ("up", "down") and st.get("alerted", new) != new and not self.maintenance_for(m, now):
@@ -935,6 +944,7 @@ class Hub:
 
     # --- radio events --------------------------------------------------------
     async def _on_radio_status(self, state: str, detail: str) -> None:
+        self.mqtt.radio_changed()
         if state in ("connected", "waiting", "error"):
             await self.db.log(
                 "radio", f"{state}{': ' + detail if detail else ''}", "info" if state == "connected" else "warn"

@@ -6,7 +6,8 @@ protocol: MQTT 3.1.1 CONNECT, SUBSCRIBE, read one PUBLISH, DISCONNECT; and one S
 pysnmp alone is several megabytes and pulls in more packages. A client written here costs a few hundred lines,
 nothing to install and nothing to build on armv7.
 
-The MQTT client only ever reads: it never publishes. SNMPv3 (users, authentication, encryption) isn't supported.
+The mqtt monitor only ever reads. The packet helpers here are shared with mqtt_out.py, which publishes monitor
+states for Home Assistant. SNMPv3 (users, authentication, encryption) isn't supported.
 """
 
 from __future__ import annotations
@@ -66,9 +67,16 @@ async def _read_packet(r: asyncio.StreamReader) -> tuple[int, bytes]:
     return first, await r.readexactly(size)
 
 
-def connect_packet(client_id: str, username: str, password: str, keepalive: int = 60) -> bytes:
+def connect_packet(
+    client_id: str, username: str, password: str, keepalive: int = 60, will: tuple[str, bytes] | None = None
+) -> bytes:
+    """CONNECT with a clean session. `will` (topic, payload) is published retained by the broker, QoS 1, if the
+    connection is lost without a DISCONNECT."""
     flags = 0x02  # clean session: nothing is kept on the broker after this check
     payload = _mqtt_str(client_id)
+    if will:
+        flags |= 0x04 | 0x08 | 0x20  # will flag, will QoS 1, will retain
+        payload += _mqtt_str(will[0]) + len(will[1]).to_bytes(2, "big") + will[1]
     if username or password:  # MQTT 3.1.1 allows a password only with a user name
         flags |= 0x80
         payload += _mqtt_str(username)
@@ -80,6 +88,12 @@ def connect_packet(client_id: str, username: str, password: str, keepalive: int 
 
 def subscribe_packet(topic: str, packet_id: int = 1) -> bytes:
     return _packet(0x82, packet_id.to_bytes(2, "big") + _mqtt_str(topic) + b"\x00")  # QoS 0
+
+
+def publish_packet(topic: str, payload: bytes, retain: bool = False, packet_id: int = 0) -> bytes:
+    """PUBLISH at QoS 0, or QoS 1 when a packet ID is given."""
+    head = 0x30 | (0x02 if packet_id else 0) | int(retain)
+    return _packet(head, _mqtt_str(topic) + (packet_id.to_bytes(2, "big") if packet_id else b"") + payload)
 
 
 def parse_publish(first: int, body: bytes) -> tuple[str, bytes]:

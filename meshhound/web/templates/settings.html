@@ -41,11 +41,32 @@
   <div class="help">Anyone with the token can send to your mesh. It's hidden here so it doesn't end up in a screenshot.</div>
   <form method="post" action="{{ root }}/settings/webhook-token" data-confirm="Make a new token? The old one stops working."><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">New token</button></form>
 </div>
+<h2 id="mqtt">Home Assistant and MQTT</h2>
+<form method="post" action="{{ root }}/settings/mqtt" class="card">
+  <input type="hidden" name="csrf" value="{{ user.csrf }}">
+  <p>Publish each monitor's state and the radio's to an MQTT broker. With discovery on, Home Assistant adds them as sensors by itself.</p>
+  <p>Status: {% if mqtt_status.state == 'connected' %}<b>connected</b> since {{ mqtt_status.since|clock }}{% elif mqtt_status.state == 'off' %}off{% elif mqtt_status.state == 'connecting' %}connecting…{% else %}<b>not connected</b>: {{ mqtt_status.error }}{% if mqtt_status.retry_at %} (trying again {{ mqtt_status.retry_at|clock }}){% endif %}{% endif %}</p>
+  <label><input type="checkbox" name="enabled" {{ 'checked' if mqtt.enabled }}>Publish to MQTT</label>
+  <div class="row"><div><label for="f-mqtt-host">Broker</label><input id="f-mqtt-host" name="host" value="{{ mqtt.host }}" placeholder="192.168.1.10"></div>
+  <div><label for="f-mqtt-port">Port</label><input id="f-mqtt-port" name="port" value="{{ mqtt.port }}" inputmode="numeric">
+    <div class="help">1883, or 8883 with TLS.</div></div></div>
+  <label><input type="checkbox" name="tls" {{ 'checked' if mqtt.tls }}>Use TLS</label>
+  <label><input type="checkbox" name="insecure" {{ 'checked' if mqtt.insecure }}>Allow a self-signed certificate</label>
+  <div class="row"><div><label for="f-mqtt-user">User name</label><input id="f-mqtt-user" name="username" value="{{ mqtt.username }}" autocomplete="off"></div>
+  <div><label for="f-mqtt-pw">Password</label><input id="f-mqtt-pw" name="password" type="password" autocomplete="new-password" placeholder="{{ 'saved; leave blank to keep it' if mqtt.password else '' }}">
+    {% if mqtt.password %}<label><input type="checkbox" name="clear_password">Remove the saved password</label>{% endif %}</div></div>
+  <div class="row"><div><label for="f-mqtt-base">Base topic</label><input id="f-mqtt-base" name="base" value="{{ mqtt.base }}">
+    <div class="help">States go to <span class="mono">{{ mqtt.base }}/monitor/&lt;id&gt;/state</span>; <span class="mono">{{ mqtt.base }}/status</span> is online or offline.</div></div>
+  <div><label for="f-mqtt-client">Client ID</label><input id="f-mqtt-client" name="client_id" value="{{ mqtt.client_id }}" placeholder="meshhound-{{ s.instance_id }}"></div></div>
+  <label><input type="checkbox" name="discovery" {{ 'checked' if mqtt.discovery }}>Home Assistant discovery</label>
+  <div><label for="f-mqtt-prefix">Discovery prefix</label><input id="f-mqtt-prefix" name="prefix" value="{{ mqtt.prefix }}"></div>
+  <div class="actions"><button class="primary">Save</button><button class="ghost" formaction="{{ root }}/settings/mqtt/test">Test connection</button></div>
+</form>
 <h2>Backup</h2>
 <div class="card">
   <p>Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out.</p>
   <form method="get" action="{{ root }}/settings/export">
-    <label><input type="checkbox" name="secrets">Include secrets (Apprise URLs and the Bluetooth PIN)</label>
+    <label><input type="checkbox" name="secrets">Include secrets (Apprise URLs, the Bluetooth PIN and the MQTT password)</label>
     <div class="help">Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private.</div>
     <div class="actions"><button class="primary">Download config</button></div>
   </form>

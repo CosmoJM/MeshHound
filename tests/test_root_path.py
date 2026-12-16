@@ -84,6 +84,7 @@ def test_every_admin_page_stays_under_the_root(world):
             m = re.search(r'action="([^"]*)"', tag)
             if 'method="post"' in tag and m:
                 forms.add(m.group(1))
+        forms.update(re.findall(r'formaction="([^"]*)"', r.text))  # a second button posting the same form elsewhere
         for u in URL_ATTR.findall(r.text):
             if u.startswith(ROOT + "/") and "/static/" not in u and u not in forms:
                 todo.append(u)

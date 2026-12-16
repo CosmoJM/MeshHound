@@ -21,6 +21,11 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Home Assistant and MQTT: MeshHound can publish each monitor's state and attributes, and the radio's, to an MQTT
+  broker (retained, with `offline` as the last will), with Home Assistant MQTT discovery: one device, a connectivity
+  sensor per monitor, and radio connected, battery and last-heard sensors. Off by default; set it up under Settings,
+  with a **Test connection** button and a status line. The broker password is stored encrypted and left out of the
+  config download unless you tick **Include secrets**.
 - Radio connections: the Radio page lists USB serial radios with their chip (CH340, CH9102, CP210x, FTDI, ESP32-S3 or
   nRF52 native USB) and USB ID, saves the stable `/dev/serial/by-id/…` name, and warns about a `ttyUSB`/`ttyACM` name.
   A serial port MeshHound may not open, one held by another program, or an unplugged radio gets a plain message on the

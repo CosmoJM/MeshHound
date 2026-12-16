@@ -92,6 +92,8 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/settings"): (ADMIN, ("/settings",)),
     ("POST", "/settings/general"): (ADMIN, ("/settings/general",)),
     ("POST", "/settings/webhook-token"): (ADMIN, ("/settings/webhook-token",)),
+    ("POST", "/settings/mqtt"): (ADMIN, ("/settings/mqtt",)),
+    ("POST", "/settings/mqtt/test"): (ADMIN, ("/settings/mqtt/test",)),
     ("POST", "/settings/import-kuma"): (ADMIN, ("/settings/import-kuma",)),
     ("GET", "/settings/export"): (ADMIN, ("/settings/export",)),
     ("POST", "/settings/import"): (ADMIN, ("/settings/import",)),
