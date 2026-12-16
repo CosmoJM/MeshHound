@@ -307,7 +307,7 @@ async def test_http_checks_share_one_tls_context(monkeypatch):
         seen.append(kw["verify"])
         return real(*a, **kw)
 
-    monkeypatch.setattr(monitors.httpx, "AsyncClient", spy)
+    monkeypatch.setattr(monitors.web.httpx, "AsyncClient", spy)
     for cfg in ({}, {}, {"ignore_tls": True}, {"ignore_tls": True}):
         await monitors.check_http({"url": "http://127.0.0.1:9/", **cfg}, 1, monitors.Ctx())
     assert all(isinstance(v, ssl.SSLContext) for v in seen)

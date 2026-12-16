@@ -15,6 +15,8 @@
       <label><input type="checkbox" name="{{ f.name }}" {{ 'checked' if v in (true, 'on', '1') }}>{{ f.label }}</label>
     {% elif f.kind == 'select' %}
       <label for="{{ fid }}">{{ f.label }}</label><select id="{{ fid }}" name="{{ f.name }}">{% for o in f.options %}<option {{ 'selected' if o == v }}>{{ o }}</option>{% endfor %}</select>
+    {% elif f.kind == 'textarea' %}
+      <label for="{{ fid }}">{{ f.label }}</label><textarea id="{{ fid }}" name="{{ f.name }}" rows="3" spellcheck="false">{{ v if v is not none else '' }}</textarea>
     {% elif f.kind == 'secret' %}{% set saved = on and m and m.type == k and f.name in saved_secrets %}
       <label for="{{ fid }}">{{ f.label }}</label><input id="{{ fid }}" name="{{ f.name }}" type="password" autocomplete="new-password" {{ 'required' if f.required and not saved }} placeholder="{{ 'Saved. Leave blank to keep it.' if saved else '' }}">
     {% else %}

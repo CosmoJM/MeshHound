@@ -1,5 +1,6 @@
 """T-209: ping without root (unprivileged ICMP), the ping command as a fallback, and IPv6."""
 
+import asyncio
 import socket
 import stat
 
@@ -173,3 +174,69 @@ async def test_tcp_drops_brackets(monkeypatch):
     monkeypatch.setattr(monitors.asyncio, "open_connection", connect)
     r = await check_tcp({"host": "[fd00::2]", "port": 445}, 1, Ctx())
     assert seen == [("fd00::2", 445)] and r.msg == "Connection refused"
+
+
+# --- T-304a: several packets, loss and latency limits ----------------------------------
+def replies(monkeypatch, *answers):
+    """icmp.ping answers these round-trip times (None = lost) in the order the packets go out."""
+    left = list(answers)
+
+    async def ping(family, addr, timeout):
+        assert timeout > 0
+        return left.pop(0)
+
+    monkeypatch.setattr(icmp, "ping", ping)
+
+
+async def test_several_packets_report_loss_and_average(monkeypatch, resolved):
+    resolved(V4, "192.168.1.1")
+    replies(monkeypatch, 1.0, None, 3.0)
+    r = await check_ping({"host": "192.168.1.1", "packets": 3}, 1, Ctx())
+    assert (r.ok, r.ms, r.msg) == (True, 2.0, "2/3 replies, 2 ms average")
+    replies(monkeypatch, 1.0, None, 3.0)
+    r = await check_ping({"host": "192.168.1.1", "packets": 3, "max_loss": 20}, 1, Ctx())
+    assert (r.ok, r.msg) == (False, "33% packet loss (2/3 replies)")
+    replies(monkeypatch, None, None)
+    assert (await check_ping({"host": "192.168.1.1", "packets": 2}, 1, Ctx())).msg == "no reply"
+
+
+async def test_average_latency_limit_also_applies_to_one_packet(monkeypatch, resolved):
+    resolved(V4, "192.168.1.1")
+    replies(monkeypatch, 50.0)
+    r = await check_ping({"host": "192.168.1.1", "max_avg_ms": 10}, 1, Ctx())
+    assert (r.ok, r.ms, r.msg) == (False, 50.0, "slow: 50 ms average (limit 10 ms)")
+    replies(monkeypatch, 50.0)
+    assert (await check_ping({"host": "192.168.1.1", "max_avg_ms": 0}, 1, Ctx())).msg == "reply"
+
+
+async def test_ping_command_with_several_packets(tmp_path, monkeypatch, resolved):
+    resolved(V4, "192.168.1.1")
+    out = "3 packets transmitted, 2 received, 33% packet loss, time 402ms\\nrtt min/avg/max/mdev = 1.0/2.5/4.0/1.5 ms"
+    log = fake_ping_command(tmp_path, monkeypatch, out, code=1)  # iputils exits 1 when any packet is lost
+    r = await check_ping({"host": "192.168.1.1", "packets": 3, "max_loss": 50}, 2, Ctx())
+    assert (r.ok, r.ms, r.msg) == (True, 2.5, "2/3 replies, 2.5 ms average")
+    assert log.read_text().split() == ["-c", "3", "-i", "0.3", "-w", "2", "-W", "2", "-n", "--", "192.168.1.1"]
+
+
+def test_ping_limits_are_checked_on_save():
+    from meshhound.monitors import clean_config
+
+    assert clean_config("ping", {"host": "nas.local"}) == {
+        "host": "nas.local",
+        "packets": 1,
+        "max_loss": 100,
+        "max_avg_ms": 0,
+    }
+    for bad in ({"packets": "11"}, {"packets": "0"}, {"max_loss": "101"}, {"max_avg_ms": "-5"}):
+        with pytest.raises(ValueError):
+            clean_config("ping", {"host": "nas.local", **bad})
+
+
+async def test_several_packets_fall_back_to_the_command_without_waiting(tmp_path, monkeypatch, resolved):
+    resolved(V4, "192.168.1.1")
+    out = "2 packets transmitted, 0 received, 100% packet loss"
+    fake_ping_command(tmp_path, monkeypatch, out, code=1)
+    t0 = asyncio.get_running_loop().time()
+    r = await check_ping({"host": "192.168.1.1", "packets": 2}, 4, Ctx())
+    assert (r.ok, r.msg) == (False, "no reply")
+    assert asyncio.get_running_loop().time() - t0 < 1  # didn't sit out the second packet's delay first

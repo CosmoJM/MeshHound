@@ -64,7 +64,7 @@ def test_save_uses_only_the_chosen_types_fields(client):  # noqa: F811
     mon = next(m for m in data["monitors"] if m["name"] == "Router")
     assert mon["type"] == "ping"
     cfg = mon["config"]
-    assert cfg == {"host": "192.168.1.1"}
+    assert cfg == {"host": "192.168.1.1", "packets": 1, "max_loss": 100, "max_avg_ms": 0}
 
 
 def test_switching_type_on_a_failed_save_keeps_values(client):  # noqa: F811

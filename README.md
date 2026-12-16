@@ -87,6 +87,22 @@ Each alert waits in a queue that survives a restart. Under **Alerts → Rules** 
 - **Sends per mesh DM** (default 3, 1 to 5): how many times one direct message is sent while waiting for its delivery
   ACK. The first two follow the known path; the third and later flood the mesh, so keep this low on a busy mesh.
 
+## Website, API and ping options
+- **Website / HTTP(S)** can send any method (GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS), extra request headers
+  (one `Name: value` per line), a request body (JSON adds `Content-Type: application/json` unless your headers set
+  one; choose *raw* for anything else), and basic or bearer-token authentication. The password or token is stored
+  encrypted. **Down if slower than** marks it down when the answer takes longer than that many milliseconds.
+- **HTTP(S) JSON query** fetches a URL with the same options, reads one value from the JSON answer and compares it,
+  for example `data.items[0].status` `==` `ok`, or `$.sensors.temp` `<` `30`. The path takes keys, `[index]`
+  (`[-1]` is the last item), an optional `$.` at the start and `` `odd key` `` for keys with spaces. It is the plain
+  part of Uptime Kuma's JSONata only: no filters, functions or wildcards. Numbers compare as numbers; `contains`
+  looks inside text, or for a matching item in a list. The monitor shows the value it found, like `status = ok`.
+- **Ping** can send up to 10 packets per check and go down when too many are lost or the average reply is too slow.
+  The default is still one packet with no limits.
+- The Uptime Kuma import brings these over: method, headers, body, basic authentication (the password is encrypted
+  on import) and JSON query monitors. Monitors that use NTLM or mTLS authentication, or a JSON query MeshHound can't
+  read, are listed as skipped.
+
 ## Watching a repeater's health
 The **MeshCore repeater health** monitor asks a repeater or room server for its status over the mesh: battery,
 noise floor, how much of the time it transmits (airtime), packets waiting to send, how long it has been running, and

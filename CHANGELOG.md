@@ -21,6 +21,14 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- **HTTP request options:** website monitors can use any method, send headers and a body (JSON or raw), log in with
+  basic auth or a bearer token (stored encrypted), and go down when the answer is slower than a limit.
+- **HTTP(S) JSON query** monitor: reads a value from a JSON answer by a path like `data.items[0].status` and compares
+  it with `==`, `!=`, `<`, `<=`, `>`, `>=` or `contains`.
+- **Ping** can send up to 10 packets per check, with limits for packet loss and average reply time. One packet with
+  no limits stays the default.
+- The Uptime Kuma import maps HTTP method, headers, body, basic auth and JSON query monitors; imported passwords
+  are stored encrypted.
 - **Reminders and on-call** (Alerts → Rules): a critical outage nobody acknowledges can be repeated every N minutes,
   at most 5 times, to the alert targets and/or the next target on a three-step on-call list. Stops on acknowledge,
   recovery, mute or maintenance. Off by default.

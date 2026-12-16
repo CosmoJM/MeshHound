@@ -6,17 +6,13 @@ FIELDS describes each type's settings, so the web form and the Uptime Kuma impor
 from __future__ import annotations
 
 import asyncio
-import functools
 import re
 import shutil
 import socket
-import ssl
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
-
-import httpx
 
 from . import icmp
 
@@ -82,13 +78,69 @@ async def check_ping(cfg: dict, timeout: float, ctx: Ctx) -> Result:
         family, addr = await icmp.resolve(host)
     except OSError:
         return Result(False, None, "can't resolve host")
+    packets = max(1, min(10, int(cfg.get("packets") or 1)))
+    if packets > 1:
+        return await _ping_many(cfg, family, addr, timeout, packets)
     try:
         ms = await icmp.ping(family, addr, timeout)
     except icmp.NotAllowed:
-        return await _ping_command(addr, family, timeout)
+        r = await _ping_command(addr, family, timeout)
+        return _judge(cfg, 1, 1, r.ms) if r.ok else r
     except OSError as e:
         return Result(False, None, (e.strerror or type(e).__name__)[:120])
-    return Result(True, ms, "reply") if ms is not None else Result(False, None, "no reply")
+    return _judge(cfg, 1, 1, ms) if ms is not None else Result(False, None, "no reply")
+
+
+def _ping_limits(cfg: dict) -> None:
+    if not 1 <= (1 if cfg.get("packets") is None else cfg["packets"]) <= 10:
+        raise ValueError("Packets per check: use 1 to 10")
+    if not 0 <= (100 if cfg.get("max_loss") is None else cfg["max_loss"]) <= 100:
+        raise ValueError("Packet loss: use 0 to 100 %")
+    if (cfg.get("max_avg_ms") or 0) < 0:
+        raise ValueError("Average reply time: use 0 or more")
+
+
+def _judge(cfg: dict, sent: int, got: int, avg: float | None) -> Result:
+    """Up or down from how many replies came back and their average time, against the monitor's limits."""
+    if not got or avg is None:
+        return Result(False, None, "no reply")
+    avg = round(avg, 2)
+    loss = round(100 * (sent - got) / sent)
+    most = 100 if cfg.get("max_loss") is None else cfg["max_loss"]
+    if loss > most:
+        return Result(False, avg, f"{loss}% packet loss ({got}/{sent} replies)")
+    slowest = cfg.get("max_avg_ms") or 0
+    if slowest and avg > slowest:
+        return Result(False, avg, f"slow: {avg:g} ms average (limit {slowest} ms)")
+    return Result(True, avg, "reply" if sent == 1 else f"{got}/{sent} replies, {avg:g} ms average")
+
+
+async def _ping_many(cfg: dict, family: int, addr: str, timeout: float, packets: int) -> Result:
+    """Several echo requests a little apart (not a burst routers may rate-limit), all within the timeout."""
+    gap = min(1.0, timeout / (2 * packets))
+
+    async def one(i: int) -> float | None:
+        await asyncio.sleep(i * gap)
+        return await icmp.ping(family, addr, timeout - i * gap)
+
+    tasks = [asyncio.create_task(one(i)) for i in range(packets)]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_EXCEPTION)
+        if any(isinstance(t.exception(), icmp.NotAllowed) for t in done):  # stop the rest and use the command
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            return await _ping_command(addr, family, timeout, packets, cfg)
+        res = await asyncio.gather(*tasks, return_exceptions=True)
+    finally:
+        for t in tasks:
+            t.cancel()
+    rtts = [r for r in res if isinstance(r, float)]
+    if not rtts and (err := next((r for r in res if isinstance(r, OSError)), None)):
+        return Result(False, None, (err.strerror or type(err).__name__)[:120])
+    if not rtts and (err := next((r for r in res if isinstance(r, BaseException)), None)):
+        raise err
+    return _judge(cfg, packets, len(rtts), sum(rtts) / len(rtts) if rtts else None)
 
 
 NO_PING = (
@@ -96,17 +148,24 @@ NO_PING = (
 )
 
 
-async def _ping_command(addr: str, family: int, timeout: float) -> Result:
+_PING_SUMMARY = re.compile(r"(\d+) packets transmitted, (\d+) (?:packets )?received")
+_PING_AVG = re.compile(r"= [\d.]+/([\d.]+)/")
+
+
+async def _ping_command(addr: str, family: int, timeout: float, packets: int = 1, cfg: dict | None = None) -> Result:
     ping = shutil.which("ping")
     if not ping:
         return Result(False, None, NO_PING)
     wait = max(1, int(timeout))
+    # several packets: 0.2 s apart at least (the shortest gap ping allows without root), ending by the timeout
+    many = ["-i", f"{max(0.2, min(1.0, timeout / (2 * packets))):.1f}", "-w", str(wait)] if packets > 1 else []
     t0 = time.monotonic()
     proc = await asyncio.create_subprocess_exec(
         ping,
         *(["-6"] if family == socket.AF_INET6 else []),
         "-c",
-        "1",
+        str(packets),
+        *many,
         "-W",
         str(wait),
         "-n",
@@ -121,6 +180,9 @@ async def _ping_command(addr: str, family: int, timeout: float) -> Result:
         proc.kill()
         return Result(False, None, "timeout")
     text = out.decode(errors="replace")
+    if packets > 1 and (m := _PING_SUMMARY.search(text)):
+        avg = _PING_AVG.search(text)
+        return _judge(cfg or {}, int(m.group(1)) or packets, int(m.group(2)), float(avg.group(1)) if avg else None)
     if proc.returncode == 0:
         m = _PING_TIME.search(text)
         return Result(True, float(m.group(1)) if m else _ms(t0), "reply")
@@ -146,75 +208,6 @@ async def check_tcp(cfg: dict, timeout: float, ctx: Ctx) -> Result:
         return Result(False, None, "timeout")
     except OSError as e:
         return Result(False, None, (e.strerror or type(e).__name__)[:120])
-
-
-# --- http -----------------------------------------------------------------------
-def _status_ok(code: int, spec: str) -> bool:
-    for part in (spec or "200-399").split(","):
-        part = part.strip()
-        if "-" in part:
-            lo, hi = part.split("-", 1)
-            if int(lo) <= code <= int(hi):
-                return True
-        elif part and int(part) == code:
-            return True
-    return False
-
-
-@functools.cache
-def _tls(verify: bool) -> ssl.SSLContext:
-    """One TLS context for all HTTP checks, with or without certificate checks.
-
-    A new HTTP client otherwise builds its own context and loads the CA bundle into it (about 1.4 MB of native
-    memory each), so with many checks due at once the process grows by hundreds of megabytes. Contexts are safe to
-    share: per-connection state lives in the connection, not the context.
-    """
-    return httpx.create_ssl_context(verify=verify)
-
-
-async def check_http(cfg: dict, timeout: float, ctx: Ctx) -> Result:
-    url = cfg["url"].strip()
-    verify = not cfg.get("ignore_tls")
-    t0 = time.monotonic()
-    try:
-        async with httpx.AsyncClient(
-            verify=_tls(verify), timeout=timeout, follow_redirects=True, headers={"User-Agent": "MeshHound"}
-        ) as c:
-            r = await c.request(cfg.get("method") or "GET", url)
-    except httpx.TimeoutException:
-        return Result(False, None, "timeout")
-    except httpx.HTTPError as e:
-        msg = str(e) or type(e).__name__
-        return Result(False, None, msg[:120])
-    ms = _ms(t0)
-    if not _status_ok(r.status_code, cfg.get("status_codes", "")):
-        return Result(False, ms, f"HTTP {r.status_code}")
-    kw = (cfg.get("keyword") or "").strip()
-    if kw:
-        found = kw in r.text
-        if found == bool(cfg.get("keyword_invert")):
-            return Result(False, ms, f"keyword {'found' if found else 'missing'}")
-    days = int(cfg.get("tls_expiry_days") or 0)
-    if days and url.startswith("https://") and verify:
-        left = await _tls_days_left(url, timeout)
-        if left is not None and left < days:
-            return Result(False, ms, f"TLS cert expires in {left} days")
-    return Result(True, ms, f"HTTP {r.status_code}")
-
-
-async def _tls_days_left(url: str, timeout: float) -> int | None:
-    host = httpx.URL(url).host
-    port = httpx.URL(url).port or 443
-    try:
-        _, w = await asyncio.wait_for(
-            asyncio.open_connection(host, port, ssl=_tls(True), server_hostname=host), timeout
-        )
-        cert = w.get_extra_info("peercert")
-        w.close()
-        exp = ssl.cert_time_to_seconds(cert["notAfter"])
-        return int((exp - time.time()) // 86400)
-    except Exception:
-        return None
 
 
 # --- dns ------------------------------------------------------------------------
@@ -402,11 +395,26 @@ async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     return Result(True, None, f"{ago}; radio connected {int(quiet)} min ago, waiting for an advert")
 
 
+from .web import (  # noqa: E402  (they build on Result, Field and Ctx above)
+    OPERATORS,
+    REQUEST_FIELDS,
+    check_http,
+    check_json_query,
+    validate_json_query,
+    validate_request,
+)
+
 TYPES: dict[str, dict] = {
     "ping": {
         "label": "Ping (ICMP)",
         "check": check_ping,
-        "fields": [Field("host", "Host or IP", required=True, help="IPv4 or IPv6, for example 192.168.1.1 or ::1.")],
+        "validate": _ping_limits,
+        "fields": [
+            Field("host", "Host or IP", required=True, help="IPv4 or IPv6, for example 192.168.1.1 or ::1."),
+            Field("packets", "Packets per check (1 to 10)", "int", 1),
+            Field("max_loss", "Down if more packets than this are lost (%, 100 = off)", "int", 100),
+            Field("max_avg_ms", "Down if the average reply takes longer than (ms, 0 = off)", "int", 0),
+        ],
     },
     "tcp": {
         "label": "TCP port",
@@ -416,14 +424,36 @@ TYPES: dict[str, dict] = {
     "http": {
         "label": "Website / HTTP(S)",
         "check": check_http,
+        "validate": validate_request,
         "fields": [
             Field("url", "URL", required=True, default="https://"),
-            Field("method", "Method", "select", "GET", options=("GET", "HEAD")),
+            REQUEST_FIELDS[0],
             Field("status_codes", "Accepted status codes", default="200-399"),
             Field("keyword", "Keyword (optional)", help="Page must contain this text"),
             Field("keyword_invert", "Alert if keyword IS found", "bool", False),
             Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
             Field("tls_expiry_days", "Alert when certificate expires within (days, 0 = off)", "int", 14),
+            *REQUEST_FIELDS[1:],
+        ],
+    },
+    "json_query": {
+        "label": "HTTP(S) JSON query",
+        "check": check_json_query,
+        "validate": validate_json_query,
+        "fields": [
+            Field("url", "URL", required=True, default="https://"),
+            Field(
+                "json_path",
+                "JSON path",
+                required=True,
+                help="Keys and [index], for example data.items[0].status or $.data.status.",
+            ),
+            Field("operator", "Condition", "select", "==", options=OPERATORS),
+            Field("expected", "Expected value", help="Numbers compare as numbers; contains also matches a list item."),
+            REQUEST_FIELDS[0],
+            Field("status_codes", "Accepted status codes", default="200-399"),
+            Field("ignore_tls", "Ignore TLS/certificate errors", "bool", False),
+            *REQUEST_FIELDS[1:],
         ],
     },
     "dns": {
@@ -536,4 +566,6 @@ def clean_config(mtype: str, form: dict) -> dict:
             raise ValueError(f"{f.label}: pick one of {', '.join(f.options)}")
         else:
             out[f.name] = raw or (f.default if not f.required else raw)
+    if check := TYPES[mtype].get("validate"):
+        check(out)
     return out

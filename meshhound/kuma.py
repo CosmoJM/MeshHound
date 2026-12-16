@@ -11,7 +11,8 @@ import secrets
 import time
 
 from .db import DB
-from .monitors import clean_config
+from .monitors import clean_config, secret_fields
+from .monitors.web import METHODS, OPERATORS
 
 
 def _monitors(data) -> list[dict]:
@@ -33,8 +34,6 @@ def convert(km: dict) -> tuple[dict | None, str]:
     name = str(km.get("name") or "").strip()[:80] or "Imported"
     cfg: dict
     if t in ("http", "keyword", "json-query"):
-        if t == "json-query":
-            return None, "JSON-query monitors aren't supported yet"
         codes = km.get("accepted_statuscodes") or ["200-299"]
         if isinstance(codes, str):
             try:
@@ -43,18 +42,35 @@ def convert(km: dict) -> tuple[dict | None, str]:
                 codes = [codes]
         if not isinstance(codes, list):
             codes = [codes]
+        method = _text(km.get("method")).upper()
         cfg = {
             "url": km.get("url") or "",
-            "method": (km.get("method") or "GET").upper()
-            if (km.get("method") or "GET").upper() in ("GET", "HEAD")
-            else "GET",
+            "method": method if method in METHODS else "GET",
             "status_codes": ",".join(str(c) for c in codes),
             "keyword": (km.get("keyword") or "") if t == "keyword" else "",
             "keyword_invert": bool(km.get("invertKeyword")) if t == "keyword" else False,
             "ignore_tls": bool(km.get("ignoreTls")),
             "tls_expiry_days": 14 if km.get("expiryNotification") else 0,
+            "body": _text(km.get("body")),
+            "body_encoding": "JSON" if _text(km.get("httpBodyEncoding")).lower() in ("", "json") else "raw",
         }
+        try:
+            cfg["headers"] = _headers(km.get("headers"))
+        except (ValueError, RecursionError):
+            return None, "its request headers aren't a JSON object"
+        how = _text(km.get("authMethod")).lower()
+        if how == "basic" or (not how and km.get("basic_auth_user")):
+            cfg |= {"auth": "basic", "auth_user": _text(km.get("basic_auth_user"))}
+            cfg["auth_password"] = _text(km.get("basic_auth_pass"))
+        elif how not in ("", "none", "null"):
+            return None, f"{how[:20]} authentication isn't supported"
         mtype = "http"
+        if t == "json-query":
+            op = _text(km.get("jsonPathOperator")) or "=="
+            if op not in OPERATORS:
+                return None, f"JSON query condition '{op[:10]}' isn't supported"
+            cfg |= {"json_path": _text(km.get("jsonPath")), "operator": op, "expected": _text(km.get("expectedValue"))}
+            mtype = "json_query"
     elif t == "port":
         cfg, mtype = {"host": km.get("hostname") or "", "port": int(km.get("port") or 0)}, "tcp"
     elif t == "ping":
@@ -90,6 +106,24 @@ def convert(km: dict) -> tuple[dict | None, str]:
     }, ""
 
 
+def _text(v) -> str:
+    """A Kuma string setting, or "" when it holds something else (numbers are written out)."""
+    if isinstance(v, bool) or v is None:
+        return ""
+    return str(v) if isinstance(v, (str, int, float)) else ""
+
+
+def _headers(raw) -> str:
+    """Kuma keeps request headers as a JSON object in a string; MeshHound as 'Name: value' lines."""
+    if isinstance(raw, str):
+        raw = json.loads(raw) if raw.strip() else {}
+    if raw is None:
+        return ""
+    if not isinstance(raw, dict):
+        raise ValueError("not an object")
+    return "\n".join(f"{k}: {_text(v)}" for k, v in raw.items())
+
+
 async def import_backup(db: DB, raw: bytes | str) -> dict:
     try:
         data = json.loads(raw)
@@ -114,6 +148,8 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
         if m["name"] in existing:
             skipped.append(f"{m['name']}: a monitor with that name already exists")
             continue
+        for key in secret_fields(m["type"]):  # sealed like the monitor form does
+            m["config"][key] = db.vault.seal(m["config"][key]) if m["config"].get(key) else ""
         await db.execute(
             "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
             "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",

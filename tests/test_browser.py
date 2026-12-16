@@ -37,6 +37,7 @@ PAGES = (
     "/monitors/1/edit",
     "/monitors/new?type=http",
     "/monitors/new?type=mesh_repeater",
+    "/monitors/new?type=json_query",
     "/alerts",
     "/maintenance",
     "/radio",
