@@ -241,6 +241,8 @@
 - `examples/`: tested snippets for a Home Assistant automation, a cron backup and a systemd service and timer that
   ping a push monitor, an Uptime Kuma → mesh relay through the webhook, a Node-RED flow and a Prometheus scrape
   config. A test sends what each one sends to MeshHound's real routes.
+- `docs/media/`: an outline, shot list (with a pre-shoot privacy checklist) and thumbnail mock for a video about
+  turning an old Cloud Key into an off-grid home watchdog.
 
 ### Changed
 - Errors on web pages (page not found, not allowed, expired form, server error) show a MeshHound page with a way back,
