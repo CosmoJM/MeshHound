@@ -165,12 +165,12 @@ async def test_outbox_holds_mesh_messages_until_the_radio_is_back(hub, fake):
     assert row["status"] == "queued" and row["last_error"] == "radio not connected"
     assert fake.sent_to_channel(1) == []
 
+    hub._outbox_wake.clear()  # enqueue set it; wait for the one the reconnect sets
     await fake.power_on()
-    await until(lambda: hub.radio.connected)
     await until(lambda: hub._outbox_wake.is_set())
     await hub.process_outbox()  # the reconnect makes waiting rows due again
     row = await db.one("SELECT * FROM outbox")
-    assert row["status"] == "sent"
+    assert row["status"] == "sent", row["last_error"]
     assert fake.sent_to_channel(1) == ["MH DOWN: Internet"]
     tx = await db.one("SELECT * FROM mesh_messages WHERE direction='out'")
     assert tx["text"] == "MH DOWN: Internet" and tx["status"] == "sent"
