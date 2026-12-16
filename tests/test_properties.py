@@ -13,7 +13,7 @@ import tempfile
 import time
 
 import pytest
-from hypothesis import HealthCheck, Phase, example, given, note, settings
+from hypothesis import HealthCheck, example, given, note, settings
 from hypothesis import strategies as st
 
 from meshhound.core import Change, Hub, _name_list, fit_bytes, mesh_text
@@ -109,18 +109,16 @@ def test_fit_bytes_within_limit_and_a_prefix(text, limit):
 
 
 @PROPS
-@given(st.lists(names, max_size=30), st.integers(6, 200))
+@given(st.lists(names, max_size=200), st.integers(0, 200))
 @example(["Server"] * 10, 6)
+@example(["Server", "NAS"], 4)
 def test_name_list_fits_its_room(ns, room):
-    # Guaranteed while the room holds " (+N)" (6 bytes) and N has one digit; see the xfail tests below.
-    if len(ns) > 10:
-        ns = ns[:10]
     out = _name_list(ns, room)
     _check_utf8(out, "".join(ns))
     assert _nbytes(out) <= room
     full = ", ".join(ns)
-    if all(ns) and _nbytes(full) + 5 + len(str(len(ns))) <= room:
-        assert out == full  # with a little slack, nothing is dropped
+    if _nbytes(full) <= room:
+        assert out == full  # nothing is dropped when everything fits
 
 
 @PROPS
@@ -152,22 +150,14 @@ def test_mesh_text_keeps_both_sections(cs, prefix, limit):
 def test_mesh_text_drops_nothing_when_it_fits(cs, prefix, limit):
     downs, ups = _labels(cs)
     head = f"{prefix} " if prefix else ""
-    budget = limit - _nbytes(head)
-
-    def slack(xs: list[str]) -> int:
-        return 5 + len(str(len(xs)))
-
     d, u = ", ".join(downs), ", ".join(ups)
     if downs and ups:
         plain = f"{head}DOWN: {d} | UP: {u}"
-        fits = _nbytes(u) + slack(ups) <= budget // 3 - 4 and _nbytes(plain) + slack(downs) <= limit
     elif downs:
         plain = f"{head}DOWN: {d}"
-        fits = _nbytes(plain) + slack(downs) <= limit
     else:
         plain = f"{head}UP: {u}"
-        fits = _nbytes(plain) + slack(ups) <= limit
-    if fits and all(c.name for c in cs):  # an empty first name loses its ", " (harmless)
+    if _nbytes(plain) <= limit:
         assert mesh_text(cs, prefix, limit) == plain
 
 
@@ -187,18 +177,15 @@ def test_mesh_text_extremes(count, name, mix):
             assert out.startswith(prefix)
 
 
-# Known formatting bugs. None breaks the mesh byte limit (mesh_text trims its final text), but each loses names.
-@pytest.mark.xfail(strict=True, reason="_name_list returns more than `room` bytes when the first name doesn't fit")
+# Regressions: each of these once lost names (never the byte limit).
 def test_name_list_overflows_room():
     assert _nbytes(_name_list(["Server", "NAS"], 4)) <= 4
 
 
-@pytest.mark.xfail(strict=True, reason="_name_list drops names that fit when ' (+N)' would not have")
 def test_name_list_drops_names_that_fit():
     assert _name_list(["a", "b"], 4) == "a, b"
 
 
-@pytest.mark.xfail(strict=True, reason="mesh_text caps UP names at a third of the budget even when all fits")
 def test_mesh_text_truncates_up_names_that_fit():
     cs = [
         Change(1, "NAS", "up", "down", "timeout", "normal", False),
@@ -565,7 +552,7 @@ def _ping(**kw) -> dict:
     return {"monitorList": [{"name": "Gateway", "type": "ping", "hostname": "192.168.1.1", **kw}]}
 
 
-KUMA_BUGS = {
+KUMA_REGRESSIONS = {
     "name-not-string": _ping(name=5),
     "method-not-string": {"monitorList": [{"name": "W", "type": "http", "url": "https://example.com", "method": 1}]},
     "numeric-status-codes": {
@@ -588,15 +575,12 @@ KUMA_BUGS = {
 }
 
 
-@pytest.mark.xfail(strict=True, reason="Kuma import crashes or stores monitors the form would refuse")
-@pytest.mark.parametrize("export", list(KUMA_BUGS.values()), ids=list(KUMA_BUGS))
-def test_kuma_import_known_bugs(export):
+@pytest.mark.parametrize("export", list(KUMA_REGRESSIONS.values()), ids=list(KUMA_REGRESSIONS))
+def test_kuma_import_regressions(export):
     asyncio.run(_import(export, strict=False))
 
 
-@pytest.mark.xfail(strict=True, reason="Kuma import: see test_kuma_import_known_bugs; also no bounds on numbers")
-@pytest.mark.filterwarnings("ignore::hypothesis.errors.HypothesisWarning")  # large failing example
-@settings(PROPS, max_examples=100, phases=[Phase.explicit, Phase.generate])  # stops at the first failure
+@SLOW
 @given(wild_exports())
 def test_kuma_import_survives_any_junk(export):
     asyncio.run(_import(export, strict=True))

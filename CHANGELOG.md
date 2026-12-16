@@ -8,6 +8,11 @@
 - Mesh alerts that were waiting for the radio go out as soon as it reconnects, instead of at their next 15-second retry.
 - "Check now", and deleting a monitor whose name has an emoji or other non-Latin-1 text, no longer end in an error
   page (the confirmation message couldn't be stored in its cookie).
+- Mesh alerts no longer cut names that fit: the UP list gets the room the DOWN list doesn't need, and a name list
+  never runs past its share of the message. Messages still never exceed the byte limit.
+- Uptime Kuma import: a monitor it can't read is listed as skipped with the reason, instead of stopping the import
+  partway or crashing. Imported monitors get the same checks and limits as the monitor form (for example a ping
+  monitor needs a host; interval, retries and timeout are kept within the form's bounds).
 
 ### Development
 - Lint and format with `ruff` (config in `pyproject.toml`), a `pre-commit` config, and a coverage gate in CI

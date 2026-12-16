@@ -82,7 +82,7 @@ source = ["meshhound"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 60  # ratchet up as tests land; target 85
+fail_under = 68  # ratchet up as tests land; target 85
 show_missing = true
 skip_covered = true
 exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError"]

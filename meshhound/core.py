@@ -32,6 +32,9 @@ def fit_bytes(text: str, limit: int) -> str:
 
 def _name_list(names: list[str], room: int) -> str:
     """'A, B, C (+2)' fitting in `room` bytes."""
+    full = ", ".join(names)
+    if len(full.encode()) <= room:
+        return full
     out = ""
     for i, n in enumerate(names):
         rest = len(names) - i - 1
@@ -39,7 +42,10 @@ def _name_list(names: list[str], room: int) -> str:
         tail = f" (+{rest})" if rest else ""
         if len((cand + tail).encode()) > room:
             more = len(names) - i
-            return (out + f" (+{more})") if out else fit_bytes(n, room - 6) + f" (+{more - 1})" * (more > 1)
+            if out:
+                return out + f" (+{more})"
+            tail = f" (+{more - 1})" if more > 1 else ""
+            return fit_bytes(fit_bytes(n, room - len(tail.encode())) + tail, room)
         out = cand
     return out
 
@@ -51,7 +57,9 @@ def mesh_text(changes: list[Change], prefix: str, limit: int) -> str:
     head = f"{prefix} " if prefix else ""
     budget = limit - len(head.encode())
     if downs and ups:
-        up_part = "UP: " + _name_list(ups, budget // 3 - 4)
+        # UP gets at least a third of the room, plus whatever the DOWN names don't need
+        up_room = max(budget // 3 - 4, budget - 13 - len(", ".join(downs).encode()))
+        up_part = "UP: " + _name_list(ups, up_room)
         parts.append("DOWN: " + _name_list(downs, budget - len(up_part.encode()) - 3 - 6))
         parts.append(up_part)
     elif downs:

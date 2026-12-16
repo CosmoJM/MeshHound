@@ -11,6 +11,7 @@ import secrets
 import time
 
 from .db import DB
+from .monitors import clean_config
 
 
 def _monitors(data) -> list[dict]:
@@ -29,7 +30,7 @@ def _monitors(data) -> list[dict]:
 def convert(km: dict) -> tuple[dict | None, str]:
     """Kuma monitor → MeshHound monitor dict, or (None, reason)."""
     t = km.get("type")
-    name = (km.get("name") or "Imported").strip()[:80]
+    name = str(km.get("name") or "").strip()[:80] or "Imported"
     cfg: dict
     if t in ("http", "keyword", "json-query"):
         if t == "json-query":
@@ -40,12 +41,14 @@ def convert(km: dict) -> tuple[dict | None, str]:
                 codes = json.loads(codes)
             except ValueError:
                 codes = [codes]
+        if not isinstance(codes, list):
+            codes = [codes]
         cfg = {
             "url": km.get("url") or "",
             "method": (km.get("method") or "GET").upper()
             if (km.get("method") or "GET").upper() in ("GET", "HEAD")
             else "GET",
-            "status_codes": ",".join(codes),
+            "status_codes": ",".join(str(c) for c in codes),
             "keyword": (km.get("keyword") or "") if t == "keyword" else "",
             "keyword_invert": bool(km.get("invertKeyword")) if t == "keyword" else False,
             "ignore_tls": bool(km.get("ignoreTls")),
@@ -71,14 +74,15 @@ def convert(km: dict) -> tuple[dict | None, str]:
         cfg, mtype = {"grace": ""}, "push"
     else:
         return None, f"type '{t}' isn't supported yet"
-    interval = int(km.get("interval") or 60)
+    # the same checks and bounds as the monitor form
+    interval = max(20, min(86400, int(km.get("interval") or 60)))
     return {
         "name": name,
         "type": mtype,
-        "config": cfg,
-        "interval": max(20, interval),
-        "retries": int(km.get("maxretries") or 0),
-        "timeout": float(km.get("timeout") or min(48, interval * 0.8)),
+        "config": clean_config(mtype, cfg),
+        "interval": interval,
+        "retries": max(0, min(20, int(km.get("maxretries") or 0))),
+        "timeout": max(1.0, min(120.0, float(km.get("timeout") or min(48, interval * 0.8)))),
         "paused": 0 if km.get("active", True) in (True, 1, "1") else 1,
         "tags": ",".join(
             sorted({(tg.get("name") or "") for tg in km.get("tags") or [] if isinstance(tg, dict)} - {""})
@@ -89,7 +93,7 @@ def convert(km: dict) -> tuple[dict | None, str]:
 async def import_backup(db: DB, raw: bytes | str) -> dict:
     try:
         data = json.loads(raw)
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise ValueError("That file isn't JSON. Use Uptime Kuma → Settings → Backup → Export.") from e
     added, skipped = [], []
     existing = {r["name"] for r in await db.all("SELECT name FROM monitors")}
@@ -98,7 +102,12 @@ async def import_backup(db: DB, raw: bytes | str) -> dict:
             continue
         if km.get("type") == "group":
             continue
-        m, why = convert(km)
+        try:
+            m, why = convert(km)
+        except ValueError as e:  # the monitor form's own checks, e.g. "Host or IP is required"
+            m, why = None, str(e)[:200]
+        except (TypeError, AttributeError, OverflowError) as e:  # a field of the wrong kind
+            m, why = None, f"can't read it ({e})"[:200]
         if m is None:
             skipped.append(f"{km.get('name', '?')}: {why}")
             continue
