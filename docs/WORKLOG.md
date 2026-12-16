@@ -19,6 +19,11 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 | T-107 Installer test matrix | pr | #10 | 12 systemd container runs per PR plus a no-systemd run; arm64 and armv7 weekly. Fixed: `--port` ignored on re-runs, `--uninstall` left the `/usr/local/bin/meshhound` link and a stale unit in systemd, `--purge` alone ran an install. Not run locally (no Docker here): first real run is in CI. |
 | T-109 Performance and soak harness | pr | #11, fixes in #12, #13 | `tests/perf/harness.py`, weekly `perf.yml` (30-minute load, 5.5-hour soak with radio drops), install-size check in the installer tests. Baseline in `docs/PERFORMANCE.md`: idle RSS 62 MB, but 85 MB once an Apprise target exists; 190 MB with 200 monitors (a new TLS context per HTTP check); `/api/status` p95 2 s (T-202). #12: one shared TLS context, 95 MB and p95 65 ms with 200 monitors. #13: Apprise in a helper process, idle 63 MB with an Apprise target. Install 191 MB (218 MB with Bumble), most of the rest being uv and its Python. |
 
+## M2: hardening
+| Task | Status | PR | Notes |
+|---|---|---|---|
+| T-202 Dashboard query | pr | #14 | One query for all status bars (a correlated subquery, last 30 results per monitor). 200 monitors: 8.3 ms with a query each, 4.5 ms with one, measured on a day of results. |
+
 ## Decisions for the maintainer
 - Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
 - Settings > Code security: keep CodeQL **default setup** off, or the CodeQL workflow's uploads are rejected. Turning on Dependabot alerts is recommended.

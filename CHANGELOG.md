@@ -9,6 +9,8 @@
   `docs/PERFORMANCE.md`. The installer tests now check the install stays under 250 MB.
 
 ### Fixed
+- The dashboard reads every monitor's status bars in one database query instead of one per monitor, so it stays quick
+  with many monitors while checks are being saved.
 - Idle memory stays at about 63 MB with an Apprise target set up (it was 85 MB): Apprise now sends from a short-lived
   helper process, so its plugins are no longer loaded into the server. Adding an Apprise target no longer pauses the
   server while the URL is checked.
