@@ -62,6 +62,9 @@ line-length = 120
 target-version = "py311"
 extend-exclude = ["spikes"]
 
+[tool.ruff.format]
+exclude = ["*.md"]  # keep hand-aligned examples in the docs as written
+
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "SIM", "RUF", "PIE", "C4"]
 ignore = [
