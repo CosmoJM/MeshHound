@@ -25,7 +25,7 @@ from .. import __version__, auth
 from ..core import CRIT_ORDER, Hub, human_duration
 from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
-from ..monitors import TYPES, clean_config
+from ..monitors import TYPES, clean_config, secret_fields
 from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
@@ -362,7 +362,29 @@ def create_app(
             others=others,
             error=error,
             values=values or (loads(m["config"]) if m else {}),
+            saved_secrets=saved_secrets(m),
         )
+
+    def saved_secrets(m: dict | None) -> set[str]:
+        """Secret settings that already hold a value, so the form can say "saved" without showing it."""
+        if not m:
+            return set()
+        cfg = loads(m["config"])
+        return {name for name in secret_fields(m["type"]) if cfg.get(name)}
+
+    def seal_secrets(db: DB, mtype: str, cfg: dict, old: dict | None) -> None:
+        """Seal each secret setting in place; a blank field keeps the value already saved on this monitor."""
+        keep = old if old and old.get("type") == mtype else None
+        old_cfg = loads(keep["config"]) if keep else {}
+        for f in TYPES[mtype]["fields"]:
+            if f.kind != "secret":
+                continue
+            if cfg.get(f.name):
+                cfg[f.name] = db.vault.seal(cfg[f.name])
+            else:
+                cfg[f.name] = old_cfg.get(f.name, "")
+            if f.required and not cfg[f.name]:
+                raise ValueError(f"{f.label} is required")
 
     @app.get("/monitors/new", response_class=HTMLResponse)
     async def monitor_new(request: Request):
@@ -384,6 +406,7 @@ def create_app(
             if not name:
                 raise ValueError("Name is required")
             cfg = clean_config(mtype, f)
+            seal_secrets(db, mtype, cfg, m)
             interval = max(20, min(86400, int(f.get("interval") or 60)))
             retries = max(0, min(20, int(f.get("retries") or 0)))
             timeout = max(1.0, min(120.0, float(f.get("timeout") or 10)))
@@ -391,7 +414,8 @@ def create_app(
             if dep is not None and dep == mid:
                 raise ValueError("A monitor can't depend on itself")
         except ValueError as e:
-            return await monitor_form_ctx(request, u, m=m, mtype=mtype, error=str(e), values=dict(f))
+            values = {k: v for k, v in f.items() if k not in secret_fields(mtype)}  # never echo a typed password
+            return await monitor_form_ctx(request, u, m=m, mtype=mtype, error=str(e), values=values)
         crit = f.get("criticality") if f.get("criticality") in CRIT_ORDER else "normal"
         tags = ",".join(t.strip() for t in (f.get("tags") or "").split(",") if t.strip())
         if mid:
@@ -1103,6 +1127,9 @@ def create_app(
         )
         for m in mons:
             m["config"] = loads(m["config"])
+            for name in secret_fields(m["type"]):
+                if name in m["config"]:
+                    m["config"][name] = open_or_blank(db, m["config"][name]) if with_secrets else ""
         targets = await db.all("SELECT name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
         for t in targets:
             t["config"] = loads(t["config"])
@@ -1158,13 +1185,16 @@ def create_app(
         for m in doc.get("monitors") or []:
             if m.get("type") not in TYPES or m.get("name") in existing:
                 continue
+            cfg = dict(m.get("config") or {})
+            for name in secret_fields(m["type"]):
+                cfg[name] = db.vault.seal(str(cfg[name])) if cfg.get(name) else ""
             new_id = await db.execute(
                 "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
                 "push_token, created) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     m["name"],
                     m["type"],
-                    json.dumps(m.get("config") or {}),
+                    json.dumps(cfg),
                     int(m.get("interval") or 60),
                     int(m.get("retries") or 0),
                     float(m.get("timeout") or 10),

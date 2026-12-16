@@ -50,7 +50,7 @@ async def test_login_right_and_wrong_password(hub, fake):
     assert room[:12] not in hub.radio.room_logins
     assert await hub.radio.login(room, "hello") == (True, "logged in")
     assert room[:12] in hub.radio.room_logins
-    assert await hub.radio.login("abcdef123456", "hello") == (False, "room not on radio")
+    assert await hub.radio.login("abcdef123456", "hello") == (False, "node not on radio")
 
 
 async def test_room_post_shows_its_author(hub, fake):

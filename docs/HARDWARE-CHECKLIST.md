@@ -29,6 +29,12 @@ the firmware version and board.
 
 ## Mesh nodes
 - [ ] Repeater telemetry from a real repeater (battery, noise floor).
+- [ ] Repeater login (T-301): the admin password logs in; check whether the guest password, or a v1.19 read-only
+  password, is enough for a status request, and whether a repeater with no guest password answers without a login.
+- [ ] Status request: the values MeshHound reads (battery in mV, noise floor, airtime, TX queue, uptime, last SNR) match
+  what the MeshCore app shows for the same repeater. Note how long a request two or three hops away takes to answer.
+- [ ] Telemetry request: a repeater or sensor with telemetry turned on answers with CayenneLPP readings; note which
+  firmware versions answer and which permission they need.
 - [ ] Last heard (T-203): a repeater's flood advert updates **Last heard**, SNR, RSSI and hops on the Radio page.
   Check which firmware versions send the RX log event with the signal readings; without it, only the time is shown.
 - [ ] Last heard: a mesh node monitor stays up across a repeater's 12-hour advert interval with **Down if not heard for** set to

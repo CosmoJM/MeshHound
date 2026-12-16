@@ -360,7 +360,8 @@ class RadioManager:
         return (True, "acked") if r is not None else (False, "no ack")
 
     async def login(self, pubkey: str, password: str) -> tuple[bool, str]:
-        """Log in to a room server so it passes on posts (and up to 32 missed ones). Never logs the password."""
+        """Log in to a room server (so it passes on posts, and up to 32 missed ones) or a repeater (so it answers
+        status requests). Never logs the password."""
         from meshcore import EventType
 
         mc = self.mc
@@ -368,7 +369,7 @@ class RadioManager:
             return False, "radio not connected"
         contact = self.contact_by_prefix(pubkey)
         if contact is None:
-            return False, "room not on radio"
+            return False, "node not on radio"
         key = contact["public_key"]
         async with self._send_lock:
             try:
@@ -394,11 +395,42 @@ class RadioManager:
                 for t in waits:
                     t.cancel()
         if ev is None:
-            return False, "no answer from the room"
+            return False, "no answer from the node"
         if ev.type == EventType.LOGIN_FAILED:
             return False, "wrong password"
         self.room_logins[key[:12]] = time.time()
         return True, "logged in"
+
+    async def request_status(self, pubkey: str) -> tuple[dict | None, str]:
+        """Ask a repeater or room server for its status (battery, noise floor, airtime, queue, uptime...).
+
+        Returns (fields, "ok"), or (None, why). The node answers only when this radio is logged in to it, unless it
+        has no password. One request and one answer of airtime each time."""
+        return await self._node_request(pubkey, "req_status_sync")
+
+    async def request_telemetry(self, pubkey: str) -> tuple[list | None, str]:
+        """Ask a node for its CayenneLPP telemetry. Returns ([{channel, type, value}...], "ok"), or (None, why)."""
+        return await self._node_request(pubkey, "req_telemetry_sync")
+
+    async def _node_request(self, pubkey: str, method: str):
+        mc = self.mc
+        if mc is None:
+            return None, "radio not connected"
+        contact = self.contact_by_prefix(pubkey)
+        if contact is None:
+            return None, "node not on radio"
+        async with self._send_lock:
+            try:
+                # the node's own suggested wait, at least 5 s; capped so a far node can't hold the radio for long
+                r = await asyncio.wait_for(getattr(mc.commands, method)(contact, timeout=0, min_timeout=5), 30)
+            except TimeoutError:
+                return None, "no answer"
+            except Exception as e:
+                return None, f"{type(e).__name__}: {e}"[:150]
+        if r is None:
+            return None, "no answer"
+        await self._heard(contact["public_key"])
+        return r, "ok"
 
     async def send_advert(self, flood: bool = False) -> bool:
         mc = self.mc

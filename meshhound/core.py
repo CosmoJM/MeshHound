@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 
 from .db import DB, loads
-from .monitors import CHECKS, Ctx, Result
+from .monitors import CHECKS, Ctx, Result, secret_fields
 from .radio.manager import RadioManager
 from .tz import get_zone
 from .vault import VaultError
@@ -326,10 +326,14 @@ class Hub:
             mesh_node=self.nodes.get,
             listening_since=self.radio.since if self.radio.connected else None,
         )
+        cfg = loads(m["config"])
+        for name in secret_fields(m["type"]):
+            try:
+                cfg[name] = self.db.vault.open(cfg[name]) if cfg.get(name) else ""
+            except VaultError:
+                return Result(False, None, "saved password can't be read; enter it again on the edit page")
         try:
-            return await asyncio.wait_for(
-                CHECKS[m["type"]](loads(m["config"]), float(m["timeout"]), ctx), float(m["timeout"]) + 5
-            )
+            return await asyncio.wait_for(CHECKS[m["type"]](cfg, float(m["timeout"]), ctx), float(m["timeout"]) + 5)
         except TimeoutError:
             return Result(False, None, "timeout")
         except Exception as e:

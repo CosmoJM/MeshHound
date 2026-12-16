@@ -32,7 +32,7 @@ class Result:
 class Field:
     name: str
     label: str
-    kind: str = "text"  # text | int | bool | select | textarea
+    kind: str = "text"  # text | int | bool | select | textarea | secret (stored encrypted, never shown again)
     default: Any = ""
     help: str = ""
     options: tuple = ()
@@ -374,11 +374,20 @@ TYPES: dict[str, dict] = {
 CHECKS: dict[str, Callable[[dict, float, Ctx], Awaitable[Result]]] = {k: v["check"] for k, v in TYPES.items()}
 
 
+def secret_fields(mtype: str) -> list[str]:
+    """Names of a type's settings that are stored encrypted and never shown again (passwords, tokens)."""
+    return [f.name for f in TYPES.get(mtype, {}).get("fields", ()) if f.kind == "secret"]
+
+
 def clean_config(mtype: str, form: dict) -> dict:
     """Coerce form values to the field kinds; raise ValueError for missing required fields."""
     out = {}
     for f in TYPES[mtype]["fields"]:
         raw = form.get(f.name, "")
+        if f.kind == "secret":
+            # kept exactly as typed (spaces may matter); the web layer seals it and checks "required"
+            out[f.name] = "" if raw is None else str(raw)
+            continue
         if f.kind == "bool":
             out[f.name] = raw in (True, "1", "on", "true", "yes")
             continue

@@ -15,11 +15,12 @@ with `{"type": "tcp", "host": "127.0.0.1", "port": <port>}`.
 
 What it covers: app start and self info, device query, battery, device time, contacts, reset path, channel get/set
 (8 slots by default, `max_channels=` to change), channel messages, direct messages with MSG_SENT and an ACK (or no ACK),
-inbound channel messages and DMs (MESSAGES_WAITING, then SYNC_NEXT_MESSAGE), advert pushes. Unknown commands get
+inbound channel messages and DMs (MESSAGES_WAITING, then SYNC_NEXT_MESSAGE), advert pushes, logins to room servers and
+repeaters, and status and telemetry requests. Unknown commands get
 `ERR_CODE_UNSUPPORTED_CMD`, so a client never waits for a reply that won't come.
 
 ```python
-from tests.fakeradio import ADV_REPEATER, FakeCompanion
+from tests.fakeradio import ADV_REPEATER, FakeCompanion, lpp_voltage
 
 fake = FakeCompanion(name="Test Base")
 fake.add_contact("Phone A")
@@ -34,6 +35,10 @@ await fake.drop()                                             # link lost (radio
 await fake.power_off(); await fake.power_on()                 # connections refused while off
 fake.sent_to_channel(1), fake.sent_dms(key)                   # what the app transmitted
 fake.refuse_commands.add(32)                                  # answer a command code with ERROR
+rep = fake.add_contact("Hill Repeater", type=ADV_REPEATER, password="password")
+rep.status = {"bat": 3600, "noise_floor": -100}                 # answered after a login (see status_bytes)
+rep.telemetry = lpp_voltage(1, 3.9)                             # CayenneLPP readings
+rep.answers = False                                             # requests go unanswered (out of range)
 await fake.stop()
 ```
 

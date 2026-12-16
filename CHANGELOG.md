@@ -21,6 +21,11 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- MeshHound can now log in to a repeater as well as a room server, and ask a repeater or sensor for its status
+  (battery, noise floor, airtime, TX queue, uptime, SNR) and telemetry. This is the groundwork for repeater health
+  monitors.
+- Monitor settings can hold a password. It is stored encrypted, never shown again on the edit page (leave it blank to
+  keep it), and left out of the config download unless you tick **Include secrets**.
 - Alert retries are now settings under Alerts → Rules: tries per alert (1 to 20), how long unsent mesh alerts are kept
   (1 to 72 hours) and how many times a mesh DM is sent while waiting for its ACK (1 to 5). The defaults are unchanged
   (5 tries, 12 hours, 3 sends). The wait between tries now stops growing at one hour.

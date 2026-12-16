@@ -9,6 +9,8 @@
 * channel messages (answered OK) and direct messages (MSG_SENT, then an ACK unless acks are switched off);
 * inbound channel messages and DMs (MESSAGES_WAITING push, then SYNC_NEXT_MESSAGE);
 * advert pushes, self adverts;
+* logins to room servers and repeaters, and status and telemetry requests to repeaters (``Contact.status``,
+  ``Contact.telemetry``; a node with a password answers only after a good login);
 * dropping the link on demand, and switching the radio off and on (connections refused while off).
 
 Frames on the wire: app → radio is ``<`` + 2-byte little-endian length + payload, radio → app is ``>`` + length +
@@ -62,6 +64,9 @@ CMD_DEVICE_QUERY = 22
 CMD_SEND_LOGIN = 26
 CMD_GET_CHANNEL = 31
 CMD_SET_CHANNEL = 32
+CMD_SEND_BINARY_REQ = 50
+
+REQ_STATUS, REQ_TELEMETRY = 0x01, 0x03
 
 # response and push codes (radio → app)
 RESP_OK = 0
@@ -83,6 +88,7 @@ PUSH_ACK = 0x82
 PUSH_MSG_WAITING = 0x83
 PUSH_LOGIN_SUCCESS = 0x85
 PUSH_LOGIN_FAILED = 0x86
+PUSH_BINARY_RESPONSE = 0x8C
 
 ERR_UNSUPPORTED = 1
 ERR_NOT_FOUND = 2
@@ -104,7 +110,51 @@ class Contact:
     last_advert: int = 0
     lat: float = 0.0
     lon: float = 0.0
-    password: str = "hello"  # room servers: the guest password
+    password: str = "hello"  # room servers and repeaters: the password a login needs ("" = none)
+    status: dict = field(default_factory=dict)  # repeaters: fields of the status answer (see status_bytes)
+    telemetry: bytes = b""  # CayenneLPP readings the node answers a telemetry request with
+    answers: bool = True  # False: requests go unanswered, as when the node is out of range
+
+
+STATUS_FIELDS = (  # name, size, signed: the repeater status answer, as meshcore_py's parse_status reads it
+    ("bat", 2, False),
+    ("tx_queue_len", 2, False),
+    ("noise_floor", 2, True),
+    ("last_rssi", 2, True),
+    ("nb_recv", 4, False),
+    ("nb_sent", 4, False),
+    ("airtime", 4, False),
+    ("uptime", 4, False),
+    ("sent_flood", 4, False),
+    ("sent_direct", 4, False),
+    ("recv_flood", 4, False),
+    ("recv_direct", 4, False),
+    ("full_evts", 2, False),
+    ("last_snr", 2, True),  # in quarter dB
+    ("direct_dups", 2, False),
+    ("flood_dups", 2, False),
+    ("rx_airtime", 4, False),
+)
+DEFAULT_STATUS = {
+    "bat": 4050,
+    "tx_queue_len": 0,
+    "noise_floor": -112,
+    "last_rssi": -88,
+    "airtime": 600,
+    "uptime": 86400,
+}
+
+
+def status_bytes(values: dict) -> bytes:
+    """A 52-byte repeater status answer. Unset fields are 0; ``last_snr`` is given in dB."""
+    v = {**DEFAULT_STATUS, **values}
+    v["last_snr"] = round(v.get("last_snr", 0) * 4)
+    return b"".join(int(v.get(n, 0)).to_bytes(size, "little", signed=signed) for n, size, signed in STATUS_FIELDS)
+
+
+def lpp_voltage(channel: int, volts: float) -> bytes:
+    """One CayenneLPP voltage reading (type 116, 0.01 V)."""
+    return bytes([channel, 116]) + round(volts * 100).to_bytes(2, "big")
 
 
 @dataclass
@@ -140,6 +190,8 @@ class FakeCompanion:
         self.channels[0] = ("Public", bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72"))
         self.sent: list[Sent] = []
         self.logins: list[tuple[str, str]] = []  # (room key prefix, password) for every login request
+        self.logged_in: set[str] = set()  # full keys of nodes that accepted a login (they keep it, as real ones do)
+        self.requests: list[tuple[str, int]] = []  # (key prefix, request type) for every status/telemetry request
         self.commands: list[int] = []  # every command code received, in order
         self.connections = 0  # number of accepted connections so far
         self._inbox: list[bytes] = []  # frames waiting for SYNC_NEXT_MESSAGE
@@ -428,9 +480,33 @@ class FakeCompanion:
             self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
             return
         self._write(w, bytes([RESP_MSG_SENT, 0]) + b"\0\0\0\0" + struct.pack("<I", self.suggested_timeout_ms))
-        ok = contact.type == ADV_ROOM and pwd == contact.password
+        ok = contact.type in (ADV_ROOM, ADV_REPEATER) and pwd == contact.password
+        if ok:
+            self.logged_in.add(key)
         frame = bytes([PUSH_LOGIN_SUCCESS if ok else PUSH_LOGIN_FAILED, 0]) + bytes.fromhex(key[:12])
         self._later(self.ack_delay, self._push(frame))
+
+    def _binary_req(self, w, args: bytes) -> None:
+        # pubkey(32) request type(1) data
+        key, req = args[:32].hex(), args[32]
+        self.requests.append((key[:12], req))
+        contact = self.contacts.get(key)
+        if contact is None:
+            self._write(w, bytes([RESP_ERROR, ERR_NOT_FOUND]))
+            return
+        self._ack_seq += 1
+        tag = struct.pack("<I", self._ack_seq)
+        self._write(w, bytes([RESP_MSG_SENT, 0]) + tag + struct.pack("<I", self.suggested_timeout_ms))
+        allowed = not contact.password or key in self.logged_in
+        if not contact.answers or not allowed or contact.type not in (ADV_REPEATER, ADV_ROOM, ADV_SENSOR):
+            return  # real nodes stay silent; the app times out
+        if req == REQ_STATUS:
+            body = status_bytes(contact.status)
+        elif req == REQ_TELEMETRY:
+            body = contact.telemetry
+        else:
+            return
+        self._later(self.ack_delay, self._push(bytes([PUSH_BINARY_RESPONSE, 0]) + tag + body))
 
     def _sync_next(self, w, _args: bytes) -> None:
         if self._inbox:
@@ -461,6 +537,7 @@ class FakeCompanion:
         CMD_SEND_CHANNEL_TXT_MSG: _send_channel,
         CMD_SEND_TXT_MSG: _send_dm,
         CMD_SEND_LOGIN: _login,
+        CMD_SEND_BINARY_REQ: _binary_req,
         CMD_SYNC_NEXT_MESSAGE: _sync_next,
         CMD_SEND_SELF_ADVERT: _ok,
         CMD_SET_ADVERT_NAME: _ok,
