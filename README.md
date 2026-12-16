@@ -31,7 +31,9 @@ up, you can also use your home MeshCore node from your phone's browser.
 
 ## What you need
 - A **MeshCore companion radio** (Heltec V3/T114, RAK WisBlock, Seeed WIO Tracker L1, T-Deck, …) running companion
-  firmware. MeshHound connects to it over **Bluetooth**, **USB serial** or **Wi-Fi (TCP)**.
+  firmware. MeshHound connects to it over **Bluetooth**, **USB serial** or **Wi-Fi (TCP)**. The Radio page shows the
+  board, firmware and protocol version, and warns about firmware older than MeshHound works with. Which firmware
+  versions are known to work: [docs/HARDWARE.md](docs/HARDWARE.md#firmware-versions).
 - A Linux box to run MeshHound on, ideally on a UPS or battery together with your router, so it keeps running during
   an outage.
 - People to alert: their phones with the MeshCore app, in range of your mesh.

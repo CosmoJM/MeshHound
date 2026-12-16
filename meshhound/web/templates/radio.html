@@ -10,9 +10,12 @@
     <div><div class="muted">Connected</div>{{ radio.since|ago }}</div>
   </div>
   <div class="help mono">{{ radio.public_key }}</div>
-  {% if radio.model or radio.firmware %}<div class="help">{{ radio.model or 'Unknown board' }}{% if radio.firmware %} · firmware {{ radio.firmware }}{% endif %} · {{ radio.max_channels }} channel slots</div>{% endif %}
+  {% if radio.model or radio.firmware or radio.protocol is not none %}<div class="help">{{ radio.model or 'Unknown board' }}{% if radio.firmware %} · firmware {{ radio.firmware }}{% endif %}{% if radio.protocol is not none %} · protocol {{ radio.protocol }}{% endif %} · {{ radio.max_channels }} channel slots{% if radio.path_hash_bytes %} · {{ radio.path_hash_bytes }}-byte path hashes{% endif %}</div>{% endif %}
+  {% if radio.firmware_warning %}<p class="help warn">{{ radio.firmware_warning }}</p>{% endif %}
   {% elif radio.type == 'none' %}<p>No radio set up yet. Pick how MeshHound talks to your MeshCore companion radio below.</p>
+  {% elif radio.state == 'error' %}<p>Can't use the radio: <span class="muted">{{ radio.error }}</span></p>
   {% else %}<p>Not connected{% if radio.error %}: <span class="muted">{{ radio.error }}</span>{% endif %}. MeshHound keeps retrying on its own.</p>{% endif %}
+  {% if radio.library_warning %}<p class="help warn">{{ radio.library_warning }}</p>{% endif %}
   {% if user.role == 'admin' and radio.connected %}
   <div class="actions">
     <form method="post" action="/radio/advert"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Send advert (zero hop)</button></form>

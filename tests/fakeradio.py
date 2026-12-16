@@ -11,7 +11,10 @@
 * advert pushes, self adverts;
 * logins to room servers and repeaters, and status and telemetry requests to repeaters (``Contact.status``,
   ``Contact.telemetry``; a node with a password answers only after a good login);
-* dropping the link on demand, and switching the radio off and on (connections refused while off).
+* dropping the link on demand, and switching the radio off and on (connections refused while off);
+* firmware differences: the companion protocol version in the device info (``protocol``: below 3 it sends only the
+  version, from 10 the path hash mode), 2- and 3-byte path hashes (``Contact.path_hash_size``), and the same ACK
+  pushed more than once (``ack_copies``).
 
 Frames on the wire: app → radio is ``<`` + 2-byte little-endian length + payload, radio → app is ``>`` + length +
 payload. Anything the fake doesn't know is answered with ``ERROR(ERR_CODE_UNSUPPORTED_CMD)`` so the client never
@@ -84,6 +87,7 @@ RESP_CONTACT_MSG_V3 = 16
 RESP_CHANNEL_MSG_V3 = 17
 RESP_CHANNEL_INFO = 18
 PUSH_ADVERT = 0x80
+PUSH_NEW_ADVERT = 0x8A  # a new node heard (manual-add mode): the full contact frame
 PUSH_ACK = 0x82
 PUSH_MSG_WAITING = 0x83
 PUSH_LOGIN_SUCCESS = 0x85
@@ -106,7 +110,8 @@ class Contact:
     public_key: str
     name: str
     type: int = ADV_CHAT
-    out_path_len: int = 0  # -1 = flood (no known path)
+    out_path_len: int = 0  # hops; -1 = flood (no known path)
+    path_hash_size: int = 1  # bytes per hop in the path (2 and 3 with path hash mode on firmware v1.14+)
     last_advert: int = 0
     lat: float = 0.0
     lon: float = 0.0
@@ -176,6 +181,10 @@ class FakeCompanion:
         battery_mv: int = 4012,
         ack_delay: float = 0.02,
         suggested_timeout_ms: int = 300,
+        protocol: int = 10,
+        firmware: str = "v1.10.0",
+        path_hash_mode: int = 0,
+        ack_copies: int = 1,
     ):
         self.name = name
         self.public_key = fake_key(name)
@@ -183,6 +192,10 @@ class FakeCompanion:
         self.battery_mv = battery_mv
         self.ack = True
         self.ack_delay = ack_delay
+        self.protocol = protocol
+        self.firmware = firmware
+        self.path_hash_mode = path_hash_mode
+        self.ack_copies = ack_copies  # ACK pushes per acknowledged DM (multi-acks can bring the same one twice)
         self.suggested_timeout_ms = suggested_timeout_ms
         self.refuse_commands: set[int] = set()  # command codes answered with ERROR
         self.contacts: dict[str, Contact] = {}
@@ -198,6 +211,7 @@ class FakeCompanion:
         self._writers: set[asyncio.StreamWriter] = set()
         self._server: asyncio.base_events.Server | None = None
         self._ack_seq = 0x1000
+        self.last_ack_code = b""  # ACK code of the last acknowledged DM, for repeat_ack()
         self._tasks: set[asyncio.Task] = set()
         self._changed = asyncio.Event()
         self.host = "127.0.0.1"
@@ -299,6 +313,14 @@ class FakeCompanion:
         )
         await self._queue_inbound(frame)
 
+    async def push_new_contact(self, public_key: str) -> None:
+        """Push 'new node heard' with the contact's full frame (path length and path included)."""
+        await self._push(bytes([PUSH_NEW_ADVERT]) + self._contact_body(self.contacts[public_key]))
+
+    async def repeat_ack(self) -> None:
+        """Push the last DM's ACK once more, as a late extra ACK (multi-acks) would arrive."""
+        await self._push(bytes([PUSH_ACK]) + self.last_ack_code + struct.pack("<I", 420))
+
     async def push_advert(self, public_key: str) -> None:
         """Push 'advert heard' for a known contact (updates its last advert time)."""
         c = self.contacts.get(public_key)
@@ -390,14 +412,19 @@ class FakeCompanion:
         self._write(w, payload)
 
     def _device_info(self, w, _args: bytes) -> None:
-        payload = (
-            bytes([RESP_DEVICE_INFO, 10, 50, self.max_channels])
-            + struct.pack("<I", 123456)
-            + b"01 Jan 2026".ljust(12, b"\0")
-            + b"Fake Board".ljust(40, b"\0")
-            + b"v1.10.0".ljust(20, b"\0")
-            + bytes([0, 0])  # repeat mode off, path hash mode 0
-        )
+        payload = bytes([RESP_DEVICE_INFO, self.protocol])
+        if self.protocol >= 3:
+            payload += (
+                bytes([50, self.max_channels])
+                + struct.pack("<I", 123456)
+                + b"01 Jan 2026".ljust(12, b"\0")
+                + b"Fake Board".ljust(40, b"\0")
+                + self.firmware.encode().ljust(20, b"\0")
+            )
+        if self.protocol >= 9:
+            payload += bytes([0])  # repeat mode off
+        if self.protocol >= 10:
+            payload += bytes([self.path_hash_mode])
         self._write(w, payload)
 
     def _battery(self, w, _args: bytes) -> None:
@@ -409,18 +436,24 @@ class FakeCompanion:
     def _contacts(self, w, _args: bytes) -> None:
         self._write(w, bytes([RESP_CONTACT_START]) + struct.pack("<I", len(self.contacts)))
         for c in self.contacts.values():
-            plen = 0xFF if c.out_path_len < 0 else c.out_path_len
-            payload = (
-                bytes([RESP_CONTACT])
-                + bytes.fromhex(c.public_key)
-                + bytes([c.type, 0, plen])
-                + bytes(64)
-                + c.name.encode()[:32].ljust(32, b"\0")
-                + struct.pack("<Iii", c.last_advert, round(c.lat * 1e6), round(c.lon * 1e6))
-                + struct.pack("<I", int(time.time()))
-            )
-            self._write(w, payload)
+            self._write(w, bytes([RESP_CONTACT]) + self._contact_body(c))
         self._write(w, bytes([RESP_CONTACT_END]) + struct.pack("<I", int(time.time())))
+
+    @staticmethod
+    def _contact_body(c: Contact) -> bytes:
+        if c.out_path_len < 0:
+            plen, path = 0xFF, b""
+        else:  # the top two bits carry the bytes per hop minus one, the low six the hop count
+            plen = ((c.path_hash_size - 1) << 6) | c.out_path_len
+            path = bytes(range(1, c.out_path_len * c.path_hash_size + 1))
+        return (
+            bytes.fromhex(c.public_key)
+            + bytes([c.type, 0, plen])
+            + path.ljust(64, b"\0")
+            + c.name.encode()[:32].ljust(32, b"\0")
+            + struct.pack("<Iii", c.last_advert, round(c.lat * 1e6), round(c.lon * 1e6))
+            + struct.pack("<I", int(time.time()))
+        )
 
     def _reset_path(self, w, args: bytes) -> None:
         c = self.contacts.get(args[:32].hex())
@@ -469,7 +502,9 @@ class FakeCompanion:
         flood = 1 if contact.out_path_len < 0 else 0
         self._write(w, bytes([RESP_MSG_SENT, flood]) + code + struct.pack("<I", self.suggested_timeout_ms))
         if self.ack:
-            self._later(self.ack_delay, self._push(bytes([PUSH_ACK]) + code + struct.pack("<I", 420)))
+            self.last_ack_code = code
+            for n in range(self.ack_copies):
+                self._later(self.ack_delay * (n + 1), self._push(bytes([PUSH_ACK]) + code + struct.pack("<I", 420)))
 
     def _login(self, w, args: bytes) -> None:
         # pubkey(32) password

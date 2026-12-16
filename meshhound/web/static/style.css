@@ -29,7 +29,7 @@ border-left:6px solid var(--muted);border-radius:14px;padding:.8rem 1rem}
 .tile .t{display:flex;justify-content:space-between;gap:.5rem;font-weight:700}
 .tile .s{color:var(--muted);font-size:.85rem;margin-top:.2rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pill{display:inline-block;border-radius:999px;padding:.05rem .55rem;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
-.pill.up{background:#173f2a;color:#7fe0a5}.pill.down{background:#4a1a1d;color:#ff9a9a}.pill.pending{background:#4a3a0a;color:#ffd36a}
+.pill.up{background:#173f2a;color:#7fe0a5}.pill.down,.pill.error{background:#4a1a1d;color:#ff9a9a}.pill.pending{background:#4a3a0a;color:#ffd36a}
 .pill.paused,.pill.off,.pill.unknown{background:#2a3940;color:var(--mist)}.pill.connected{background:#173f2a;color:#7fe0a5}
 .pill.connecting,.pill.waiting{background:#4a3a0a;color:#ffd36a}.pill.critical{background:#4a2410;color:#ffb27a}
 .bars{display:flex;gap:2px;margin-top:.5rem;height:18px}
@@ -40,7 +40,7 @@ border-left:6px solid var(--muted);border-radius:14px;padding:.8rem 1rem}
 .flash{background:var(--green);border-left:5px solid #E78B4B;border-radius:10px;padding:.6rem .9rem;margin-bottom:1rem}
 .error{background:#4a1a1d;border-left:5px solid var(--down);border-radius:10px;padding:.6rem .9rem;margin-bottom:1rem}
 label{display:block;margin:.7rem 0 .25rem;font-weight:600;font-size:.92rem}
-.help{color:var(--muted);font-size:.83rem;margin-top:.2rem}
+.help{color:var(--muted);font-size:.83rem;margin-top:.2rem}.help.warn{color:var(--orange)}
 input,select,textarea{width:100%;font:inherit;color:var(--text);background:var(--navy);border:1px solid var(--line);
 border-radius:10px;padding:.55rem .7rem}
 input:focus,select:focus,textarea:focus{outline:2px solid #E78B4B;outline-offset:1px}

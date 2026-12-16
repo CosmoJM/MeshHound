@@ -935,7 +935,7 @@ class Hub:
 
     # --- radio events --------------------------------------------------------
     async def _on_radio_status(self, state: str, detail: str) -> None:
-        if state in ("connected", "waiting"):
+        if state in ("connected", "waiting", "error"):
             await self.db.log(
                 "radio", f"{state}{': ' + detail if detail else ''}", "info" if state == "connected" else "warn"
             )

@@ -21,6 +21,13 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Radio compatibility: MeshHound checks the installed meshcore library before it connects: a version outside
+  the tested range (2.3.25 to 2.3.x, now also the install pin) gets one warning in the log and on the Radio page; if a
+  part of the library MeshHound needs is missing, the Radio page and the event log say what and how to install a
+  tested version, instead of retrying with a traceback. The Radio page also shows the companion protocol version and
+  path hash size, and warns about firmware that doesn't report its board and channel slots. Radios using 2- or 3-byte
+  path hashes and repeated ACKs (multi-acks) are covered by tests. A non-blocking CI job runs the radio tests against
+  the newest meshcore release, and docs/HARDWARE.md has a firmware versions table.
 - A setup wizard after the first admin account: radio (Bluetooth, USB serial with the plugged-in ports listed, or
   TCP/IP), a private alert channel with a random key shown once, a first alert target with **Send test**, and
   suggested monitors (internet, the router found from the default route, this MeshHound's web port), then a summary.

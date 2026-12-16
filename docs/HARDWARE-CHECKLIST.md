@@ -21,6 +21,11 @@ the firmware version and board.
 - [ ] Channel slots (T-207): on a build with more than 8 slots (for example 40), the Radio page shows the board, firmware
   and slot count, lists a channel in a slot above 7, and offers slots above 7 when creating a private channel.
 
+- [ ] Firmware versions (T-401): connect a companion on the newest MeshCore firmware and note on the Radio page the
+  firmware, protocol version and path hash size; send a DM and check it shows as acked once with `multi_acks` on, and
+  with the companion's path hash size set to 2 bytes. Repeat with the oldest firmware you have, and fill in the
+  firmware table in docs/HARDWARE.md.
+
 ## Alerts over the mesh
 - [ ] Outage drill: unplug the WAN. The MeshCore alert reaches the family phones; Apprise alerts are held, then sent
   when the internet is back.

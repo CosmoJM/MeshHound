@@ -33,6 +33,22 @@ jobs:
       - run: pip install -e ".[dev,bumble]"
       - run: coverage run -m pytest -q
       - run: coverage report
+  # the newest meshcore release, ignoring the pin: warns early when the library changes, never blocks a merge
+  meshcore-latest:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pip install -U meshcore
+      - run: python -c "from importlib.metadata import version; print('meshcore', version('meshcore'))"
+      - run: >-
+          pytest -q tests/test_radio.py tests/test_radio_compat.py tests/test_channel_slots.py
+          tests/test_mesh_heard.py tests/test_rooms.py tests/test_repeater_health.py tests/test_node_status.py
+          tests/test_ack_mute.py tests/test_e2e.py
   browser:
     runs-on: ubuntu-latest
     steps:

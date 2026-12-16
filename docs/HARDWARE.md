@@ -70,3 +70,30 @@ L1 and SenseCAP T1000-E, LilyGO T-Deck / T-Echo. Flash **companion** firmware (B
 [MeshCore flasher](https://meshcore.io/flasher).
 
 Power it from the same UPS or battery as MeshHound. A radio with a GPS screen isn't needed; a small, cheap board is fine.
+
+## Firmware versions
+MeshHound talks to the radio through the [meshcore](https://pypi.org/project/meshcore/) Python library (tested with
+2.3.25 to 2.3.x; see below). The radio reports two versions, both shown on the Radio page: the **firmware** version
+(for example `v1.14.0`) and the **companion protocol** version, a small number that says which fields the radio sends.
+
+| Companion firmware | Protocol | What changes for MeshHound | Status |
+|---|---|---|---|
+| Before protocol 3 | 1–2 | The radio doesn't report its board, firmware or channel slots. MeshHound assumes 8 slots and the Radio page warns you to update. | Untested (fake radio only) |
+| Up to v1.13 | 3 and later | Board, firmware and channel slots reported. Paths use 1-byte hashes. | Untested on hardware |
+| v1.14 and later | 10 and later | **Path hash mode:** the device info also says how many bytes per hop its paths use (1, 2 or 3; 1 is the default). Repeaters older than v1.14 silently drop 2- and 3-byte packets, so keep the companion at 1 byte until the repeaters near you are updated. MeshHound counts hops, not bytes, and shows the size on the Radio page. | Untested on hardware |
+| v1.16 and later | 10 and later | Longer over-the-air ACKs (repeaters need updating first) and a larger companion frame (176 bytes). The radio still tells MeshHound about an ACK in the same 4-byte form. | Untested on hardware |
+
+**Multi-acks.** A companion can be set to send an extra ACK for each direct message it receives (`multi_acks` in its
+settings). The sending side may then hear the same ACK twice. MeshHound matches each ACK to the message it belongs to
+and counts a delivered message once, so a repeated or late ACK never marks another message as delivered.
+
+**The meshcore library.** `pip install meshcore` pulls in whatever is newest. MeshHound pins the versions it is tested
+with (`meshcore>=2.3.25,<2.4`). With another version installed, MeshHound logs one warning and still tries. If a
+part of the library it needs is gone, the Radio page and the event log say what is missing and how to install a tested
+version, and MeshHound stops trying until you fix it. A CI job (`meshcore-latest`) runs the radio tests against the
+newest release on every push, as an early warning.
+
+Firmware details come from the MeshCore release notes and docs (docs.meshcore.io, blog.meshcore.io). Which protocol
+number first sends the path hash mode (10) comes from the meshcore library's parser, not from a device. Rows marked
+untested have only been tried against the fake radio in the test suite. Tried one on a real radio? Add it to
+[the hardware checklist](HARDWARE-CHECKLIST.md).

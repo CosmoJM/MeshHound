@@ -11,9 +11,14 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from . import compat
+
 log = logging.getLogger("meshhound.radio")
 DEFAULT_CHANNELS = 8  # older firmware without a channel count in its device info
 MAX_CHANNELS = 64  # sanity cap on what a device reports (MeshCore builds have 8 to 40)
+# companion protocol version ("fw ver" in the device info): from 3 the radio reports its channel slots, board and
+# firmware version, which MeshHound relies on; older firmware still connects but is warned about
+OLDEST_KNOWN_GOOD_PROTOCOL = 3
 PUBLIC_CHANNEL_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")  # MeshCore's well-known Public key
 
 
@@ -74,6 +79,7 @@ class RadioManager:
         self.channels: list[dict] = []
         self.max_channels = DEFAULT_CHANNELS
         self.device_info: dict = {}
+        self.library: dict = {}  # installed meshcore version and any warning about it
         self.room_logins: dict[str, float] = {}  # room key prefix (12 hex) -> when we logged in on this link
 
     # --- lifecycle ---------------------------------------------------------
@@ -135,6 +141,11 @@ class RadioManager:
             await self.on_status(state, detail)
 
     async def _run(self) -> None:
+        rep = compat.check_and_log()
+        self.library = {"version": rep.version, "warning": rep.warning}
+        if not rep.ok:  # retrying can't help: the library has to be reinstalled
+            await self._set_state("error", rep.error())
+            return
         from meshcore import EventType, MeshCore
 
         attempt = 0
@@ -275,7 +286,10 @@ class RadioManager:
             log.info("radio refresh failed: %s", e)
 
     async def _read_device_info(self, mc) -> None:
-        """Ask the radio how many channel slots it has (firmware builds have 8 to 40)."""
+        """Ask the radio for its protocol version, board, firmware and channel slots (builds have 8 to 40).
+
+        Fields depend on the protocol version: below 3 only the version itself, from 10 the path hash mode. Fields
+        MeshHound doesn't know are ignored."""
         try:
             r = await mc.commands.send_device_query()
         except Exception as e:
@@ -284,7 +298,18 @@ class RadioManager:
         p = getattr(r, "payload", None)
         if not isinstance(p, dict) or "fw ver" not in p:
             return
-        self.device_info = {k: p.get(k) for k in ("model", "ver", "fw_build", "max_contacts", "max_channels")}
+        info = {k: p.get(k) for k in ("model", "ver", "fw_build", "max_contacts", "max_channels", "path_hash_mode")}
+        proto = p.get("fw ver")
+        info["protocol"] = proto if isinstance(proto, int) else None
+        info["warning"] = ""
+        if info["protocol"] is not None and info["protocol"] < OLDEST_KNOWN_GOOD_PROTOCOL:
+            info["warning"] = (
+                f"This radio's firmware speaks companion protocol {proto}, older than MeshHound is known to work with "
+                f"({OLDEST_KNOWN_GOOD_PROTOCOL} or later). Update the companion firmware with the MeshCore flasher."
+            )
+            if self.device_info.get("warning") != info["warning"]:
+                log.warning("radio: %s", info["warning"])
+        self.device_info = info
         n = p.get("max_channels")
         if isinstance(n, int) and 1 <= n <= MAX_CHANNELS:
             self.max_channels = n
@@ -303,6 +328,7 @@ class RadioManager:
         return None
 
     def status(self) -> dict[str, Any]:
+        phm = self.device_info.get("path_hash_mode")
         return {
             "type": self.cfg.get("type", "none"),
             "state": self.state,
@@ -320,6 +346,11 @@ class RadioManager:
             "max_channels": self.max_channels,
             "model": self.device_info.get("model"),
             "firmware": self.device_info.get("ver"),
+            "protocol": self.device_info.get("protocol"),
+            "path_hash_bytes": phm + 1 if isinstance(phm, int) and 0 <= phm <= 2 else None,
+            "firmware_warning": self.device_info.get("warning", ""),
+            "library_version": self.library.get("version"),
+            "library_warning": self.library.get("warning", ""),
             "contacts": len(self.contacts()),
         }
 
