@@ -266,6 +266,11 @@ async def test_half_open_tcp_link_is_noticed_and_queued_alerts_go_out_once(tmp_p
 
         fake.silent = True  # the radio's Wi-Fi is gone: no reset, no close, just nothing
         await until(lambda: not r.connected, timeout=5)
+
+        async def logged():  # the hub writes the event a moment after the state changes
+            return await db.one("SELECT text FROM events WHERE source='radio' AND text LIKE 'waiting%'") is not None
+
+        await until(logged, timeout=5)
         ev = await db.one("SELECT text FROM events WHERE source='radio' AND text LIKE 'waiting%'")
         assert "the radio stopped answering" in ev["text"]
         await hub.enqueue(tid, "MH DOWN: NAS")
