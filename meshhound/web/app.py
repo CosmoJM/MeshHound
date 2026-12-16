@@ -31,6 +31,7 @@ from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
 from ..tz import server_zone_name, valid_zone, zone_names
 from ..vault import VaultError, mask_url
+from . import charts
 from .charts import sparkline
 
 HERE = os.path.dirname(__file__)
@@ -106,6 +107,7 @@ TARGET_KINDS = {
 }
 TARGET_MODES = {"always": "Always", "outage_only": "Only while the internet is down"}
 UPTIME_SPANS = (("24 hours", 1), ("7 days", 7), ("30 days", 30), ("90 days", 90))
+INCIDENT_LIMIT = 500  # rows on the incident timeline
 
 
 class Redirect(Exception):
@@ -485,7 +487,7 @@ def create_app(
         hub = hub_(request)
         uptime = [(label, (await hub.uptime(days * 86400, mid)).get(mid, (None, None))) for label, days in UPTIME_SPANS]
         dep = await db.one("SELECT id, name FROM monitors WHERE id=?", (m["depends_on"],)) if m["depends_on"] else None
-        health, charts = None, []
+        health, sparks = None, []
         if m["type"] == "mesh_repeater":
             rows = await db.all(
                 "SELECT * FROM node_stats WHERE monitor_id=? AND ts > ? ORDER BY ts LIMIT 2000",
@@ -494,7 +496,7 @@ def create_app(
             health = rows[-1] if rows else None
             if health and health["telemetry"]:
                 health["readings"] = json.loads(health["telemetry"])
-            charts = [
+            sparks = [
                 c
                 for c in (
                     sparkline(rows, "battery_mv", "Battery", "V", scale=0.001),
@@ -503,6 +505,7 @@ def create_app(
                 )
                 if c
             ]
+        rng = charts.pick_range(request.query_params.get("range"))
         base = str(request.base_url).rstrip("/")
         return page(
             request,
@@ -516,9 +519,63 @@ def create_app(
             uptime=uptime,
             dep=dep,
             health=health,
-            charts=charts,
+            charts=sparks,
+            rng=rng,
+            ranges=charts.RANGES,
+            **await monitor_charts(db, m, rng),
             # the push URL holds a write credential: admins only
             push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] and u["role"] == "admin" else None,
+        )
+
+    async def monitor_charts(db: DB, m: dict, rng: str) -> dict:
+        """Response time chart, its summary and the uptime bars for one range (T-309)."""
+        _, span, bar_size = charts.RANGES[rng]
+        now = time.time()
+        hour_end = int(now // 3600 + 1) * 3600  # the end of the current hour
+        if rng == "24h":  # raw checks, kept raw_retention_days
+            size = span // charts.MAX_POINTS
+            t0, t1 = now - span, now
+            slots = await charts.raw_slots(db, m["id"], t0, size)
+        else:  # hourly summaries, kept retention_days
+            size = charts.hourly_size(span)
+            t0, t1 = hour_end - span, hour_end
+            slots = await charts.hourly_slots(db, m["id"], t0, size, charts.MAX_POINTS + 1)
+        chart = charts.response_chart(slots, t0, t1, gap=2.5 * max(size, m["interval"] or 0))
+        n_bars = span // bar_size
+        bar_t0 = hour_end - n_bars * bar_size
+        bar_slots = await charts.hourly_slots(db, m["id"], bar_t0, bar_size, n_bars)
+        p = await charts.p95(db, m["id"], t0, sum(s.ms_n for s in slots)) if rng == "24h" else None
+        return {
+            "chart": chart,
+            "p95": None if p is None else round(p),
+            "span": (t0, t1),
+            "bars": charts.uptime_bars(bar_slots, bar_t0, bar_size, n_bars),
+        }
+
+    @app.get("/incidents", response_class=HTMLResponse)
+    async def incidents_page(request: Request):
+        u = await user(request)
+        db = db_(request)
+        rng = charts.pick_range(request.query_params.get("range"), "7d")
+        t1 = time.time()
+        t0 = t1 - charts.RANGES[rng][1]
+        # newest first; an incident counts when any of it falls in the range. Each part reads its own index.
+        rows = await db.all(
+            "SELECT i.*, m.name FROM incidents i JOIN monitors m ON m.id=i.monitor_id WHERE i.id IN ("
+            "SELECT id FROM incidents WHERE started >= ? UNION ALL SELECT id FROM incidents WHERE ended >= ? "
+            "UNION ALL SELECT id FROM incidents WHERE ended IS NULL) ORDER BY i.started DESC LIMIT ?",
+            (t0, t0, INCIDENT_LIMIT + 1),
+        )
+        return page(
+            request,
+            "incidents.html",
+            u,
+            rng=rng,
+            ranges=charts.RANGES,
+            incidents=rows[:INCIDENT_LIMIT],
+            more=len(rows) > INCIDENT_LIMIT,
+            lanes=charts.swimlanes(rows, t0, t1),
+            span=(t0, t1),
         )
 
     @app.get("/monitors/{mid}/edit", response_class=HTMLResponse)

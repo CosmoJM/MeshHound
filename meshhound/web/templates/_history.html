@@ -1,0 +1,28 @@
+{% set label = ranges[rng][0] %}{% set per = {3600: 'hour', 21600: '6 hours', 86400: 'day'}[ranges[rng][2]] %}
+<h2 id="history">History</h2>
+{% with anchor = '#history' %}{% include "_ranges.html" %}{% endwith %}
+<div class="card">
+{% if chart %}
+<figure class="rt"><figcaption>Response time, last {{ label }}</figcaption>
+  <div class="plot"><div class="yax" aria-hidden="true"><span>{{ chart.hi ~ ' ms' if chart.hi is not none }}</span><span>{{ chart.lo ~ ' ms' if chart.lo is not none }}</span></div>
+  <svg viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-labelledby="rt-title rt-desc">
+    <title id="rt-title">Response time of {{ m.name }} over the last {{ label }}</title>
+    <desc id="rt-desc">{% if chart.avg is not none %}Average {{ chart.avg }} ms, from {{ chart.lo }} to {{ chart.hi }} ms. {% endif %}{{ chart.failed }} of {{ chart.checks }} checks failed{{ '; failures are shaded' if chart.failed }}.</desc>
+    {% for x, w, o in chart.down %}<rect class="dn" x="{{ x }}" y="0" width="{{ w }}" height="160" opacity="{{ o }}"/>{% endfor %}
+    <line class="ax" x1="0" y1="8" x2="600" y2="8"/><line class="ax" x1="0" y1="152" x2="600" y2="152"/>
+    {% for pts in chart.lines %}<polyline points="{{ pts }}"/>{% endfor %}
+  </svg></div>
+  <div class="xax">{{ span[0]|clock }}<span>{{ span[1]|clock }}</span></div>
+</figure>
+<table class="summary"><caption class="sr-only">Response time, last {{ label }}</caption>
+<tr><th>Checks</th><th>Failed</th><th>Average</th>{% if p95 is not none %}<th>95% under</th>{% endif %}<th>{{ 'Slowest' if rng == '24h' else 'Slowest hour' }}</th></tr>
+<tr><td>{{ chart.checks }}</td><td>{{ chart.failed }}</td><td>{{ chart.avg ~ ' ms' if chart.avg is not none else '–' }}</td>{% if p95 is not none %}<td>{{ p95 }} ms</td>{% endif %}<td>{{ chart.mx ~ ' ms' if chart.mx is not none else '–' }}</td></tr>
+</table>
+{% else %}<p class="muted">No checks in the last {{ label }} yet. The chart fills in as checks run.</p>{% endif %}
+<figure class="ub"><figcaption>Uptime per {{ per }}</figcaption>
+  <svg viewBox="0 0 {{ bars|length * 10 }} 24" preserveAspectRatio="none" role="img" aria-label="Uptime per {{ per }} over the last {{ label }}: {{ bars|selectattr('cls', 'eq', 'up')|list|length }} all up, {{ bars|selectattr('cls', 'eq', 'some')|list|length }} some down, {{ bars|selectattr('cls', 'eq', 'most')|list|length }} mostly down, {{ bars|selectattr('cls', 'eq', 'none')|list|length }} with no checks">
+  {% for b in bars %}<rect class="u-{{ b.cls }}" x="{{ b.x }}" y="0" width="8" height="24" data-ts="{{ b.ts }}" data-span="{{ b.span }}" data-note="{{ b.note }}"><title>{{ b.title }}</title></rect>{% endfor %}
+  </svg>
+  <p class="legend muted"><i class="u-up"></i>all up <i class="u-some"></i>some down <i class="u-most"></i>mostly down <i class="u-none"></i>no checks</p>
+</figure>
+</div>

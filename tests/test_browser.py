@@ -34,6 +34,7 @@ VIEWS = {"phone": {"width": 390, "height": 844}, "desktop": {"width": 1280, "hei
 PAGES = (
     "/",
     "/monitors/1",
+    "/monitors/1?range=30d",
     "/monitors/1/edit",
     "/monitors/new?type=http",
     "/monitors/new?type=mesh_repeater",
@@ -48,6 +49,7 @@ PAGES = (
     "/monitors/new?type=snmp",
     "/alerts",
     "/maintenance",
+    "/incidents",
     "/radio",
     "/chat",
     "/events",

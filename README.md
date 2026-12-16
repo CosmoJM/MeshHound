@@ -92,6 +92,17 @@ During a window MeshHound keeps checking but sends no alerts for those monitors;
 maintenance. If a monitor is still down when the window ends (or came back up after being down before it), that is
 alerted then, once. Downtime in a window still counts in uptime and incidents.
 
+## Charts and incident history
+Each monitor's page has a **History** section for the last 24 hours, 7 days, 30 days or 90 days. The response time
+chart shows the average time per point (about 200 points across the range), with failed checks shaded red and breaks
+in the line where there were no checks. Under it are the average, the slowest, and for 24 hours the time 95% of checks
+came in under. The uptime bars show one bar per hour (24 hours), per 6 hours (7 days) or per day: green is all up,
+yellow some down, red mostly down and grey no checks. Hover or tap a bar for its time and uptime.
+
+**Incidents** in the top bar lists every outage in the chosen range across all monitors, newest first, with a strip
+per monitor showing when it was down. Everyone who can log in can see both. The last 24 hours come from the single
+checks (Settings → **Keep every single check for**); longer ranges come from hourly summaries (**Keep history for**).
+
 ## When an alert can't be delivered
 
 Each alert waits in a queue that survives a restart. Under **Alerts → Rules** you can set:

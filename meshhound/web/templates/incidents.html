@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Incidents · MeshHound{% endblock %}
+{% block content %}{% set label = ranges[rng][0] %}
+<h1>Incidents</h1>
+{% include "_ranges.html" %}
+{% if lanes %}
+<div class="card lanes" role="group" aria-label="Downtime per monitor, last {{ label }}">
+{% for lane in lanes %}<div class="lane"><a href="/monitors/{{ lane.id }}?range={{ rng }}">{{ lane.name }}</a>
+  <svg viewBox="0 0 600 16" preserveAspectRatio="none" role="img" aria-label="{{ lane.name }}: down {{ human_duration(lane.down) }} in the last {{ label }}"><rect class="track" x="0" y="0" width="600" height="16"/>
+  {% for s in lane.segs %}<rect class="dn" x="{{ s.x }}" y="0" width="{{ s.w }}" height="16" data-ts="{{ s.ts }}" data-span="{{ s.span }}" data-note="{{ s.note }}"><title>{{ s.title }}</title></rect>{% endfor %}</svg></div>
+{% endfor %}<div class="lane"><span></span><div class="xax">{{ span[0]|clock }}<span>{{ span[1]|clock }}</span></div></div>
+</div>
+<div class="card"><table><tr><th>Monitor</th><th>Started</th><th>Lasted</th><th>Cause</th><th>Acknowledged by</th></tr>
+{% for i in incidents %}<tr><td><a href="/monitors/{{ i.monitor_id }}">{{ i.name }}</a></td><td>{{ i.started|clock }}</td><td>{{ human_duration(i.ended - i.started) if i.ended else 'ongoing' }}</td><td>{{ i.cause or '' }}</td><td>{{ i.acked_by or '–' }}</td></tr>{% endfor %}
+</table>{% if more %}<p class="muted">Showing the newest {{ incidents|length }}. Pick a shorter range to see the rest.</p>{% endif %}</div>
+{% else %}<div class="card"><p class="muted">No incidents in the last {{ label }}. Everything stayed up.</p></div>{% endif %}
+{% endblock %}

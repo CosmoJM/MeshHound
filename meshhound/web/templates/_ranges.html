@@ -1,0 +1,1 @@
+<nav class="ranges" aria-label="Time range">{% for k in ranges %}<a href="?range={{ k }}{{ anchor or '' }}"{% if k == rng %} class="on" aria-current="page"{% endif %}>{{ k }}</a>{% endfor %}</nav>

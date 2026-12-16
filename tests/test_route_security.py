@@ -43,6 +43,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("GET", "/monitors/{mid}"): (USER, ("/monitors/{mid}",)),
     ("GET", "/radio"): (USER, ("/radio",)),
     ("GET", "/maintenance"): (USER, ("/maintenance",)),
+    ("GET", "/incidents"): (USER, ("/incidents",)),
     ("GET", "/account"): (USER, ("/account",)),
     ("POST", "/account"): (USER, ("/account",)),
     ("POST", "/account/sessions"): (USER, ("/account/sessions",)),

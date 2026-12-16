@@ -12,6 +12,11 @@
   };
   const localTime = ts => { const t = document.createElement("time"); setTime(t, ts); return t; };
   document.querySelectorAll("time[data-ts]").forEach(t => setTime(t, Number(t.dataset.ts)));
+  // Chart tooltips (uptime bars, incident lanes): "from to to" in the viewer's zone.
+  document.querySelectorAll("rect[data-ts]").forEach(r => {
+    const t = r.querySelector("title"), a = Number(r.dataset.ts);
+    if (t) t.textContent = `${fmtTime(new Date(a * 1000)).slice(0, 16)} to ${fmtTime(new Date((a + Number(r.dataset.span)) * 1000)).slice(0, 16)}${r.dataset.note}`;
+  });
   document.querySelectorAll("[data-browser-zone]").forEach(el => { if (zone) el.textContent = ` (${zone})`; });
   const grid = document.querySelector("[data-live-dashboard]");
   if (grid) {

@@ -112,6 +112,11 @@ MIGRATIONS: list[str] = [
     """
     ALTER TABLE incidents ADD COLUMN escalated INTEGER NOT NULL DEFAULT 0;
     """,
+    # 10: the incident timeline (T-309) finds incidents in a time range through these
+    """
+    CREATE INDEX incidents_started ON incidents(started);
+    CREATE INDEX incidents_ended ON incidents(ended);
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {

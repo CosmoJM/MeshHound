@@ -21,6 +21,10 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- Charts on each monitor's page: response time and uptime bars for 24 hours, 7 days, 30 days or 90 days, with failed
+  checks shaded and gaps left open, plus a small table of the average, slowest and 95th percentile. A new
+  **Incidents** page shows outages across all monitors for the chosen range, newest first, with a timeline strip per
+  monitor. Both are plain SVG drawn by the server and work in the dark and light themes and without JavaScript.
 - The Uptime Kuma import brings over notifications as Apprise alert targets: ntfy, Telegram, Discord, Pushover,
   Gotify, Slack, email (SMTP) and webhooks. URLs are stored encrypted; ones already present are skipped, ones turned off
   in Kuma are added turned off, and the rest are listed with the reason.
