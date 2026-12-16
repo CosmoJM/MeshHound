@@ -24,7 +24,7 @@ from tests.fakeradio import ADV_REPEATER, FakeCompanion
 fake = FakeCompanion(name="Test Base")
 fake.add_contact("Phone A")
 fake.add_contact("Solar Repeater", type=ADV_REPEATER)
-fake.set_channel(1, "Alerts")
+fake.set_channel(1, "Alerts")                                 # private key; "#name" gets its hashtag key
 port = await fake.start()
 
 await fake.inject_channel_msg(1, "hello", sender="Phone A")   # arrives over the air

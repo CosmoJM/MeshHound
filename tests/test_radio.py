@@ -108,7 +108,7 @@ async def test_dm_to_unknown_contact(radio):
 async def test_set_channel_writes_the_radio(radio, fake):
     ok, _ = await radio.set_channel(2, "MeshHound", bytes(range(16)))
     assert ok and fake.channels[2] == ("MeshHound", bytes(range(16)))
-    assert {"idx": 2, "name": "MeshHound"} in radio.channels
+    assert {"idx": 2, "name": "MeshHound", "open": False} in radio.channels
 
 
 async def test_link_drop_reconnects_with_backoff(radio, fake):

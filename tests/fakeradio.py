@@ -175,7 +175,11 @@ class FakeCompanion:
         return c
 
     def set_channel(self, idx: int, name: str, secret: bytes | None = None) -> None:
-        self.channels[idx] = (name, secret or hashlib.sha256(name.encode()).digest()[:16])
+        """A channel in slot `idx`. Without `secret` it gets a private key; "#name" gets its hashtag key."""
+        if secret is None:
+            seed = name if name.startswith("#") else f"meshhound-fake-channel:{idx}:{name}"
+            secret = hashlib.sha256(seed.encode()).digest()[:16]
+        self.channels[idx] = (name, secret)
 
     def set_ack(self, on: bool) -> None:
         """Answer direct messages with an ACK (default) or let them go unacknowledged."""

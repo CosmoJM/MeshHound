@@ -21,6 +21,8 @@ log = logging.getLogger("meshhound")
 
 CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
 MESH_KINDS = ("mesh_channel", "mesh_dm")
+STATUS_COMMANDS = ("!status", "status?")
+CHANNEL_STATUS_GAP = 300.0  # seconds between !status answers on one channel (airtime etiquette)
 STATE_COLS = frozenset({"status", "since", "fails", "last_check", "last_ms", "last_msg"})  # monitor_state columns
 
 
@@ -177,6 +179,7 @@ class Hub:
         self._stop_sending_at: float | None = None  # shutting down: start no new sends after this (monotonic)
         self.last_push: dict[int, float] = {}
         self._check_now: dict[int, asyncio.Event] = {}
+        self._chan_status_at: dict[int, float] = {}  # channel slot -> when !status was last answered there
         self.started = time.time()
 
     # --- lifecycle -----------------------------------------------------------
@@ -774,18 +777,55 @@ class Hub:
                 msg.get("snr"),
             ),
         )
-        if msg["kind"] == "dm" and msg["text"].strip().lower() in ("!status", "status?"):
-            s = await self.db.settings()
-            allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
-            peer = (msg.get("peer") or "").lower()
-            if s.get("mesh_commands") and any(peer.startswith(a) or a.startswith(peer) for a in allowed if a):
-                n, _ = await self._mesh_sent_last_hour()
-                if n >= int(s.get("mesh_budget_per_hour") or 10):
-                    await self.db.log("mesh", f"!status from {peer[:12]} ignored: hourly mesh budget used", "warn")
-                    return
-                line = await self.status_line(int(s["mesh_max_bytes"]))
-                ok, info = await self.radio.send_dm(peer, line)
-                await self._log_tx("dm", {"contact": peer}, line, info if ok else "failed: " + info)
+        if msg["text"].strip().lower() not in STATUS_COMMANDS:
+            return
+        if msg["kind"] == "dm":
+            await self._dm_status(msg)
+        elif msg["kind"] == "chan":
+            await self._channel_status(msg)
+
+    async def _status_budget_left(self, s: dict, where: str) -> bool:
+        n, _ = await self._mesh_sent_last_hour()
+        if n >= int(s.get("mesh_budget_per_hour") or 10):
+            await self.db.log("mesh", f"!status {where} ignored: hourly mesh budget used", "warn")
+            return False
+        return True
+
+    async def _dm_status(self, msg: dict) -> None:
+        s = await self.db.settings()
+        allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
+        peer = (msg.get("peer") or "").lower()
+        if s.get("mesh_commands") and any(peer.startswith(a) or a.startswith(peer) for a in allowed if a):
+            if not await self._status_budget_left(s, f"from {peer[:12]}"):
+                return
+            line = await self.status_line(int(s["mesh_max_bytes"]))
+            ok, info = await self.radio.send_dm(peer, line)
+            await self._log_tx("dm", {"contact": peer}, line, info if ok else "failed: " + info)
+
+    async def _channel_status(self, msg: dict) -> None:
+        """Answer !status on a private channel that MeshHound already sends alerts to, at most every few minutes."""
+        s = await self.db.settings()
+        idx = msg.get("channel_idx")
+        if not s.get("mesh_channel_commands") or idx is None:
+            return
+        idx = int(idx)
+        chan = next((c for c in self.radio.status().get("channels") or [] if c.get("idx") == idx), None)
+        if chan is None or chan.get("open", idx == 0):
+            return  # Public, hashtag or unknown channel: never answer where anyone can read and ask
+        targets = await self.db.all("SELECT config FROM targets WHERE enabled=1 AND kind='mesh_channel'")
+        if not any(int(loads(t["config"]).get("channel_idx", -1)) == idx for t in targets):
+            return  # only the channel alerts already go to
+        where = f"on channel '{chan.get('name') or idx}'"
+        since = time.monotonic() - self._chan_status_at.get(idx, -1e9)
+        if since < CHANNEL_STATUS_GAP:
+            await self.db.log("mesh", f"!status {where} ignored: answered {int(since)} s ago")
+            return
+        if not await self._status_budget_left(s, where):
+            return
+        self._chan_status_at[idx] = time.monotonic()
+        line = await self.status_line(int(s["mesh_max_bytes"]))
+        ok, info = await self.radio.send_channel(idx, line)
+        await self._log_tx("chan", {"channel_idx": idx}, line, info if ok else "failed: " + info)
 
     async def status_line(self, limit: int = 130) -> str:
         rows = await self.db.all(

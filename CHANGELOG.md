@@ -15,6 +15,9 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- `!status` on private alert channels (off by default, under Alerts → Rules). MeshHound answers only on a channel it
+  already sends alerts to, never on Public or a `#hashtag` channel, at most once every 5 minutes per channel, and
+  within the hourly mesh message limit.
 - A time zone setting under Alerts → Rules for quiet hours and the times in alert messages (for example
   `America/New_York`). Settings → Time shows the server's zone next to it. The Docker image now includes the time
   zone database.

@@ -86,6 +86,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "raw_retention_days": 7,  # every single check result (the hourly summaries outlive them)
     "radio": {"type": "none"},  # see radio/manager.py
     "mesh_commands": False,  # answer !status from allowed contacts
+    "mesh_channel_commands": False,  # answer !status on private alert channels (at most every 5 minutes)
     "mesh_command_contacts": [],  # public-key prefixes allowed to send commands
     "webhook_token": "",
 }

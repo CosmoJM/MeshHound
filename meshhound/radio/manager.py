@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
 import time
@@ -12,6 +13,18 @@ from typing import Any
 log = logging.getLogger("meshhound.radio")
 DEFAULT_CHANNELS = 8  # older firmware without a channel count in its device info
 MAX_CHANNELS = 64  # sanity cap on what a device reports (MeshCore builds have 8 to 40)
+PUBLIC_CHANNEL_KEY = bytes.fromhex("8b3387e9c5cdea6ac9e5edbaa115cd72")  # MeshCore's well-known Public key
+
+
+def open_channel(idx: int, name: str, secret: Any) -> bool:
+    """Whether anyone can read this channel: slot 0, the Public key, or a hashtag channel (key made from its name)."""
+    if idx == 0 or name.startswith("#"):
+        return True
+    if not isinstance(secret, bytes | bytearray) or len(secret) != 16:
+        return False  # firmware didn't say: go by slot and name only
+    derived = {hashlib.sha256(n.encode()).digest()[:16] for n in (name, "#" + name)}
+    return bytes(secret) == PUBLIC_CHANNEL_KEY or bytes(secret) in derived
+
 
 RADIO_TYPES = {
     "none": "No radio (mesh alerts disabled)",
@@ -240,7 +253,8 @@ class RadioManager:
                 r = await mc.commands.get_channel(i)
                 p = getattr(r, "payload", None) or {}
                 if isinstance(p, dict) and p.get("channel_name"):
-                    chans.append({"idx": i, "name": p["channel_name"]})
+                    name = p["channel_name"]
+                    chans.append({"idx": i, "name": name, "open": open_channel(i, name, p.get("channel_secret"))})
             self.channels = chans
         except Exception as e:  # keep the link; info is best-effort
             log.info("radio refresh failed: %s", e)

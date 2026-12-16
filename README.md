@@ -66,6 +66,15 @@ curl -X POST http://meshhound.lan:8787/api/notify \
 Push monitors work like Kuma's: `GET http://meshhound.lan:8787/api/push/<token>` (add `?status=down&msg=…` to report a
 failure).
 
+## Asking MeshHound from the mesh
+Send `!status` and MeshHound answers with one line, like `MH: 12 OK, DOWN: NAS, Printer`. Turn it on under
+**Alerts → Rules**:
+- **Direct messages:** from the contacts you list (public-key prefixes).
+- **Private alert channels:** anyone on a channel that already gets alerts. Never Public or a `#hashtag` channel, and at
+  most one answer every 5 minutes per channel.
+
+Both count toward the hourly mesh message limit. Off by default.
+
 ## Project status
 **v0.1: the first public release.** Its Bluetooth link has been tested with a Seeed WIO Tracker L1, but it has not yet seen
 in long-term use. Planned next: repeater telemetry thresholds (e.g. battery voltage), a public status page, MQTT for

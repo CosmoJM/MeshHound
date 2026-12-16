@@ -545,6 +545,7 @@ def create_app(
         await db.set_setting("mesh_prefix", (f.get("mesh_prefix") or "MH").strip()[:12])
         await db.set_setting("outage_summary", f.get("outage_summary") == "on")
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
+        await db.set_setting("mesh_channel_commands", f.get("mesh_channel_commands") == "on")
         await db.set_setting(
             "mesh_command_contacts",
             [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()],

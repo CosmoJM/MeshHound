@@ -31,7 +31,7 @@ async def test_reads_every_slot_the_device_reports(slots):
     try:
         st = r.status()
         assert st["max_channels"] == slots
-        assert {"idx": slots - 1, "name": "Last slot"} in st["channels"]
+        assert {"idx": slots - 1, "name": "Last slot", "open": False} in st["channels"]
         assert {c["name"] for c in st["channels"]} == {"Public", "Alerts", "Last slot"}
         assert st["model"] == "Fake Board" and st["firmware"] == "v1.10.0"
     finally:
@@ -47,7 +47,7 @@ async def test_old_firmware_without_device_info_falls_back_to_8():
     r = await connect(fake)
     try:
         assert r.max_channels == 8
-        assert {"idx": 7, "name": "Slot seven"} in r.channels
+        assert {"idx": 7, "name": "Slot seven", "open": False} in r.channels
         assert r.status()["model"] is None
     finally:
         await r.stop()

@@ -18,6 +18,8 @@ the firmware version and board.
   when the internet is back.
 - [ ] A private channel created by MeshHound joins correctly from the iOS and Android MeshCore apps.
 - [ ] DM acknowledgements across 1 to 3 repeater hops; `!status` and `!ack` from a phone.
+- [ ] `!status` on a private alert channel from a phone (turn it on under Alerts → Rules); check that the channel
+  list marks Public and `#hashtag` channels as open, which needs the firmware to report channel keys.
 - [ ] Room servers (T-208): log in with the guest password from the Chat page, see the missed posts arrive with their
   authors, post to the room, then restart the radio and check that a remembered password logs in again by itself.
 
