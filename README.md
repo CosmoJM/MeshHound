@@ -19,7 +19,9 @@ up, you can also use your home MeshCore node from your phone's browser.
   summary of the outage ("Internet was down 2h13m. During it: NAS down 40m, back up").
 - **Polite on the air:** only state changes are sent (never heartbeats), changes are batched, messages have an hourly cap,
   and nothing goes to public channels unless you choose it.
-- **Smart grouping:** "the NAS depends on the router", so one router outage means one alert, not ten.
+- **Smart grouping:** "the NAS depends on the router", so one router outage means one alert, not ten. Something that
+  fails while the router is already down is folded in quietly (the event log still shows it); if it is still down once
+  the router is back, you get its alert then.
 - **Use your node remotely:** a web chat for channels, DMs and room servers (with login), a contacts list, and radio status and adverts.
 - **For the whole family:** one admin plus view/chat users; works well on phones and can be installed as a home-screen app.
 - **Bring your Uptime Kuma monitors:** import a Kuma backup in one click. Any app can also send a mesh message through

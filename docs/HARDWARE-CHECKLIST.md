@@ -73,8 +73,8 @@ the firmware version and board.
   firmware versions answer and which permission they need.
 - [ ] Last heard (T-203): a repeater's flood advert updates **Last heard**, SNR, RSSI and hops on the Radio page.
   Check which firmware versions send the RX log event with the signal readings; without it, only the time is shown.
-- [ ] Last heard: a mesh node monitor stays up across a repeater's 12-hour advert interval with **Down if not heard for** set to
-  780, and goes down when the repeater is switched off.
+- [ ] Last heard: a mesh node monitor stays up across a repeater's 12-hour advert interval with **Down if not heard for**
+  left blank (780 minutes for repeaters), and goes down when the repeater is switched off.
 - [ ] Last heard: a node with a wrong or zero clock (for example a repeater that has lost its time after a power cut)
   is still reported correctly.
 

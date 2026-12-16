@@ -197,7 +197,8 @@ async def test_internet_outage_holds_apprise_until_it_is_back(lab):
 
 
 async def test_dependency_folding_across_batches(lab):
-    """Router and NAS fail together: one line, 'Router+1'. A later child failure is reported on its own."""
+    """Router and NAS fail together: one line, 'Router+1'. A later child failure is folded in silently, and its
+    recovery isn't announced either, since its failure never was."""
     await lab.add_web_monitor("Router")
     await lab.add_web_monitor("NAS", depends_on="Router")
     await lab.add_web_monitor("Printer", depends_on="Router")
@@ -212,18 +213,24 @@ async def test_dependency_folding_across_batches(lab):
     assert lab.apprise() == ["DOWN  Router: HTTP 503 (+1 dependent)"]
 
     failing.add("/printer")
-    await until(lambda: len(lab.mesh()) == 2, what="second batch")
-    # the parent was already reported down in an earlier batch, so the child stands alone
-    assert lab.mesh()[1] == "MH DOWN: Printer"
+    await lab.wait_status("Printer", "down")
+    await until(
+        lambda: lab.db.one("SELECT 1 FROM events WHERE text LIKE 'Printer: down, folded into Router%'"),
+        what="printer folded",
+    )
+    await asyncio.sleep(0.5)
+    assert lab.mesh() == ["MH DOWN: Router+1"]  # the router is already known to be down: nothing new to say
 
     failing.clear()
 
     def recovered() -> set[str]:
         # checks run on their own timers, so a recovery can land just after the batch closes and come in a second one
-        return {n.strip() for m in lab.mesh()[2:] for n in m.removeprefix("MH UP: ").split(",")}
+        return {n.strip() for m in lab.mesh()[1:] for n in m.removeprefix("MH UP: ").split(",")}
 
-    await until(lambda: recovered() >= {"Router", "NAS", "Printer"}, what="recovery batches")
-    assert all(m.startswith("MH UP: ") for m in lab.mesh()[2:])
-    assert recovered() == {"Router", "NAS", "Printer"}
+    await until(lambda: recovered() >= {"Router", "NAS"}, what="recovery batches")
+    await lab.wait_status("Printer", "up")
+    await asyncio.sleep(0.5)
+    assert all(m.startswith("MH UP: ") for m in lab.mesh()[1:])
+    assert recovered() == {"Router", "NAS"}
     open_incidents = await lab.db.one("SELECT COUNT(*) n FROM incidents WHERE ended IS NULL")
     assert open_incidents["n"] == 0

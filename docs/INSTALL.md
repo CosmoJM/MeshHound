@@ -129,7 +129,8 @@ HTTPS in front (see above). It is not built to be exposed directly to the intern
   systemd distributions and Docker already do. Otherwise allow it with
   `echo 'net.ipv4.ping_group_range = 0 2147483647' | sudo tee /etc/sysctl.d/60-meshhound-ping.conf && sudo sysctl --system`.
   As a fallback MeshHound runs the `ping` command, which needs `CAP_NET_RAW` (the installer and the Docker image set
-  this). If neither is possible, watch the device with a **TCP port** monitor instead.
+  this, except on kernels older than 4.3 such as the Cloud Key Gen1's, where systemd can't pass it on and only
+  unprivileged ICMP works). If neither is possible, watch the device with a **TCP port** monitor instead.
 - **Quiet hours start at the wrong time:** they follow the zone under **Alerts → Rules → Time zone**, or the
   server's own zone when that is empty. **Settings → Time** shows both. On a system without a time zone database
   (rare; the Docker image has one) install `tzdata`.

@@ -138,6 +138,69 @@ async def test_dependency_folding(hub):
     assert [r["body"] for r in rows] == ["MH DOWN: Router+1"]
 
 
+async def bodies(db):
+    return [r["body"] for r in await db.all("SELECT body FROM outbox ORDER BY id")]
+
+
+async def test_child_failing_under_an_already_down_parent_is_folded_silently(hub):
+    db = hub.db
+    router = await add_monitor(db, "Router")
+    nas = await add_monitor(db, "NAS", depends_on=router)
+    await add_target(db)
+    for mid in (router, nas):
+        await hub.record(await mon(db, mid), Result(True))
+    await hub.record(await mon(db, router), Result(False, None, "down"))
+    await hub.flush_alerts()
+    await hub.record(await mon(db, nas), Result(False, None, "down"))
+    await hub.flush_alerts()
+    assert await bodies(db) == ["MH DOWN: Router"]
+    assert await db.one("SELECT 1 FROM events WHERE text LIKE 'NAS: down, folded into Router%'")
+    await hub.record(await mon(db, nas), Result(False, None, "down"))  # still down, parent still down: quiet
+    await hub.flush_alerts()
+    # both come back: only the router's recovery is news
+    await hub.record(await mon(db, router), Result(True))
+    await hub.record(await mon(db, nas), Result(True))
+    await hub.flush_alerts()
+    assert await bodies(db) == ["MH DOWN: Router", "MH UP: Router"]
+    assert (await db.one("SELECT alerted FROM monitor_state WHERE monitor_id=?", (nas,)))["alerted"] == "up"
+
+
+async def test_folded_child_still_down_after_the_parent_recovers_is_alerted(hub):
+    db = hub.db
+    router = await add_monitor(db, "Router")
+    nas = await add_monitor(db, "NAS", depends_on=router)
+    await add_target(db)
+    for mid in (router, nas):
+        await hub.record(await mon(db, mid), Result(True))
+    await hub.record(await mon(db, router), Result(False, None, "down"))
+    await hub.flush_alerts()
+    await hub.record(await mon(db, nas), Result(False, None, "disk"))
+    await hub.flush_alerts()
+    await hub.record(await mon(db, router), Result(True))
+    await hub.flush_alerts()
+    await hub.record(await mon(db, nas), Result(False, None, "disk"))
+    await hub.flush_alerts()
+    assert await bodies(db) == ["MH DOWN: Router", "MH UP: Router", "MH DOWN: NAS"]
+    # and its recovery is announced, since its failure was
+    await hub.record(await mon(db, nas), Result(True))
+    await hub.flush_alerts()
+    assert (await bodies(db))[-1] == "MH UP: NAS"
+
+
+async def test_critical_child_is_not_folded_into_a_normal_parent_already_down(hub):
+    db = hub.db
+    router = await add_monitor(db, "Router", crit="normal")
+    cam = await add_monitor(db, "Cam", crit="critical", depends_on=router)
+    await add_target(db)
+    for mid in (router, cam):
+        await hub.record(await mon(db, mid), Result(True))
+    await hub.record(await mon(db, router), Result(False, None, "x"))
+    await hub.flush_alerts()
+    await hub.record(await mon(db, cam), Result(False, None, "x"))
+    await hub.flush_alerts()
+    assert await bodies(db) == ["MH DOWN: Router", "MH DOWN: Cam"]
+
+
 async def test_outage_mode_holds_apprise_and_releases(hub):
     db = hub.db
     inet = await add_monitor(db, "Internet", mtype="internet")
@@ -322,23 +385,6 @@ def test_monitor_fields_dont_collide_with_form_fields():
     reserved = {"name", "type", "interval", "retries", "timeout", "criticality", "tags", "depends_on", "csrf"}
     for t, spec in TYPES.items():
         assert not reserved & {f.name for f in spec["fields"]}, t
-
-
-async def test_child_alerts_when_parent_was_already_down(hub):
-    db = hub.db
-    router = await add_monitor(db, "Router")
-    nas = await add_monitor(db, "NAS", depends_on=router)
-    await add_target(db)
-    for mid in (router, nas):
-        await hub.record(await mon(db, mid), Result(True))
-    await hub.record(await mon(db, router), Result(False, None, "x"))
-    await hub.flush_alerts()
-    await hub.record(await mon(db, nas), Result(False, None, "x"))  # later batch: parent not in it
-    await hub.flush_alerts()
-    assert [r["body"] for r in await db.all("SELECT body FROM outbox ORDER BY id")] == [
-        "MH DOWN: Router",
-        "MH DOWN: NAS",
-    ]
 
 
 async def test_child_not_folded_into_parent_a_target_filters_out(hub):

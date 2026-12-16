@@ -364,6 +364,17 @@ def find_node(cfg: dict, ctx: Ctx) -> str | Result:
     return pk.lower() if pk else Result(False, None, "node not in radio's contacts")
 
 
+# Minutes without hearing a node before it counts as down, when the monitor leaves it blank. Repeaters and room
+# servers flood an advert only every 12 hours by default, so they get 13 hours; companions advertise more often.
+SILENCE_MINUTES = 180
+SILENCE_MINUTES_INFRA = 780
+INFRA_TYPES = (2, 3)  # MeshCore contact types: 2 repeater, 3 room server
+
+
+def default_silence(contact: dict) -> int:
+    return SILENCE_MINUTES_INFRA if contact.get("type") in INFRA_TYPES else SILENCE_MINUTES
+
+
 def human_uptime(secs: int) -> str:
     if secs >= 86400:
         return f"{secs // 86400} d"
@@ -457,7 +468,7 @@ async def check_mesh_node(cfg: dict, timeout: float, ctx: Ctx) -> Result:
         return pk
     now = time.time()
     heard = (ctx.mesh_node(pk) or {}).get("last_heard")
-    limit = int(cfg.get("max_minutes") or 180)
+    limit = int(cfg.get("max_minutes") or default_silence(ctx.radio_contacts().get(pk) or {}))
     quiet = (now - max(heard or 0, ctx.listening_since)) / 60  # minutes of listening without hearing it
     ago = f"last heard {int((now - heard) / 60)} min ago" if heard else "not heard yet"
     if quiet > limit:
@@ -792,7 +803,14 @@ TYPES: dict[str, dict] = {
         "check": check_mesh_node,
         "fields": [
             Field("node", "Node name or public-key prefix", required=True),
-            Field("max_minutes", "Down if not heard for (minutes)", "int", 180),
+            Field(
+                "max_minutes",
+                "Down if not heard for (minutes)",
+                "int",
+                "",
+                help="Blank = 780 (13 hours) for repeaters and room servers, which advertise every 12 hours, "
+                "and 180 for other nodes.",
+            ),
         ],
     },
     "mesh_repeater": {

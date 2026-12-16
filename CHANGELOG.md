@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+### Alerts
+- A monitor that goes down while one it depends on is already down is folded in without a new message (the event log
+  records it). If it is still down once the parent is back, its alert is sent then; if it recovers first, nothing is.
+- Mesh node monitors: leave **Down if not heard for** blank to get 13 hours for repeaters and room servers (they
+  advertise every 12 hours) and 3 hours for other nodes.
+
+### Installer
+- On kernels older than 4.3 (UniFi Cloud Key Gen1) the service no longer fails with 218/CAPABILITIES: the installer
+  leaves out `AmbientCapabilities`, which those kernels lack.
+
 ### Security
 - Requests to `/api/…` without a login now get `401` JSON instead of a redirect to the login page. FastAPI's own
   `/openapi.json` (which listed every route) is gone; `/api/openapi.json` covers only the API and needs a login or token.

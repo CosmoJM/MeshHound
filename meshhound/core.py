@@ -336,6 +336,7 @@ class Hub:
         self._tasks: dict[int, asyncio.Task] = {}
         self._bg: list[asyncio.Task] = []
         self._pending: list[Change] = []
+        self._folded: dict[int, str] = {}  # child id -> name of the already-down parent it was folded into
         self._maint: list[dict] = []  # maintenance windows, reloaded when they or the time zone change
         self._maint_tz: dt.tzinfo | None = None
         self._flush_task: asyncio.Task | None = None
@@ -604,9 +605,33 @@ class Hub:
         if new != status and new in ("up", "down"):
             await self._transition(m, status, new, res.msg, now)
         elif new in ("up", "down") and st.get("alerted", new) != new and not self.maintenance_for(m, now):
-            # it changed during a maintenance window and is still changed now that the window is over
-            await self._alert(m, st["alerted"], new, f"{res.msg} (after maintenance)")
+            # it changed during a maintenance window, or went down while its parent was already down (folded), and is
+            # still changed now that the window is over or the parent is back
+            if new == "down" and await self._down_parent(mid):
+                return retrying  # still folded into the parent
+            parent = self._folded.pop(mid, None)
+            note = f"still down after {parent} came back" if parent else "after maintenance"
+            await self._alert(m, st["alerted"], new, f"{res.msg} ({note})")
         return retrying
+
+    async def _down_parent(self, mid: int) -> str | None:
+        """The name of a monitor this one depends on (directly or further up) that is down now, if any."""
+        seen = {mid}
+        row = await self.db.one("SELECT depends_on FROM monitors WHERE id=?", (mid,))
+        p = row and row["depends_on"]
+        while p and p not in seen:
+            seen.add(p)
+            r = await self.db.one(
+                "SELECT m.name, m.depends_on, s.status FROM monitors m "
+                "LEFT JOIN monitor_state s ON s.monitor_id=m.id WHERE m.id=?",
+                (p,),
+            )
+            if not r:
+                return None
+            if r["status"] == "down":
+                return r["name"]
+            p = r["depends_on"]
+        return None
 
     # --- acknowledge and mute ----------------------------------------------------
     MUTE_MAX = 7 * 86400
@@ -764,7 +789,12 @@ class Hub:
 
     async def _alert(self, m: dict, old: str, new: str, msg: str, duration: float | None = None) -> None:
         mid = m["id"]
+        told = (await self._state(mid)).get("alerted")
         await self._upsert_state(mid, alerted=new)
+        if told == new and new == "up":
+            # the down before it was never sent (folded into a parent, or during maintenance): nothing to undo
+            self._folded.pop(mid, None)
+            return
         if old == "pending" and new == "up":
             return  # first good check: nothing to report
         self._pending.append(Change(mid, m["name"], old, new, msg, m["criticality"], m["type"] == "internet", duration))
@@ -808,7 +838,8 @@ class Hub:
         states = {
             r["id"]: r
             for r in await self.db.all(
-                "SELECT m.id, m.depends_on, s.status FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id"
+                "SELECT m.id, m.name, m.depends_on, m.criticality, s.status, s.alerted "
+                "FROM monitors m LEFT JOIN monitor_state s ON s.monitor_id=m.id"
             )
         }
 
@@ -819,6 +850,28 @@ class Hub:
             return None
 
         roots = {c.monitor_id: root_down(c.monitor_id) for c in changes if c.new == "down"}
+        # a child going down under a parent that was already reported down earlier is folded in silently: the cause
+        # is known and one alert already went out. It is alerted on its own if it is still down once the parent is
+        # back up (see record). Never folded into a parent of lower criticality, whose alert some targets skip.
+        batch_down = {c.monitor_id for c in changes if c.new == "down"}
+        kept = []
+        for c in changes:
+            r = roots.get(c.monitor_id)
+            root = states.get(r, {})
+            if (
+                r is not None
+                and r not in batch_down
+                and root.get("alerted") == "down"
+                and CRIT_ORDER.get(root.get("criticality"), 1) >= CRIT_ORDER.get(c.criticality, 1)
+            ):
+                self._folded[c.monitor_id] = root["name"]
+                await self._upsert_state(c.monitor_id, alerted=c.old)
+                await self.db.log("alerts", f"{c.name}: down, folded into {root['name']} (already down); no alert")
+            else:
+                kept.append(c)
+        changes = kept
+        if not changes:
+            return
 
         def fold(sel: list[Change]) -> list[Change]:
             ids = {c.monitor_id for c in sel if c.new == "down"}

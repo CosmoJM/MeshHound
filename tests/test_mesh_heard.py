@@ -96,6 +96,19 @@ async def test_quiet_for_longer_than_the_limit_is_down(hub, fake):
     assert r.ok and r.msg == "heard 120 min ago"
 
 
+async def test_blank_limit_gives_repeaters_13_hours_and_companions_3(hub, fake):
+    rep, phone = key_of(fake, "Solar Repeater").lower(), key_of(fake, "Phone A").lower()
+    hub.radio.since = time.time() - 24 * 3600
+    for key in (rep, phone):
+        hub.nodes[key] = {"pubkey": key, "last_heard": time.time() - 11 * 3600}  # inside a 12-hour advert gap
+    assert (await check(hub, node=rep[:12], max_minutes="")).ok
+    assert not (await check(hub, node=phone[:12], max_minutes="")).ok
+    hub.nodes[rep]["last_heard"] = time.time() - 14 * 3600
+    assert not (await check(hub, node=rep[:12], max_minutes="")).ok
+    hub.nodes[rep]["last_heard"] = time.time() - 11 * 3600
+    assert not (await check(hub, node=rep[:12], max_minutes=600)).ok  # a value set by the user wins
+
+
 async def test_a_fresh_radio_link_gets_time_to_hear_the_node(hub, fake):
     key = key_of(fake, "Solar Repeater").lower()
     hub.nodes[key] = {"pubkey": key, "last_heard": time.time() - 10 * 3600}  # heard before a long outage

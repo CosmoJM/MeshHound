@@ -191,6 +191,14 @@ fi
 
 # --- service -----------------------------------------------------------------------
 if [ "$NOSYSTEMD" = 0 ]; then
+  # ambient capabilities need kernel 4.3+; on older kernels (Cloud Key Gen1: 3.10) systemd refuses to start the
+  # service with status 218/CAPABILITIES, so the line is left out and ping relies on unprivileged ICMP instead
+  CAPS="AmbientCapabilities=CAP_NET_RAW"
+  KV=$(uname -r | cut -d. -f1-2)
+  if [ "$(printf '%s\n' "$KV" 4.3 | sort -V | head -1)" != 4.3 ]; then
+    CAPS="# AmbientCapabilities left out: kernel $KV is older than 4.3"
+    say "Kernel $KV is older than 4.3: the service runs without CAP_NET_RAW (ping uses unprivileged ICMP)"
+  fi
   cat > /etc/systemd/system/$SVC.service <<UNIT
 [Unit]
 Description=MeshHound - off-grid monitoring & alerts over MeshCore
@@ -206,7 +214,7 @@ ExecStart=$PREFIX/venv/bin/meshhound serve
 ExecReload=/bin/kill -HUP \$MAINPID
 Restart=always
 RestartSec=5
-AmbientCapabilities=CAP_NET_RAW
+$CAPS
 NoNewPrivileges=yes
 ProtectSystem=full
 ProtectHome=yes
