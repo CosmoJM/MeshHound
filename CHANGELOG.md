@@ -5,6 +5,8 @@
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added
+- The Radio page shows when each contact was last heard, with its signal (SNR, RSSI) and hop count.
+- `docs/HARDWARE-CHECKLIST.md`: what still needs trying on real radios and boards.
 - Uptime and average response time for the last 7, 30 and 90 days on each monitor's page, from hourly summaries
   kept with each check. Existing results are summarised when you upgrade.
 - Settings: "Keep every check for" (default 7 days). Older checks are removed and only their hourly summaries are
@@ -18,6 +20,10 @@
   summaries stay.
 
 ### Fixed
+- A "MeshCore node last heard" monitor now goes by when MeshHound's own radio last heard the node (an advert, a path
+  update or a message), not by the time in the node's advert, which comes from the node's clock and can be wrong or
+  zero. Time when the radio wasn't connected doesn't count against the node, so a node isn't reported down just
+  because MeshHound was offline.
 - The dashboard reads every monitor's status bars in one database query instead of one per monitor, so it stays quick
   with many monitors while checks are being saved.
 - Idle memory stays at about 63 MB with an Apprise target set up (it was 85 MB): Apprise now sends from a short-lived

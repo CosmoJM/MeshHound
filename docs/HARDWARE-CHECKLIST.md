@@ -1,0 +1,32 @@
+# Hardware checklist
+
+Things the automated tests can't confirm, because they need a real radio, a real mesh or a small board. The tests use
+a fake companion radio (`tests/fakeradio.py`) instead. Tick an item when it has been tried on real hardware, and add
+the firmware version and board.
+
+## Radio links
+- [ ] BLE (BlueZ) pairing and reconnect on a Raspberry Pi with a Heltec V3, T114 or WIO Tracker L1.
+- [ ] Bumble on the UniFi Cloud Key Gen1: install with `--bumble`, pair, 24-hour run, recovery after the radio is
+  power-cycled.
+- [ ] USB serial companion: Heltec V3 (CP210x) and RAK4631 (ttyACM).
+- [ ] Wi-Fi/TCP companion: reconnect after the radio reboots and after the Wi-Fi drops.
+
+## Alerts over the mesh
+- [ ] Outage drill: unplug the WAN. The MeshCore alert reaches the family phones; Apprise alerts are held, then sent
+  when the internet is back.
+- [ ] A private channel created by MeshHound joins correctly from the iOS and Android MeshCore apps.
+- [ ] DM acknowledgements across 1 to 3 repeater hops; `!status` and `!ack` from a phone.
+
+## Mesh nodes
+- [ ] Repeater telemetry from a real repeater (battery, noise floor).
+- [ ] Last heard (T-203): a repeater's flood advert updates **Last heard**, SNR, RSSI and hops on the Radio page.
+  Check which firmware versions send the RX log event with the signal readings; without it, only the time is shown.
+- [ ] Last heard: a mesh node monitor stays up across a repeater's 12-hour advert interval with **Down if not heard for** set to
+  780, and goes down when the repeater is switched off.
+- [ ] Last heard: a node with a wrong or zero clock (for example a repeater that has lost its time after a power cut)
+  is still reported correctly.
+
+## Small boards
+- [ ] Installer on a real Pi Zero 2 W (RAM headroom with 50 monitors) and on a Pi 5.
+- [ ] Idle memory and memory with 200 monitors on an armv7 board, using `tests/perf/harness.py`.
+- [ ] Each new radio-side feature against real firmware.

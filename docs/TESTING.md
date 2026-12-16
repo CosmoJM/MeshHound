@@ -41,7 +41,7 @@ Run it on its own to click through the UI without a radio: `python tests/fakerad
 **Radio → Wi-Fi companion (TCP)** with host `127.0.0.1` and port `5000`.
 
 It is a test double, not an emulator: no airtime, routing or encryption. Anything that depends on real radio behaviour
-goes on the hardware checklist in the work plan.
+goes on the [hardware checklist](HARDWARE-CHECKLIST.md).
 
 ## Route security matrix
 `tests/test_route_security.py` lists every route with its access class: `public`, `token` (a secret in the URL or a

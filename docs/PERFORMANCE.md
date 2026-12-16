@@ -91,6 +91,6 @@ the server. Idle RSS with an Apprise target: **63 MB** (was 85 MB), now under th
 starts a new Python process, which takes about a second on a Pi; alerts are already batched, so that's rare.
 
 ## Not measured yet
-- A real Raspberry Pi Zero 2 W or any armv7 board (see the hardware checklist in the work plan).
+- A real Raspberry Pi Zero 2 W or any armv7 board (see the [hardware checklist](HARDWARE-CHECKLIST.md)).
 - The 5.5-hour soak with the radio dropping every 10 minutes; its first run will be the weekly CI run.
 - Ping monitors, since the test container has no `ping` binary.

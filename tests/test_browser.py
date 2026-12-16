@@ -290,6 +290,16 @@ def test_full_flow(browser, lab):
     page.goto(f"{base}/chat?c=chan:{slot}")
     page.wait_for_selector("text=Hello back", timeout=20000)
 
+    # an advert heard over the air shows as "last heard" on the Radio page
+    repeater = next(k for k, c in radio.contacts.items() if c.name == "Example Repeater")
+    lab["bg"].run(radio.push_advert(repeater))
+
+    def heard():
+        page.goto(base + "/radio")
+        return " ago</td>" in page.content()
+
+    wait_for(heard, 20, "repeater heard")
+
     # Uptime Kuma import
     kuma = {"monitorList": [{"name": "Printer", "type": "ping", "hostname": "192.168.1.20", "interval": 60}]}
     page.goto(base + "/settings")
