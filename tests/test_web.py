@@ -209,3 +209,16 @@ def test_webhook_bad_input_and_login_throttle(client):
         client.post("/login", data={"username": "admin", "password": "nope nope nope"})
     r = client.post("/login", data={"username": "admin", "password": "correct horse"})
     assert "Too many" in r.text
+
+
+def test_flash_messages_with_unicode(client):
+    """Flash text travels in a cookie; '…' and emoji in names must survive the round trip."""
+    setup_admin(client)
+    t = csrf(client.get("/monitors/new?type=tcp").text)
+    form = {"csrf": t, "type": "tcp", "name": "NAS 🐕", "host": "127.0.0.1", "port": "9", "interval": "20"}
+    r = client.post("/monitors/new", data=form, follow_redirects=False)
+    mid = int(r.headers["location"].rsplit("/", 1)[1])
+    r = client.post(f"/monitors/{mid}/check", data={"csrf": t})
+    assert r.status_code == 200 and "Checking now…" in r.text
+    r = client.post(f"/monitors/{mid}/delete", data={"csrf": t})
+    assert r.status_code == 200 and "Deleted NAS 🐕." in r.text

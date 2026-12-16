@@ -1,8 +1,13 @@
 # Changelog
 
 ## Unreleased
+### Security
+- A monitor's push URL, which can report the monitor as up, is now shown to admins only.
+
 ### Fixed
 - Mesh alerts that were waiting for the radio go out as soon as it reconnects, instead of at their next 15-second retry.
+- "Check now", and deleting a monitor whose name has an emoji or other non-Latin-1 text, no longer end in an error
+  page (the confirmation message couldn't be stored in its cookie).
 
 ### Development
 - Lint and format with `ruff` (config in `pyproject.toml`), a `pre-commit` config, and a coverage gate in CI

@@ -87,9 +87,7 @@ PASSWORD = "correct horse"
 
 
 # Known app bugs, one sample each, applied where noted. Strict xfail: delete the entry once the app is fixed.
-KNOWN_BUGS = {
-    ("POST", "/monitors/{mid}/check"): "the 'Checking now…' flash cookie isn't latin-1, so the response raises",
-}
+KNOWN_BUGS: dict[tuple[str, str], str] = {}
 
 
 def cases(*access: str, method: str | None = None, bugs: bool = False) -> list:
@@ -350,7 +348,6 @@ def test_regenerated_webhook_token_retires_the_old_one(fresh):
     assert fresh.call("POST", "/api/notify", json={"text": "hi"}, headers=h).status_code == 200
 
 
-@pytest.mark.xfail(strict=True, reason="monitor page shows the push URL (a write credential) to non-admin users")
 def test_push_token_is_admin_only(world):
     assert world.ids["token"] in world.call("GET", "/monitors/{mid}", "admin").text
     assert world.ids["token"] not in world.call("GET", "/monitors/{mid}", "viewer").text

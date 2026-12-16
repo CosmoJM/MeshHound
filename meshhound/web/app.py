@@ -8,6 +8,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 from typing import Any
+from urllib.parse import quote, unquote
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request
@@ -99,7 +100,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         return data
 
     def page(request: Request, name: str, u: dict | None, **ctx) -> HTMLResponse:
-        flash = request.cookies.get("mh_flash")
+        flash = unquote(request.cookies.get("mh_flash") or "") or None
         resp = tpl.TemplateResponse(request, name, {"user": u, "flash": flash, "path": request.url.path, **ctx})
         if flash:
             resp.delete_cookie("mh_flash")
@@ -108,7 +109,8 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
     def go(url: str, msg: str | None = None) -> RedirectResponse:
         r = RedirectResponse(url, status_code=303)
         if msg:
-            r.set_cookie("mh_flash", msg[:300], max_age=30, httponly=True, samesite="lax")
+            # cookies are latin-1 on the wire; quote so "…" and names with emoji survive
+            r.set_cookie("mh_flash", quote(msg[:300]), max_age=30, httponly=True, samesite="lax")
         return r
 
     # --- setup / login --------------------------------------------------------------------------------
@@ -341,7 +343,8 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             results=results,
             incidents=incidents,
             dep=dep,
-            push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] else None,
+            # the push URL holds a write credential: admins only
+            push_url=f"{base}/api/push/{m['push_token']}" if m["push_token"] and u["role"] == "admin" else None,
         )
 
     @app.get("/monitors/{mid}/edit", response_class=HTMLResponse)
