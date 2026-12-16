@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 import time
 
@@ -11,6 +12,7 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from .db import DB
 
 SESSION_DAYS = 30
+SEEN_EVERY = 300  # write a session's "last used" time at most this often (a write per page view is wasteful)
 _ph = PasswordHasher()
 _DUMMY = _ph.hash("not-a-real-password")
 
@@ -55,12 +57,12 @@ async def authenticate(db: DB, username: str, password: str) -> dict | None:
     return u
 
 
-async def new_session(db: DB, user_id: int) -> str:
+async def new_session(db: DB, user_id: int, ip: str = "", agent: str = "") -> str:
     token = secrets.token_urlsafe(32)
     now = time.time()
     await db.execute(
-        "INSERT INTO sessions(token, user_id, csrf, created, expires) VALUES(?,?,?,?,?)",
-        (token, user_id, secrets.token_urlsafe(24), now, now + SESSION_DAYS * 86400),
+        "INSERT INTO sessions(token, user_id, csrf, created, expires, last_seen, ip, agent) VALUES(?,?,?,?,?,?,?,?)",
+        (token, user_id, secrets.token_urlsafe(24), now, now + SESSION_DAYS * 86400, now, ip[:64], agent[:200]),
     )
     return token
 
@@ -68,17 +70,67 @@ async def new_session(db: DB, user_id: int) -> str:
 async def session_user(db: DB, token: str | None) -> dict | None:
     if not token:
         return None
+    now = time.time()
     row = await db.one(
-        "SELECT u.id, u.username, u.role, u.can_chat, s.csrf, s.token FROM sessions s "
+        "SELECT u.id, u.username, u.role, u.can_chat, s.csrf, s.token, s.rowid sid, s.last_seen FROM sessions s "
         "JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires>?",
-        (token, time.time()),
+        (token, now),
     )
+    if row is not None and (row["last_seen"] or 0) < now - SEEN_EVERY:
+        await db.execute("UPDATE sessions SET last_seen=? WHERE token=?", (now, token))
     return row
 
 
 async def end_session(db: DB, token: str | None) -> None:
     if token:
         await db.execute("DELETE FROM sessions WHERE token=?", (token,))
+
+
+async def list_sessions(db: DB, user_id: int) -> list[dict]:
+    """A user's live sessions, most recently used first. Rows carry `sid` (rowid), never the token."""
+    rows = await db.all(
+        "SELECT rowid sid, created, last_seen, ip, agent FROM sessions WHERE user_id=? AND expires>? "
+        "ORDER BY COALESCE(last_seen, created) DESC",
+        (user_id, time.time()),
+    )
+    for r in rows:
+        r["browser"] = describe_agent(r["agent"])
+    return rows
+
+
+async def end_sessions(db: DB, user_id: int, *, keep: str | None = None, sid: int | None = None) -> int:
+    """Log out a user's sessions: all of them, all but `keep` (a token), or just `sid`. Returns how many ended."""
+    sql, args = "DELETE FROM sessions WHERE user_id=?", [user_id]
+    if keep is not None:
+        sql, args = sql + " AND token<>?", [*args, keep]
+    if sid is not None:
+        sql, args = sql + " AND rowid=?", [*args, sid]
+    before = (await db.one("SELECT COUNT(*) n FROM sessions WHERE user_id=?", (user_id,)))["n"]
+    await db.execute(sql, args)
+    return before - (await db.one("SELECT COUNT(*) n FROM sessions WHERE user_id=?", (user_id,)))["n"]
+
+
+_BROWSERS = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+_SYSTEMS = (
+    ("Android", "Android"),
+    ("iPhone", "iPhone"),
+    ("iPad", "iPad"),
+    ("Windows", "Windows"),
+    ("Mac OS X", "macOS"),
+    ("CrOS", "ChromeOS"),
+    ("Linux", "Linux"),
+)
+
+
+def describe_agent(agent: str) -> str:
+    """ "Firefox on Android" from a User-Agent header; a short guess, good enough to tell sessions apart."""
+    if not agent:
+        return "Unknown browser"
+    if re.match(r"(curl|python-requests|httpx|Wget)/", agent):
+        return agent.split(" ", 1)[0][:40]
+    browser = next((name for key, name in _BROWSERS if key in agent), "Browser")
+    system = next((name for key, name in _SYSTEMS if key in agent), "")
+    return f"{browser} on {system}" if system else browser
 
 
 async def set_password(db: DB, user_id: int, password: str) -> None:

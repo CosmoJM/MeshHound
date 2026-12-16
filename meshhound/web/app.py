@@ -47,6 +47,11 @@ def mask_token(token: str) -> str:
     return token[:4] + "•" * 8 if token else "(none yet)"
 
 
+def client_info(request: Request) -> tuple[str, str]:
+    """The client's address (the real one behind a trusted proxy) and browser, to label a new session."""
+    return (request.client.host if request.client else ""), request.headers.get("user-agent", "")
+
+
 def is_https(request: Request) -> bool:
     """Served over HTTPS, directly or through a trusted proxy (the proxy middleware has already applied it)."""
     return request.url.scheme == "https"
@@ -175,7 +180,7 @@ def create_app(
         r = go("/radio", "Welcome! Next: connect your MeshCore radio.")
         r.set_cookie(
             COOKIE,
-            await auth.new_session(db, uid),
+            await auth.new_session(db, uid, *client_info(request)),
             max_age=auth.SESSION_DAYS * 86400,
             httponly=True,
             samesite="lax",
@@ -215,7 +220,7 @@ def create_app(
         r = go(nxt)
         r.set_cookie(
             COOKIE,
-            await auth.new_session(db, u["id"]),
+            await auth.new_session(db, u["id"], *client_info(request)),
             max_age=auth.SESSION_DAYS * 86400,
             httponly=True,
             samesite="lax",
@@ -842,7 +847,10 @@ def create_app(
             "users.html",
             u,
             users=await db_(request).all(
-                "SELECT id, username, role, can_chat, created FROM users ORDER BY username COLLATE NOCASE"
+                "SELECT u.id, u.username, u.role, u.can_chat, u.created, "
+                "(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires>?) sessions "
+                "FROM users u ORDER BY u.username COLLATE NOCASE",
+                (time.time(),),
             ),
         )
 
@@ -887,11 +895,40 @@ def create_app(
                 return go("/users", str(e))
             await db.log("admin", f"{u['username']} reset the password of '{target['username']}'")
             return go("/users" if uid != u["id"] else "/login", "Password changed.")
+        if action == "logout":
+            n = await auth.end_sessions(db, uid)
+            await db.log("admin", f"{u['username']} logged '{target['username']}' out everywhere ({n} session(s))")
+            if uid == u["id"]:
+                return go("/login", "You were logged out everywhere.")
+            return go("/users", f"Logged {target['username']} out of {n} session(s).")
         raise HTTPException(404)
 
     @app.get("/account", response_class=HTMLResponse)
     async def account_page(request: Request):
-        return page(request, "account.html", await user(request))
+        u = await user(request)
+        return page(request, "account.html", u, sessions=await auth.list_sessions(db_(request), u["id"]))
+
+    @app.post("/account/sessions")
+    async def account_sessions(request: Request):
+        u = await user(request)
+        f = await form(request, u)
+        db = db_(request)
+        end = str(f.get("end", ""))
+        if end == "others":
+            n = await auth.end_sessions(db, u["id"], keep=u["token"])
+            await db.log("auth", f"{u['username']} logged out {n} other session(s)")
+            return go("/account", f"Logged out {n} other session(s)." if n else "No other sessions were open.")
+        if not end.isdigit():
+            return go("/account", "Pick a session to log out.")
+        if int(end) == u["sid"]:
+            await auth.end_session(db, u["token"])
+            r = go("/login", "Logged out.")
+            r.delete_cookie(COOKIE)
+            return r
+        n = await auth.end_sessions(db, u["id"], sid=int(end))
+        if n:
+            await db.log("auth", f"{u['username']} logged out one of their sessions")
+        return go("/account", "Session logged out." if n else "That session had already ended.")
 
     @app.post("/account")
     async def account_post(request: Request):

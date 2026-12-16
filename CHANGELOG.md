@@ -2,6 +2,8 @@
 
 ## Unreleased
 ### Security
+- Your account page lists where you're logged in (browser, address, last used) and can log out any of them, or all
+  but this one. Admins can log a user out everywhere from Settings → Users.
 - The Settings page no longer shows the webhook token in full: only its first four characters, with **Copy token**
   and **Copy command** buttons.
 - A reverse proxy on another machine can now be trusted (`--forwarded-allow-ips`), so the session cookie is marked

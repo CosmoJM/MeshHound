@@ -9,5 +9,14 @@
   <label for="f-password2">New password again</label><input id="f-password2" name="password2" type="password" minlength="10" required autocomplete="new-password">
   <div class="actions"><button class="primary">Change password</button></div>
 </form>
+<h2>Where you're logged in</h2>
+<div class="card">
+  <table><tr><th>Browser</th><th>From</th><th>Last used</th><th>Since</th><th></th></tr>
+  {% for x in sessions %}<tr><td>{{ x.browser }}{% if x.sid == user.sid %} <span class="pill up">this one</span>{% endif %}</td>
+  <td class="mono">{{ x.ip or '–' }}</td><td>{{ (x.last_seen or x.created)|ago }}</td><td>{{ x.created|clock }}</td>
+  <td><form method="post" action="/account/sessions"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="{{ x.sid }}"><button class="ghost" aria-label="Log out {{ x.browser }} from {{ x.ip or 'unknown address' }}">Log out</button></form></td></tr>{% endfor %}</table>
+  {% if sessions|length > 1 %}<form method="post" action="/account/sessions" data-confirm="Log out every other browser and phone?"><input type="hidden" name="csrf" value="{{ user.csrf }}"><input type="hidden" name="end" value="others"><div class="actions"><button class="primary">Log out all others</button></div></form>{% endif %}
+  <div class="help">Changing your password also logs out everywhere. "Last used" updates every few minutes.</div>
+</div>
 <form method="post" action="/logout" class="card"><input type="hidden" name="csrf" value="{{ user.csrf }}"><button class="ghost">Log out</button></form>
 {% endblock %}

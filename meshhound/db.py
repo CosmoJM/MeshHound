@@ -72,6 +72,12 @@ MIGRATIONS: list[str] = [
         pubkey TEXT PRIMARY KEY, name TEXT, type INTEGER, first_heard REAL NOT NULL, last_heard REAL NOT NULL,
         snr REAL, rssi REAL, path_len INTEGER);
     """,
+    # 4: what each session is, for the account page (T-215): when it was last used, from where, which browser
+    """
+    ALTER TABLE sessions ADD COLUMN last_seen REAL;
+    ALTER TABLE sessions ADD COLUMN ip TEXT NOT NULL DEFAULT '';
+    ALTER TABLE sessions ADD COLUMN agent TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
