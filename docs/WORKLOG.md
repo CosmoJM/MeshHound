@@ -10,7 +10,7 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 |---|---|---|---|
 | T-106 Coverage and lint | pr | #1 | ruff (lint + format) and coverage gate at 55% (branch coverage). One-time reformat of the codebase. Follow-ups: the async `open`/`os.path` calls in `db.open()` are startup-only and marked `noqa`. |
 | T-101 Fake MeshCore companion radio | pr | #2 | `tests/fakeradio.py` + `tests/test_radio.py` (12 tests, about 2 s). Fixed: alerts waiting for the radio now go out on reconnect. Coverage 62%, gate 60%. |
-| T-102 End-to-end flow tests | todo | | |
+| T-102 End-to-end flow tests | pr | #8 | 3 flows, about 9 s, localhost only. Observed: a child that fails after its parent was already reported down gets its own message (folding only works within one batch); see decisions. |
 | T-104 Route security matrix | pr | #3, fixes in #4 | Every route classified; 262 cases, about 10 s. Two app bugs pinned as strict xfail and fixed in the next PR: non-admins can see a monitor's push URL (a write credential), and flash messages with non-Latin-1 text ("…", emoji names) crash with a 500. |
 | T-108 Docker checks on every PR | pr | #7 | `docker-check.yml`: amd64 smoke test (healthy, `/healthz`, non-root, ping, writable `/data`, `--version`); weekly multi-arch build. Not run locally (no Docker daemon here): first real run is in CI. |
 | T-105 Browser E2E | todo | | |
@@ -23,4 +23,5 @@ PRs are stacked: each branch starts from the one before it, so merging them in o
 - Delete the stray branch `claude/project-thread-1r6cgr` (Branches page). It was created automatically and is identical to main.
 - Settings > Code security: keep CodeQL **default setup** off, or the CodeQL workflow's uploads are rejected. Turning on Dependabot alerts is recommended.
 - Optional: make these required checks for main: lint, test (3.11/3.12/3.13), Smoke test (linux/amd64), Dependency audit, Static analysis, Analyze (python).
+- Alerts: should a monitor that goes down while the monitor it depends on is already down be folded into the parent (no new mesh message) instead of sent on its own? I suggest folding it, since the cause is already known; this would be part of M2.
 - Optional: Settings > General > "Automatically delete head branches", so stacked PRs retarget to main on their own as each one merges.

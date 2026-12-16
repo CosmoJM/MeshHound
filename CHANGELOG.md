@@ -35,6 +35,9 @@
   dependencies fails the build), `bandit` (medium and high findings fail) and CodeQL for the Python code and the
   workflows. Dependabot opens weekly grouped updates for Python packages and GitHub Actions.
 - Workflows use current action versions (Node 24), least-privilege permissions, and cancel superseded runs.
+- End-to-end alert flows (`tests/test_e2e.py`): the real monitor, batch and delivery loops against the fake radio,
+  a local HTTP service and a local Apprise `json://` capture server. Covers down and back up with the incident
+  closed, an internet outage holding Apprise until the internet is back, and dependency folding across batches.
 
 ## 0.1.1 (2026-12)
 - Docker image now builds on armv7 (compiles the few dependencies without prebuilt ARM wheels).

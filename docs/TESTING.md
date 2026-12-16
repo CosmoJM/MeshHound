@@ -73,3 +73,10 @@ MESHHOUND_EXPLORE=1 pytest tests/test_properties.py   # fresh random inputs, ten
 To run the security checks locally: `pip install -r .github/security-tools/requirements.txt`, then
 `pip-audit` and `bandit -c pyproject.toml -r meshhound`. A bandit finding that is a false positive gets a
 `# nosec BXXX  # reason` comment on the line, with the reason.
+
+## End-to-end flows
+`tests/test_e2e.py` runs the real hub (monitor loops, alert batching, outbox) against the fake radio, a small local
+HTTP service the monitors check, a TCP port standing in for "the internet", and a local server that receives
+Apprise `json://` notifications. Monitors check every second and the batch is 0.3 s, so the three flows take about
+10 s together. To add a flow, use the `lab` fixture: `lab.add_web_monitor(name)`, flip `lab.web.status` (or
+`lab.web.status_for`), then wait on `lab.mesh()` and `lab.apprise()`.
