@@ -10,6 +10,8 @@ from typing import Any
 
 import aiosqlite
 
+from .vault import Vault
+
 MIGRATIONS: list[str] = [
     # 1: initial schema
     """
@@ -92,6 +94,7 @@ class DB:
     def __init__(self, path: str):
         self.path = path
         self.conn: aiosqlite.Connection | None = None
+        self.vault = Vault(os.path.dirname(os.path.abspath(path)))  # secrets at rest (Apprise URLs, Bluetooth PIN)
 
     async def open(self) -> None:
         # one-off startup filesystem calls; not worth a thread hop
@@ -104,6 +107,18 @@ class DB:
         await self.conn.execute("PRAGMA journal_mode=WAL")
         await self.conn.execute("PRAGMA foreign_keys=ON")
         await self.migrate()
+        await self.seal_plain_secrets()
+
+    async def seal_plain_secrets(self) -> None:
+        """Encrypt secrets saved in plain text (by v0.1.x, or an import). Already encrypted values are left alone."""
+        for t in await self.all("SELECT id, config FROM targets WHERE kind='apprise'"):
+            cfg = json.loads(t["config"] or "{}")
+            if cfg.get("url") and self.vault.seal(cfg["url"]) != cfg["url"]:
+                cfg["url"] = self.vault.seal(cfg["url"])
+                await self.execute("UPDATE targets SET config=? WHERE id=?", (json.dumps(cfg), t["id"]))
+        radio = await self.get_setting("radio")
+        if isinstance(radio, dict) and radio.get("pin") and self.vault.seal(radio["pin"]) != radio["pin"]:
+            await self.set_setting("radio", radio | {"pin": self.vault.seal(radio["pin"])})
 
     async def close(self) -> None:
         if self.conn:

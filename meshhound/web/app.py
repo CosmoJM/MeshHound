@@ -22,6 +22,7 @@ from ..db import DB, DEFAULT_SETTINGS, loads
 from ..kuma import import_backup
 from ..monitors import TYPES, clean_config
 from ..radio.manager import RADIO_TYPES
+from ..vault import VaultError, mask_url
 
 HERE = os.path.dirname(__file__)
 COOKIE = "mh_session"
@@ -437,11 +438,20 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
     # --- alerts: targets + settings -------------------------------------------------------------------
     @app.get("/alerts", response_class=HTMLResponse)
     async def alerts_page(request: Request):
-        u = await user(request, "admin")
+        return await alerts_view(request, await user(request, "admin"), None)
+
+    async def alerts_view(request: Request, u: dict, reveal: int | None):
         db = db_(request)
         targets = await db.all("SELECT * FROM targets ORDER BY id")
         for t in targets:
             t["cfg"] = loads(t["config"])
+            if t["kind"] == "apprise":
+                try:
+                    url = db.vault.open(t["cfg"].get("url", ""))
+                    t["masked"] = mask_url(url) if url else ""
+                    t["url"] = url if reveal == t["id"] else ""
+                except VaultError:
+                    t["masked"], t["url"] = "can't be read: enter it again", ""
         outbox = await db.all(
             "SELECT o.*, t.name tname FROM outbox o LEFT JOIN targets t ON t.id=o.target_id ORDER BY o.id DESC LIMIT 30"
         )
@@ -517,6 +527,15 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             cfg = {"contact": c}
         else:
             url = (f.get("url") or "").strip()
+            if not url and tid:  # left blank: keep the saved URL
+                old = await db.one("SELECT kind, config FROM targets WHERE id=?", (tid,))
+                if old and old["kind"] == "apprise" and loads(old["config"]).get("url"):
+                    url = None
+            if url == "":
+                return go("/alerts", "Enter the Apprise URL.")
+        if kind == "apprise" and url is None:
+            cfg = loads(old["config"])
+        elif kind == "apprise":
             from .. import notify
 
             ok, why = await notify.check_url(url)
@@ -524,7 +543,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
                 return go("/alerts", "Apprise doesn't recognise that URL. See the Apprise wiki for the format.")
             if not ok:
                 return go("/alerts", f"Couldn't check that URL ({why}). Try again.")
-            cfg = {"url": url}
+            cfg = {"url": db.vault.seal(url)}
         crit = f.get("min_criticality") if f.get("min_criticality") in CRIT_ORDER else "normal"
         mode = f.get("mode") if f.get("mode") in TARGET_MODES else "always"
         if tid:
@@ -561,6 +580,11 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         if action == "test":
             await hub_(request).send_test(tid)
             return go("/alerts", "Test queued: watch the delivery list below.")
+        if action == "reveal":
+            if t["kind"] != "apprise":
+                return go("/alerts", "Only Apprise targets have a saved URL.")
+            await db.log("admin", f"{u['username']} showed the saved URL of alert target '{t['name']}'")
+            return await alerts_view(request, u, tid)
         raise HTTPException(404)
 
     # --- radio ----------------------------------------------------------------------------------------
@@ -594,7 +618,7 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
             pin = (f.get("pin") or "").strip()
             if pin and not (pin.isdigit() and len(pin) == 6):
                 return go("/radio", "The Bluetooth PIN is 6 digits.")
-            cfg["pin"] = pin or old.get("pin", "")
+            cfg["pin"] = db.vault.seal(pin) if pin else old.get("pin", "")
             if t == "bumble":
                 cfg["transport"] = (f.get("transport") or "usb:0").strip()
         elif t == "tcp":
@@ -863,12 +887,16 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
 
     @app.get("/settings/export")
     async def settings_export(request: Request):
-        await user(request, "admin")
+        u = await user(request, "admin")
         db = db_(request)
+        with_secrets = request.query_params.get("secrets") == "on"
         s = await db.settings()
         s.pop("webhook_token", None)
         if isinstance(s.get("radio"), dict):
-            s["radio"] = {k: v for k, v in s["radio"].items() if k != "pin"}
+            radio = {k: v for k, v in s["radio"].items() if k != "pin"}
+            if with_secrets and s["radio"].get("pin"):
+                radio["pin"] = open_or_blank(db, s["radio"]["pin"])
+            s["radio"] = radio
         mons = await db.all(
             "SELECT id, name, type, config, interval, retries, timeout, criticality, tags, paused, "
             "depends_on FROM monitors ORDER BY id"
@@ -878,18 +906,29 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
         targets = await db.all("SELECT name, kind, config, enabled, min_criticality, mode FROM targets ORDER BY id")
         for t in targets:
             t["config"] = loads(t["config"])
+            if "url" in t["config"]:
+                t["config"]["url"] = open_or_blank(db, t["config"]["url"]) if with_secrets else ""
         doc = {
             "meshhound": __version__,
             "exported": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "includes_secrets": with_secrets,
             "settings": s,
             "monitors": mons,
             "targets": targets,
         }
+        if with_secrets:
+            await db.log("admin", f"{u['username']} downloaded the config with secrets")
         return Response(
             yaml.safe_dump(doc, sort_keys=False, allow_unicode=True),
             media_type="application/x-yaml",
             headers={"Content-Disposition": 'attachment; filename="meshhound-config.yaml"'},
         )
+
+    def open_or_blank(db: DB, value: str) -> str:
+        try:
+            return db.vault.open(value)
+        except VaultError:
+            return ""
 
     @app.post("/settings/import")
     async def settings_import(request: Request):
@@ -943,14 +982,19 @@ def create_app(db_path: str, data_dir: str | None = None, start_hub: bool = True
                 await db.execute("UPDATE monitors SET depends_on=? WHERE id=?", (idmap[old_dep][0], new_id))
         for t in doc.get("targets") or []:
             if t.get("kind") in TARGET_KINDS:
+                cfg = dict(t.get("config") or {})
+                enabled = int(t.get("enabled", 1))
+                if t["kind"] == "apprise":
+                    cfg["url"] = db.vault.seal(str(cfg.get("url") or ""))
+                    enabled = enabled if cfg["url"] else 0  # exported without secrets: add the URL, then turn it on
                 await db.execute(
                     "INSERT INTO targets(name, kind, config, enabled, min_criticality, mode, created) "
                     "VALUES(?,?,?,?,?,?,?)",
                     (
                         t.get("name") or t["kind"],
                         t["kind"],
-                        json.dumps(t.get("config") or {}),
-                        int(t.get("enabled", 1)),
+                        json.dumps(cfg),
+                        enabled,
                         t.get("min_criticality") or "normal",
                         t.get("mode") or "always",
                         time.time(),

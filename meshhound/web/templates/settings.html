@@ -26,8 +26,12 @@
 </div>
 <h2>Backup</h2>
 <div class="card">
-  <p>Download your monitors, alert targets and settings as a YAML file. It contains your Apprise URLs: keep it private. (The Bluetooth PIN and webhook token are left out.)</p>
-  <div class="actions"><a class="btn" href="/settings/export">Download config</a></div>
+  <p>Download your monitors, alert targets and settings as a YAML file. The webhook token is always left out.</p>
+  <form method="get" action="/settings/export">
+    <label><input type="checkbox" name="secrets">Include secrets (Apprise URLs and the Bluetooth PIN)</label>
+    <div class="help">Without them, imported Apprise targets are added turned off until you enter their URLs. With them, keep the file private.</div>
+    <div class="actions"><button class="primary">Download config</button></div>
+  </form>
   <form method="post" action="/settings/import" enctype="multipart/form-data" style="margin-top:1rem">
     <input type="hidden" name="csrf" value="{{ user.csrf }}">
     <label for="f-file">Restore from a config file (adds monitors that don't exist yet)</label>

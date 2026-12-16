@@ -60,7 +60,7 @@ ROUTES: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("POST", "/targets/new"): (ADMIN, ("/targets/new",)),
     ("POST", "/targets/{tid}/{action}"): (
         ADMIN,
-        ("/targets/{tid}/edit", "/targets/{tid}/delete", "/targets/{tid}/test"),
+        ("/targets/{tid}/edit", "/targets/{tid}/delete", "/targets/{tid}/test", "/targets/{tid}/reveal"),
     ),
     ("POST", "/radio/settings"): (ADMIN, ("/radio/settings",)),
     ("POST", "/radio/{action}"): (ADMIN, ("/radio/advert", "/radio/refresh", "/radio/channel")),

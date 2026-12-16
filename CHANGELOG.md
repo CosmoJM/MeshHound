@@ -2,6 +2,12 @@
 
 ## Unreleased
 ### Security
+- Apprise URLs and the Bluetooth PIN are stored encrypted, with a key file (`secret.key`) in the data folder.
+  Existing ones are encrypted when you upgrade. Back up `secret.key` together with the database.
+- The Alerts page no longer shows saved Apprise URLs in full: only their start (`ntfy://…`). Admins can press
+  **Show URL**, which is written to the event log. Leave the field blank when editing to keep the saved URL.
+- The config download leaves Apprise URLs and the Bluetooth PIN out unless you tick **Include secrets**. Apprise
+  targets imported without a URL are added turned off.
 - A monitor's push URL, which can report the monitor as up, is now shown to admins only.
 
 ### Added

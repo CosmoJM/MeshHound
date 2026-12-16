@@ -14,6 +14,7 @@ from dataclasses import replace as dc_replace
 from .db import DB, loads
 from .monitors import CHECKS, Ctx, Result
 from .radio.manager import RadioManager
+from .vault import VaultError
 
 log = logging.getLogger("meshhound")
 
@@ -241,6 +242,12 @@ class Hub:
     async def apply_radio_settings(self) -> None:
         cfg = dict(await self.db.get_setting("radio") or {"type": "none"})
         cfg["data_dir"] = self.data_dir
+        if cfg.get("pin"):
+            try:
+                cfg["pin"] = self.db.vault.open(cfg["pin"])
+            except VaultError as e:
+                await self.db.log("radio", f"Bluetooth PIN: {e}", "warn")
+                cfg["pin"] = ""
         await self.radio.configure(cfg)
 
     # --- monitors ------------------------------------------------------------
@@ -642,9 +649,14 @@ class Hub:
                 else:
                     await self._retry(o, info)
             elif o["kind"] == "apprise":
+                try:
+                    url = self.db.vault.open(cfg.get("url", ""))
+                except VaultError as e:
+                    await self._finish(o, "failed", str(e))
+                    continue
                 await self._claim(o)
                 try:
-                    ok, info = await self._apprise(cfg.get("url", ""), o["title"] or "MeshHound", o["body"])
+                    ok, info = await self._apprise(url, o["title"] or "MeshHound", o["body"])
                 except Exception as e:
                     ok, info = False, f"{type(e).__name__}: {e}"[:150]
                 if ok:
