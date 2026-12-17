@@ -165,7 +165,7 @@ async def test_failed_setup_releases_the_adapter(ble, tmp_path, monkeypatch):
 
     monkeypatch.setattr(bumble_cx.Peer, "discover_services", no_services)
     cx = BumbleConnection("usb:0", keystore=str(tmp_path / "k.json"))
-    with pytest.raises(RuntimeError, match="Nordic UART"):
+    with pytest.raises(RuntimeError, match="companion firmware"):
         await cx.connect()
     assert cx.conn is None and cx.device is None
     assert not ble.open_adapters
