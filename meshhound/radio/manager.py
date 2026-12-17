@@ -99,6 +99,7 @@ class RadioManager(RadioAdmin):
         self.library: dict = {}  # installed meshcore version and any warning about it
         self.room_logins: dict[str, float] = {}  # room key prefix (12 hex) -> when we logged in on this link
         self.hint = ""  # what the last error means: permission, busy, missing, stale_bond (see links.classify)
+        self._rx_adverts: dict[str, tuple[float, dict]] = {}  # key -> (when, RX-log advert) waiting to be confirmed
         self.attempt = 0  # failed tries since the last good connection
         self.retry_at: float | None = None
         self.address: str | None = None  # the Bluetooth radio's address once connected (for Remove pairing)
@@ -275,7 +276,7 @@ class RadioManager(RadioAdmin):
     async def _on_rx(self, ev) -> None:
         p = dict(ev.payload or {})
         text = p.get("text", "")
-        msg = {"ts": time.time(), "direction": "in", "snr": p.get("SNR")}
+        msg = {"ts": time.time(), "direction": "in", "snr": p.get("SNR"), "sent_ts": p.get("sender_timestamp")}
         if p.get("type") == "CHAN" or "channel_idx" in p:
             sender, sep, body = text.partition(": ")
             msg.update(
@@ -293,38 +294,53 @@ class RadioManager(RadioAdmin):
                 # a room server passing on a post: the signature is the author's key prefix
                 author = self.contact_by_prefix(p["signature"])
                 sender = (author or {}).get("adv_name") or p["signature"]
+                msg["room"] = True  # never run commands from it: anyone who can post there could send them
             msg.update(kind="dm", channel_idx=None, peer=prefix, sender=sender, text=text)
             if c:
                 await self._heard(c["public_key"], kind="msg", snr=p.get("SNR"))
         if self.on_message:
             await self.on_message(msg)
 
+    RX_CONFIRM = 5.0  # seconds an advert from the RX log waits for the firmware to confirm it
+
     async def _on_node_event(self, ev) -> None:
-        """Adverts, path updates and new contacts: the node was just heard, whatever its own clock says."""
+        """Adverts, path updates and new contacts: the node was just heard, whatever its own clock says.
+
+        The RX log shows every packet before the firmware checks it, forged and replayed adverts included. So an
+        advert seen there only counts once the firmware confirms it (its own advert or new-contact event, which
+        comes only for a validly signed, newer advert); until then its signal and position just wait here."""
         p = dict(ev.payload or {})
+        now = time.monotonic()
         if "payload_type" in p:  # RX log: every packet received; only adverts name their sender
             if p.get("payload_type") != 4 or not p.get("adv_key"):
                 return
-            await self._heard(
-                p["adv_key"],
-                kind="advert",
-                name=p.get("adv_name"),
-                type=p.get("adv_type"),
-                snr=p.get("snr"),
-                rssi=p.get("rssi"),
-                path_len=p.get("path_len"),
-                lat=p.get("adv_lat"),
-                lon=p.get("adv_lon"),
-            )
-        elif p.get("public_key"):
-            plen = p.get("out_path_len")
-            await self._heard(
-                p["public_key"],
-                kind="path" if getattr(getattr(ev, "type", None), "name", "") == "PATH_UPDATE" else "advert",
-                name=p.get("adv_name"),
-                type=p.get("type"),
-                path_len=plen if isinstance(plen, int) and plen >= 0 else None,
-            )
+            self._rx_adverts = {k: v for k, v in self._rx_adverts.items() if now - v[0] < self.RX_CONFIRM}
+            if len(self._rx_adverts) < 256:  # a flood of junk can't grow this
+                self._rx_adverts[p["adv_key"].lower()] = (now, p)
+            return
+        if not p.get("public_key"):
+            return
+        key = p["public_key"].lower()
+        kind = "path" if getattr(getattr(ev, "type", None), "name", "") == "PATH_UPDATE" else "advert"
+        seen, rx = self._rx_adverts.pop(key, (0.0, None)) if kind == "advert" else (0.0, None)
+        plen = p.get("out_path_len")
+        info = {
+            "kind": kind,
+            "name": p.get("adv_name"),
+            "type": p.get("type"),
+            "path_len": plen if isinstance(plen, int) and plen >= 0 else None,
+        }
+        if rx is not None and now - seen < self.RX_CONFIRM:  # the confirmed advert's signal, hops and position
+            info |= {
+                "name": rx.get("adv_name") or info["name"],
+                "type": rx.get("adv_type") if rx.get("adv_type") is not None else info["type"],
+                "snr": rx.get("snr"),
+                "rssi": rx.get("rssi"),
+                "path_len": rx.get("path_len"),
+                "lat": rx.get("adv_lat"),
+                "lon": rx.get("adv_lon"),
+            }
+        await self._heard(p["public_key"], **info)
 
     async def _heard(self, pubkey: str, **info) -> None:
         if not self.on_heard:

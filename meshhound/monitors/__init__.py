@@ -361,17 +361,35 @@ async def check_push(cfg: dict, timeout: float, ctx: Ctx) -> Result:
 
 
 # --- MeshCore node last heard ---------------------------------------------------
-def find_node(cfg: dict, ctx: Ctx) -> str | Result:
-    """The full public key of the configured node (name or key prefix), or a failed Result saying why not."""
+HEX_RE = re.compile(r"[0-9a-f]{8,64}")
+KEY_FOR_PASSWORD = 12  # hex characters of the public key a password may be sent to, at the least
+
+
+def find_node(cfg: dict, ctx: Ctx, for_password: bool = False) -> str | Result:
+    """The full public key of the configured node, or a failed Result saying why not.
+
+    A key prefix (8+ hex characters) matches keys only. A name must belong to exactly one contact: names are free
+    text, so anyone can take one. A password is only ever sent to a node set by key (`for_password`)."""
     key = (cfg.get("node") or "").strip().lower()
     contacts = ctx.radio_contacts()
     if not contacts or ctx.listening_since is None:
         return Result(False, None, "the radio isn't connected")
-    pk = next(
-        (p for p, c in contacts.items() if p.lower().startswith(key) or (c.get("adv_name") or "").lower() == key),
-        None,
-    )
-    return pk.lower() if pk else Result(False, None, "node not in radio's contacts")
+    if HEX_RE.fullmatch(key):
+        hits = [p for p in contacts if p.lower().startswith(key)]
+    else:
+        if for_password:
+            return Result(
+                False,
+                None,
+                "to send its password safely, set this monitor to the node's public key (at least the first "
+                f"{KEY_FOR_PASSWORD} characters, shown on the Nodes page), not its name",
+            )
+        hits = [p for p, c in contacts.items() if (c.get("adv_name") or "").strip().lower() == key]
+    if for_password and len(key) < KEY_FOR_PASSWORD:
+        return Result(False, None, f"enter at least the first {KEY_FOR_PASSWORD} characters of the node's public key")
+    if len(hits) > 1:
+        return Result(False, None, f"{len(hits)} nodes match '{key}': enter more of the node's public key")
+    return hits[0].lower() if hits else Result(False, None, "that node isn't saved on the radio")
 
 
 # Minutes without hearing a node before it counts as down, when the monitor leaves it blank. Repeaters and room
@@ -412,7 +430,7 @@ async def check_mesh_repeater(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     Costs one request and one answer of airtime (plus a login after the node restarts), which is why this type
     checks every 15 minutes by default and never more often than every 5.
     """
-    pk = find_node(cfg, ctx)
+    pk = find_node(cfg, ctx, for_password=bool(cfg.get("password")))
     if isinstance(pk, Result):
         return pk
     if ctx.node_status is None:

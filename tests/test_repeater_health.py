@@ -10,7 +10,7 @@ from meshhound.core import Hub
 from meshhound.db import DB
 from meshhound.monitors import Ctx, airtime_pct, check_mesh_repeater, clean_config
 from meshhound.web.charts import sparkline
-from tests.fakeradio import ADV_REPEATER, FakeCompanion, lpp_voltage
+from tests.fakeradio import ADV_REPEATER, FakeCompanion, fake_key, lpp_voltage
 from tests.test_radio import FAST_BACKOFF, until
 from tests.test_web import client, csrf, setup_admin  # noqa: F401
 
@@ -19,7 +19,7 @@ GOOD = {"bat": 4100, "noise_floor": -112, "tx_queue_len": 0, "uptime": 86400, "a
 
 
 def cfg(**over):
-    c = clean_config("mesh_repeater", {"node": "Hill"})
+    c = clean_config("mesh_repeater", {"node": KEY[:12]})
     c.update(over)
     return c
 
@@ -78,7 +78,7 @@ async def test_no_answer_says_when_it_was_last_heard():
 async def test_unknown_node_and_radio_off():
     c = ctx()
     c.radio_contacts = lambda: {KEY: {"adv_name": "Other"}}
-    assert (await check_mesh_repeater(cfg(node="Hill"), 10, c)).msg == "node not in radio's contacts"
+    assert (await check_mesh_repeater(cfg(node="Hill"), 10, c)).msg == "that node isn't saved on the radio"
     assert (await check_mesh_repeater(cfg(), 10, Ctx())).msg == "the radio isn't connected"
 
 
@@ -126,7 +126,7 @@ async def hub(fake, tmp_path):
 
 
 async def add_repeater(hub, password="password", **over):
-    config = cfg(node="Hill Repeater", password=hub.db.vault.seal(password) if password else "", **over)
+    config = cfg(node=fake_key("Hill Repeater")[:12], password=hub.db.vault.seal(password) if password else "", **over)
     mid = await hub.db.execute(
         "INSERT INTO monitors(name, type, config, interval, retries, timeout, paused, created) VALUES(?,?,?,?,?,?,?,?)",
         ("Hill health", "mesh_repeater", json.dumps(config), 900, 0, 30, 1, time.time()),
@@ -252,3 +252,14 @@ def test_detail_page_shows_the_latest_reading_and_charts(client):  # noqa: F811
     assert "3.95 V" in page and "-110 dBm" in page and "2.5%" in page and "6.5 dB" in page
     assert page.count("<polyline") == 3 and "Battery: 3.95 V" in page
     assert "voltage" in page
+
+
+async def test_a_password_goes_only_to_a_node_set_by_key():
+    c = ctx()
+    c.radio_contacts = lambda: {KEY: {"adv_name": "Hill"}, "cd" * 32: {"adv_name": "Hill"}}
+    res = await check_mesh_repeater(cfg(node="Hill", password="pw"), 10, c)
+    assert not res.ok and "public key" in res.msg  # a name never gets the password, even when it's unique
+    res = await check_mesh_repeater(cfg(node="Hill"), 10, c)
+    assert not res.ok and res.msg.startswith("2 nodes match")  # two nodes with one name: refused, not guessed
+    res = await check_mesh_repeater(cfg(node=KEY[:8], password="pw"), 10, c)
+    assert not res.ok and "first 12 characters" in res.msg

@@ -320,15 +320,16 @@ class FakeCompanion:
         )
         await self._queue_inbound(frame)
 
-    async def inject_dm(self, sender_key: str, text: str, snr: float = 7.25) -> None:
-        """A direct message from `sender_key` (full key or at least a 6-byte prefix, hex) arrives."""
+    async def inject_dm(self, sender_key: str, text: str, snr: float = 7.25, sent: float | None = None) -> None:
+        """A direct message from `sender_key` (full key or at least a 6-byte prefix, hex) arrives. `sent`: the
+        sender's timestamp (now by default; an old one is what a replayed packet carries)."""
         frame = (
             bytes([RESP_CONTACT_MSG_V3])
             + struct.pack("<b", round(snr * 4))
             + b"\0\0"
             + bytes.fromhex(sender_key[:12])
             + bytes([0xFF, 0])
-            + struct.pack("<I", int(time.time()))
+            + struct.pack("<I", int(time.time() if sent is None else sent))
             + text.encode()
         )
         await self._queue_inbound(frame)
@@ -342,10 +343,18 @@ class FakeCompanion:
         await self._push(bytes([PUSH_ACK]) + self.last_ack_code + struct.pack("<I", 420))
 
     async def push_rx_advert(
-        self, public_key: str, snr: float = 5.25, rssi: int = -96, hops: int = 1, position: bool = True
+        self,
+        public_key: str,
+        snr: float = 5.25,
+        rssi: int = -96,
+        hops: int = 1,
+        position: bool = True,
+        valid: bool = True,
     ) -> None:
         """Push the raw-packet log of a flood advert heard from a contact: SNR, RSSI, hops, and its position when it
-        has one (and `position`), as MeshCore's RX log shows every packet the radio receives."""
+        has one (and `position`), as MeshCore's RX log shows every packet the radio receives. Then, as the firmware
+        does for a validly signed, newer advert, the 'advert heard' push; a forged or replayed one (`valid=False`)
+        gets only the RX log."""
         c = self.contacts[public_key]
         c.last_advert = int(time.time())
         has_pos = position and (c.lat or c.lon)
@@ -356,6 +365,8 @@ class FakeCompanion:
         body += c.name.encode()
         packet = bytes([0x11, hops]) + bytes(range(1, hops + 1)) + body  # flood route, advert, one-byte hop hashes
         await self._push(bytes([PUSH_LOG_DATA]) + struct.pack("<bb", round(snr * 4), rssi) + packet)
+        if valid:
+            await self._push(bytes([PUSH_ADVERT]) + bytes.fromhex(public_key))
 
     async def push_advert(self, public_key: str) -> None:
         """Push 'advert heard' for a known contact (updates its last advert time)."""

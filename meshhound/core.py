@@ -29,6 +29,7 @@ CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
 MESH_KINDS = ("mesh_channel", "mesh_dm")
 STATUS_COMMANDS = ("!status", "status?")
 MESH_COMMANDS = ("!help", "!ack", "!mute", "!unmute")
+TRUSTED_KEY_RE = re.compile(r"[0-9a-f]{12,64}")  # an allow-list entry, and a sender it can match
 RADIO_OFF = "the radio isn't connected"  # an outbox row waiting for the radio: sent as soon as it reconnects
 
 
@@ -341,6 +342,7 @@ class Hub:
         self._tasks: dict[int, asyncio.Task] = {}
         self._bg: list[asyncio.Task] = []
         self._pending: list[Change] = []
+        self._seen_cmds: dict[tuple, float] = {}  # (sender, sender's time, text) -> when; see _stale_or_repeat
         self._enqueued = 0  # messages put in the outbox since start (a failed batch is kept only if none went out)
         self.loop_tick: dict[int, float] = {}  # monitor id -> when its loop last went round (monotonic); /healthz
         self.loop_errors: dict[int, str] = {}  # monitor id -> the error its loop is retrying after
@@ -1392,10 +1394,17 @@ class Hub:
             ),
         )
         text = msg["text"].strip()
-        if text.split(" ", 1)[0].lower() in MESH_COMMANDS and msg["kind"] == "dm":
-            await self._dm_command(msg, text)
+        is_command = text.split(" ", 1)[0].lower() in MESH_COMMANDS and msg["kind"] == "dm"
+        if not is_command and text.lower() not in STATUS_COMMANDS:
             return
-        if text.lower() not in STATUS_COMMANDS:
+        if msg.get("room"):
+            return  # a room server passing on someone's post: the author isn't who the room's key says
+        if why := self._stale_or_repeat(msg, text):
+            who = msg.get("sender") or msg.get("peer") or "?"
+            await self.db.log("mesh", f"'{text[:40]}' from {who} not run: {why}", "warn")
+            return
+        if is_command:
+            await self._dm_command(msg, text)
             return
         if msg["kind"] == "dm":
             await self._dm_status(msg)
@@ -1410,8 +1419,29 @@ class Hub:
         return True
 
     def _trusted(self, s: dict, peer: str) -> bool:
-        allowed = [a.lower() for a in s.get("mesh_command_contacts") or []]
-        return bool(s.get("mesh_commands")) and any(peer.startswith(a) or a.startswith(peer) for a in allowed if a)
+        """The sender is on the allow-list. Both sides must be at least 12 hex characters (6 bytes of the key, what
+        the radio reports): a short entry would trust a large part of the mesh, an empty sender nobody."""
+        if not s.get("mesh_commands") or not TRUSTED_KEY_RE.fullmatch(peer or ""):
+            return False
+        allowed = [a.lower() for a in s.get("mesh_command_contacts") or [] if TRUSTED_KEY_RE.fullmatch(a.lower())]
+        return any(peer.startswith(a) or a.startswith(peer) for a in allowed)
+
+    COMMAND_MAX_AGE = 600  # a command or !status sent longer ago than this (by the sender's clock) isn't run
+    _SEEN_KEEP = 3600  # how long a command is remembered, so a repeat of it isn't run twice
+
+    def _stale_or_repeat(self, msg: dict, text: str) -> str:
+        """Why a command can't be run ('' if it can): sent too long ago, or the same message again (a replay, or
+        the sender's retry after a lost ACK)."""
+        now, sent = time.time(), msg.get("sent_ts")
+        self._seen_cmds = {k: t for k, t in self._seen_cmds.items() if now - t < self._SEEN_KEEP}
+        if isinstance(sent, int | float) and sent > 0:
+            if abs(now - sent) > self.COMMAND_MAX_AGE:
+                return f"sent {round(abs(now - sent) / 60)} min ago by its clock (old, or replayed)"
+            seen = (msg.get("peer") or msg.get("sender") or "", int(sent), text)
+            if seen in self._seen_cmds:
+                return "a repeat of one already answered"
+            self._seen_cmds[seen] = now
+        return ""
 
     async def _dm_command(self, msg: dict, text: str) -> None:
         """!help, !ack <name>, !mute <name> [1h], !unmute <name>: direct messages from the listed contacts only.

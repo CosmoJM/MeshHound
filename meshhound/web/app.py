@@ -44,7 +44,7 @@ from .. import (
 )
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, TARGET_MODES, seal_secrets
-from ..core import CRIT_ORDER, MESH_KINDS, Hub, human_duration, preview
+from ..core import CRIT_ORDER, MESH_KINDS, TRUSTED_KEY_RE, Hub, human_duration, preview
 from ..db import DB, loads
 from ..i18n import N_, _, ngettext
 from ..kuma import import_backup
@@ -1127,11 +1127,19 @@ def create_app(
         await db.set_setting("escalation_targets", [int(p) for p in picked if p.isdigit() and int(p) in known])
         await db.set_setting("mesh_commands", f.get("mesh_commands") == "on")
         await db.set_setting("mesh_channel_commands", f.get("mesh_channel_commands") == "on")
-        await db.set_setting(
-            "mesh_command_contacts",
-            [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()],
-        )
+        entries = [c.strip().lower() for c in (f.get("mesh_command_contacts") or "").split(",") if c.strip()]
+        keys = [c for c in entries if TRUSTED_KEY_RE.fullmatch(c)]
+        await db.set_setting("mesh_command_contacts", keys)
         await db.log("admin", f"{u['username']} changed alert settings")
+        if len(keys) < len(entries):
+            return go(
+                "/alerts",
+                _(
+                    "Alert settings saved, but %(n)s contact(s) were left out: enter public keys (at least the "
+                    "first 12 characters, 0-9 and a-f), not names.",
+                    n=len(entries) - len(keys),
+                ),
+            )
         return go("/alerts", _("Alert settings saved."))
 
     async def save_target(request: Request, u: dict, tid: int | None):

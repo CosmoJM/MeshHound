@@ -118,7 +118,7 @@ async def test_a_fresh_radio_link_gets_time_to_hear_the_node(hub, fake):
 
 
 async def test_radio_down_and_unknown_node(hub, fake):
-    assert (await check(hub, node="Nobody")).msg == "node not in radio's contacts"
+    assert (await check(hub, node="Nobody")).msg == "that node isn't saved on the radio"
     await fake.power_off()
     await until(lambda: not hub.radio.connected)
     r = await check(hub)
