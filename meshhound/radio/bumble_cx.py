@@ -194,16 +194,20 @@ class BumbleConnection:
             await peer.discover_services([NUS])
             svc = peer.get_services_by_uuid(NUS)
             if not svc:
-                raise RuntimeError("radio has no Nordic UART service")
+                raise RuntimeError(
+                    "this Bluetooth device isn't running MeshCore companion firmware (no MeshCore data service)"
+                )
             await svc[0].discover_characteristics()
             rx = svc[0].get_characteristics_by_uuid(NUS_RX)
             tx = svc[0].get_characteristics_by_uuid(NUS_TX)
             if not rx or not tx:
-                raise RuntimeError("UART characteristics missing")
+                raise RuntimeError(
+                    "this Bluetooth device isn't running MeshCore companion firmware (its data service is incomplete)"
+                )
             await tx[0].discover_descriptors()
             await tx[0].subscribe(self._on_notify)
             if lost.is_set():
-                raise ConnectionError("radio dropped the link during setup")
+                raise ConnectionError("the radio dropped the connection while it was being set up")
         except BaseException:
             try:
                 await conn.disconnect()

@@ -109,10 +109,19 @@ def test_serial_errors_in_plain_words(tmp_path, monkeypatch):
     gone = serial.SerialException(errno.ENOENT, "could not open port /dev/ttyUSB0: [Errno 2] No such file or directory")
     hint, text = links.explain("serial", cfg, gone)
     assert hint == "missing" and "unplugged" in text
-    assert links.explain("serial", cfg, ConnectionError("radio did not answer")) == (
-        "",
-        "ConnectionError: radio did not answer",
-    )
+    hint, text = links.explain("serial", cfg, ConnectionError("radio did not answer"))
+    assert hint == "no_answer" and "companion firmware" in text and "Error" not in text
+    hint, text = links.explain("tcp", {}, OSError(113, "No route to host"))
+    assert hint == "" and text.startswith("Can't reach the radio: no route to that address")
+
+
+def test_bluetooth_errors_in_plain_words():
+    hint, text = links.explain("bumble", {}, Exception("ProtocolError(smp/CONFIRM_VALUE_FAILED [0x4])"))
+    assert hint == "wrong_pin" and "refused the Bluetooth PIN" in text and "Protocol" not in text
+    hint, text = links.explain("bumble", {}, ConnectionError("Failed to connect to device"))
+    assert hint == "not_found" and "phone app" in text
+    hint, text = links.explain("ble", {}, ConnectionError("link lost"))
+    assert hint == "" and text == links.LINK_LOST_TEXT
 
 
 @pytest.mark.parametrize(

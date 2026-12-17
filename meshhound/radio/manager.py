@@ -11,6 +11,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from .. import plain
 from ..i18n import N_
 from . import compat, links
 from .admin import RadioAdmin
@@ -466,14 +467,14 @@ class RadioManager(RadioAdmin):
 
         mc = self.mc
         if mc is None:
-            return False, "radio not connected"
+            return False, "the radio isn't connected"
         async with self._send_lock:
             try:
                 r = await mc.commands.send_chan_msg(int(idx), text)
             except Exception as e:
-                return False, f"{type(e).__name__}: {e}"
+                return False, plain.explain(e)
         if r is None or r.type == EventType.ERROR:
-            return False, f"radio refused: {getattr(r, 'payload', None)}"
+            return False, "the radio refused to send it (is the channel set up on the radio?)"
         return True, "sent"
 
     async def send_dm(self, pubkey: str, text: str, attempts: int = 3) -> tuple[bool, str]:
@@ -482,10 +483,10 @@ class RadioManager(RadioAdmin):
         ``attempts`` is how many sends to make while waiting for an ack (1-5); the third and later flood."""
         mc = self.mc
         if mc is None:
-            return False, "radio not connected"
+            return False, "the radio isn't connected"
         contact = self.contact_by_prefix(pubkey)
         if contact is None:
-            return False, "contact not on radio"
+            return False, "that contact isn't saved on the radio"
         n = max(1, min(5, int(attempts)))
         async with self._send_lock:
             try:
@@ -493,8 +494,8 @@ class RadioManager(RadioAdmin):
                     contact, text, max_attempts=n, max_flood_attempts=max(1, n - 2)
                 )
             except Exception as e:
-                return False, f"{type(e).__name__}: {e}"
-        return (True, "acked") if r is not None else (False, "no ack")
+                return False, plain.explain(e)
+        return (True, "acked") if r is not None else (False, "no reply: the message may not have arrived")
 
     async def login(self, pubkey: str, password: str) -> tuple[bool, str]:
         """Log in to a room server (so it passes on posts, and up to 32 missed ones) or a repeater (so it answers
@@ -503,10 +504,10 @@ class RadioManager(RadioAdmin):
 
         mc = self.mc
         if mc is None:
-            return False, "radio not connected"
+            return False, "the radio isn't connected"
         contact = self.contact_by_prefix(pubkey)
         if contact is None:
-            return False, "node not on radio"
+            return False, "that node isn't saved on the radio"
         key = contact["public_key"]
         async with self._send_lock:
             try:
@@ -514,7 +515,7 @@ class RadioManager(RadioAdmin):
                 send = getattr(mc.commands, "_send_login_raw", None) or mc.commands.send_login
                 r = await send(key, password)
             except Exception as e:
-                return False, f"{type(e).__name__}: {e}"
+                return False, plain.explain(e)
             if r is None or r.type == EventType.ERROR:
                 return False, "radio refused the login"
             wait = min(max(r.payload.get("suggested_timeout", 0) / 800, 5.0), 30.0)
@@ -552,10 +553,10 @@ class RadioManager(RadioAdmin):
     async def _node_request(self, pubkey: str, method: str):
         mc = self.mc
         if mc is None:
-            return None, "radio not connected"
+            return None, "the radio isn't connected"
         contact = self.contact_by_prefix(pubkey)
         if contact is None:
-            return None, "node not on radio"
+            return None, "that node isn't saved on the radio"
         async with self._send_lock:
             try:
                 # the node's own suggested wait, at least 5 s; capped so a far node can't hold the radio for long
@@ -563,7 +564,7 @@ class RadioManager(RadioAdmin):
             except TimeoutError:
                 return None, "no answer"
             except Exception as e:
-                return None, f"{type(e).__name__}: {e}"[:150]
+                return None, plain.explain(e)
         if r is None:
             return None, "no answer"
         await self._heard(contact["public_key"])
@@ -595,10 +596,10 @@ class RadioManager(RadioAdmin):
 
         mc = self.mc
         if mc is None:
-            return False, "radio not connected"
+            return False, "the radio isn't connected"
         async with self._send_lock:
             r = await mc.commands.set_channel(int(idx), name, secret)
         if r is None or r.type == EventType.ERROR:
-            return False, f"radio refused: {getattr(r, 'payload', None)}"
+            return False, "the radio refused to save the channel (is that channel slot free?)"
         await self.refresh()
         return True, "ok"

@@ -79,7 +79,7 @@ async def test_unknown_node_and_radio_off():
     c = ctx()
     c.radio_contacts = lambda: {KEY: {"adv_name": "Other"}}
     assert (await check_mesh_repeater(cfg(node="Hill"), 10, c)).msg == "node not in radio's contacts"
-    assert (await check_mesh_repeater(cfg(), 10, Ctx())).msg == "radio not connected"
+    assert (await check_mesh_repeater(cfg(), 10, Ctx())).msg == "the radio isn't connected"
 
 
 def test_airtime_share_since_the_last_reading():

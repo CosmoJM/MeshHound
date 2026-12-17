@@ -122,7 +122,7 @@ async def test_radio_down_and_unknown_node(hub, fake):
     await fake.power_off()
     await until(lambda: not hub.radio.connected)
     r = await check(hub)
-    assert not r.ok and r.msg == "radio not connected"
+    assert not r.ok and r.msg == "the radio isn't connected"
 
 
 async def test_heard_nodes_survive_a_restart(tmp_path):

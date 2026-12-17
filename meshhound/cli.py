@@ -20,7 +20,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import configfile, configio
+from . import configfile, configio, plain
 from .core import queue_test
 from .db import DB
 from .monitors import TYPES, clean_config
@@ -236,7 +236,7 @@ async def import_file(db: DB, raw: bytes) -> list[int]:
         ids = await configio.import_config(db, doc)
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         raise CliError(
-            f"Couldn't read that config file ({type(e).__name__}). Nothing after the error was imported."
+            f"Couldn't read that config file ({plain.explain(e)}). Nothing after the error was imported."
         ) from None
     await db.log("admin", f"{WHO} imported a config file ({len(ids)} monitors)")
     return ids

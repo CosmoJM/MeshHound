@@ -202,7 +202,7 @@ async def test_repeated_ack_neither_double_counts_nor_acks_another_message():
         second = asyncio.create_task(r.send_dm(phone.public_key, "second", attempts=1))
         await fake.wait_for(lambda: len(fake.sent_dms()) == 2)
         await fake.repeat_ack()  # a late extra ACK of the first message, while the second waits for its own
-        assert await second == (False, "no ack")
+        assert await second == (False, "no reply: the message may not have arrived")
     finally:
         await r.stop()
         await fake.stop()

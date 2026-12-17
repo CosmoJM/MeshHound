@@ -56,4 +56,4 @@ def test_bad_input_is_answered_not_raised():
     out = subprocess.run(
         [sys.executable, "-m", "meshhound.notify"], input=b"{not json", capture_output=True, check=True
     ).stdout
-    assert b'"ok": false' in out and b"JSONDecodeError" in out
+    assert b'"ok": false' in out and b"Traceback" not in out

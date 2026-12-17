@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 import httpx
 
+from .. import plain
 from . import Ctx, Result, _ms
 from .reach import family, mismatch, why_no_address
 from .web import _tls
@@ -117,7 +118,7 @@ def _failed(e: BaseException) -> Result:
         return Result(False, None, "timeout")
     if isinstance(e, Refused):
         return Result(False, None, str(e)[:120])
-    return Result(False, None, (getattr(e, "strerror", None) or type(e).__name__)[:120])
+    return Result(False, None, plain.explain(e, 120))
 
 
 def _host(cfg: dict) -> str:
@@ -312,7 +313,7 @@ async def check_domain(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     except httpx.TimeoutException:
         return Result(False, None, "timeout")
     except httpx.HTTPError as e:
-        return Result(False, None, (str(e) or type(e).__name__)[:120])
+        return Result(False, None, plain.explain(e, 120))
     ms = _ms(t0)
     if r.status_code == 404:
         return Result(False, ms, "domain not found (or its registry has no RDAP service)")

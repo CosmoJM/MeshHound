@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 import httpx
 
+from .. import plain
 from . import Ctx, Result, _ms
 from .net import Refused, _close, _failed, _host, validate_port
 from .web import _tls, compare
@@ -20,11 +21,7 @@ HA_URL = "http://homeassistant.local:8123"
 def _http_failed(e: httpx.HTTPError) -> Result:
     if isinstance(e, httpx.TimeoutException):
         return Result(False, None, "timeout")
-    cause: BaseException | None = e
-    while cause is not None and not getattr(cause, "strerror", None):  # the OSError says it best
-        cause = cause.__cause__ or cause.__context__
-    why = getattr(cause, "strerror", None) or str(e) or type(e).__name__
-    return Result(False, None, why[:120])
+    return Result(False, None, plain.explain(e, 120))
 
 
 # --- Docker container -------------------------------------------------------------------

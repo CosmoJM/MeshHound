@@ -28,7 +28,20 @@ from starlette.background import BackgroundTask
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
-from .. import __version__, auth, backup, configfile, configio, i18n, maintenance, messages, mqtt_out, totp, webpush
+from .. import (
+    __version__,
+    auth,
+    backup,
+    configfile,
+    configio,
+    i18n,
+    maintenance,
+    messages,
+    mqtt_out,
+    plain,
+    totp,
+    webpush,
+)
 from ..cli import remove_local_file
 from ..configio import TARGET_KINDS, TARGET_MODES, seal_secrets
 from ..core import CRIT_ORDER, MESH_KINDS, Hub, human_duration, preview
@@ -1313,7 +1326,7 @@ def create_app(
             flood = f.get("flood") == "1"
 
             async def send():
-                return (True, "ok") if await radio.send_advert(flood=flood) else (None, "radio not connected")
+                return (True, "ok") if await radio.send_advert(flood=flood) else (None, "the radio isn't connected")
 
             res, why = await hub_(request).radio_transmit(
                 "advert (flood)" if flood else "advert (zero hop)", u["username"], send
@@ -2101,7 +2114,7 @@ def create_app(
                 "/settings",
                 _(
                     "Couldn't read that config file (%(error)s). Nothing after the error was imported.",
-                    error=type(e).__name__,
+                    error=plain.explain(e),
                 ),
             )
         for new_id in new_ids:

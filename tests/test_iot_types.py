@@ -254,7 +254,7 @@ async def test_snmp_closed_port():
     res = await iot.check_snmp(
         clean_config("snmp", {"host": "127.0.0.1", "port": "9", "oid": "1.3.6.1.2.1.1.5.0"}), 1, Ctx()
     )
-    assert not res.ok and res.msg in ("Connection refused", "no answer (check the community string)")
+    assert not res.ok and ("refused the connection" in res.msg or res.msg == "no answer (check the community string)")
 
 
 @pytest.mark.parametrize(

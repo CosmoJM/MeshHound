@@ -9,6 +9,7 @@ import time
 
 import httpx
 
+from .. import plain
 from . import Field, Result, _ms, parse_anchor
 
 FAMILIES = ("Any", "IPv4 only", "IPv6 only")
@@ -113,7 +114,7 @@ async def check_portal(url: str, timeout: float) -> Result:
     except httpx.TimeoutException:
         return Result(False, None, "HTTP 204 check: timeout")
     except httpx.HTTPError as e:
-        return Result(False, None, f"HTTP 204 check: {str(e) or type(e).__name__}"[:120])
+        return Result(False, None, f"HTTP 204 check: {plain.explain(e)}"[:120])
     if r.status_code != 204:
         return Result(
             False, _ms(t0), f"A captive portal or proxy answered instead of the internet (HTTP {r.status_code})"

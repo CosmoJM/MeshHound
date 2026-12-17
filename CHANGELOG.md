@@ -10,6 +10,8 @@ The first stable release. Highlights since 0.2.0:
 - **Security:** sign-in forms sent from other websites are refused, the webhook token is accepted only in its header
   (**move any `?token=` webhook to the `X-MeshHound-Token` header**), and an open `/metrics` hides monitor names.
 - **Small boards:** ping works on kernels older than 4.3 (UniFi Cloud Key Gen1), and SQLite writes less to SD cards.
+- **Errors in plain words:** the Radio page, check results, alert deliveries and the event log say what went wrong
+  and what to do, instead of showing Python error names.
 - Each version tag now gets a GitHub Release, so the one-line installer installs the latest release, not `main`.
 
 ### Security
@@ -18,6 +20,15 @@ The first stable release. Highlights since 0.2.0:
 - `/api/notify` takes the webhook token only in the `X-MeshHound-Token` header. `?token=` in the address is refused
   with a hint, since addresses end up in proxy and server logs. **If a webhook uses `?token=`, move it to the header.**
 - `/metrics` open without a login no longer shows monitor names (only id and type); with a token or a login it does.
+
+### Errors in plain words
+- A Bluetooth radio that refuses the PIN now says so: "The radio refused the Bluetooth PIN…", with what to do,
+  instead of `ProtocolError(smp/CONFIRM_VALUE_FAILED)`. A radio that can't be found, a radio that connects but
+  doesn't answer (wrong firmware) and a lost link each get their own sentence.
+- Check results, alert deliveries, push notifications, radio actions and config imports explain common failures
+  (no answer, refused, no route, unknown name, bad certificate, permission denied) in everyday words. The technical
+  details stay in the server log.
+- Monitor checks that fail in an unexpected way are logged with the full error, so they can still be diagnosed.
 
 ### Mesh network
 - Radio → **Every node heard** (T-307): each node the radio has heard, with its last SNR, RSSI and hops and a 7-day

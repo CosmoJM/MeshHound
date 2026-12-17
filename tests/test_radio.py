@@ -95,14 +95,14 @@ async def test_dm_not_acked_retries_then_gives_up(radio, fake):
     fake.set_ack(False)
     key = next(k for k, c in fake.contacts.items() if c.name == "Phone A")
     ok, info = await radio.send_dm(key, "hello?")
-    assert (ok, info) == (False, "no ack")
+    assert (ok, info) == (False, "no reply: the message may not have arrived")
     sent = fake.sent_dms(key)
     assert [s.attempt for s in sent] == [0, 1, 2]  # three attempts, then the library gives up
     assert fake.contacts[key].out_path_len == -1  # path reset to flood before the last attempt
 
 
 async def test_dm_to_unknown_contact(radio):
-    assert await radio.send_dm("abcdef123456", "x") == (False, "contact not on radio")
+    assert await radio.send_dm("abcdef123456", "x") == (False, "that contact isn't saved on the radio")
 
 
 async def test_set_channel_writes_the_radio(radio, fake):
@@ -130,8 +130,8 @@ async def test_link_drop_reconnects_with_backoff(radio, fake):
 async def test_send_while_down_is_refused_not_raised(radio, fake):
     await fake.power_off()
     await until(lambda: not radio.connected)
-    assert await radio.send_channel(1, "x") == (False, "radio not connected")
-    assert await radio.send_dm("abcdef123456", "x") == (False, "radio not connected")
+    assert await radio.send_channel(1, "x") == (False, "the radio isn't connected")
+    assert await radio.send_dm("abcdef123456", "x") == (False, "the radio isn't connected")
 
 
 # --- outbox + radio: messages queued while the link is down are delivered after it comes back ----------------
@@ -162,7 +162,7 @@ async def test_outbox_holds_mesh_messages_until_the_radio_is_back(hub, fake):
     await hub.enqueue(tid, "MH DOWN: Internet")
     await hub.process_outbox()
     row = await db.one("SELECT * FROM outbox")
-    assert row["status"] == "queued" and row["last_error"] == "radio not connected"
+    assert row["status"] == "queued" and row["last_error"] == "the radio isn't connected"
     assert fake.sent_to_channel(1) == []
 
     hub._outbox_wake.clear()  # enqueue set it; wait for the one the reconnect sets

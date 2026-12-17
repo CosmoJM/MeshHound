@@ -32,7 +32,7 @@ class RadioAdmin:
 
         mc = self.mc
         if mc is None:
-            return False, "radio not connected"
+            return False, "the radio isn't connected"
         try:
             async with self._send_lock:
                 r = await getattr(mc.commands, method)(*args, **kw)

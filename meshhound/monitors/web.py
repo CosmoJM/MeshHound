@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from .. import plain
 from . import Ctx, Field, Result, _ms
 from .reach import family, mismatch, why_no_address
 
@@ -126,7 +127,7 @@ async def _fetch(cfg: dict, timeout: float) -> tuple[httpx.Response | None, floa
         return None, None, Result(False, None, "timeout")
     except httpx.HTTPError as e:
         why = await why_no_address(host, want) if isinstance(e, httpx.ConnectError) and want else None
-        return None, None, Result(False, None, why or (str(e) or type(e).__name__)[:120])
+        return None, None, Result(False, None, why or plain.explain(e, 120))
     ms = _ms(t0)
     if not _status_ok(r.status_code, cfg.get("status_codes", "")):
         return None, None, Result(False, ms, f"HTTP {r.status_code}")

@@ -29,6 +29,8 @@ from Crypto.Hash import SHA256  # nosec B413
 from Crypto.PublicKey import ECC  # nosec B413
 from Crypto.Signature import DSS  # nosec B413
 
+from . import plain
+
 TTL = 24 * 3600  # a push service keeps an undelivered alert this long (phone off, browser closed)
 RECORD = 4096  # one aes128gcm record; the payload stays well under it
 GONE = (404, 410)  # the browser unsubscribed or the subscription expired: forget it
@@ -146,7 +148,7 @@ async def send(sub: dict, message: dict, keys: dict, allow_private: bool, urgenc
                 sub["endpoint"], content=body, headers=headers | {"TTL": str(TTL), "Urgency": urgency}, timeout=20
             )
     except httpx.HTTPError as e:
-        return 0, f"{type(e).__name__}: {e}"[:150]
+        return 0, plain.explain(e)
     return r.status_code, "sent" if r.status_code < 300 else f"the push service answered {r.status_code}"
 
 

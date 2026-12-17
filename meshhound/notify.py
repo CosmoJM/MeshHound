@@ -15,6 +15,8 @@ import json
 import sys
 import warnings
 
+from . import plain
+
 TIMEOUT = 120  # seconds for one send, including the child's start-up
 
 
@@ -29,7 +31,7 @@ async def _run(request: dict, timeout: float = TIMEOUT) -> tuple[bool, str]:
             stderr=asyncio.subprocess.PIPE,
         )
     except OSError as e:
-        return False, f"couldn't start the notifier: {e}"[:200]
+        return False, "couldn't start the notifier: " + plain.explain(e)
     try:
         out, err = await asyncio.wait_for(proc.communicate(json.dumps(request).encode()), timeout)
     except TimeoutError:
@@ -77,7 +79,7 @@ def main() -> None:
     try:
         res = _handle(json.load(sys.stdin))
     except Exception as e:  # report anything as a failed send, never a traceback
-        res = {"ok": False, "info": f"{type(e).__name__}: {e}"[:200]}
+        res = {"ok": False, "info": plain.explain(e, 200)}
     sys.stdout.write(json.dumps(res) + "\n")
 
 

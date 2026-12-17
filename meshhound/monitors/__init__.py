@@ -15,6 +15,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
+from .. import plain
 from . import icmp
 
 
@@ -112,7 +113,7 @@ _probed: dict[str, tuple[float, int | None]] = {}
 def _os_failed(e: OSError) -> Result:
     if e.errno in (errno.EPERM, errno.EACCES):  # sending refused: a firewall's OUTPUT rule or a sandbox
         return Result(False, None, ICMP_BLOCKED)
-    return Result(False, None, (e.strerror or type(e).__name__)[:120])
+    return Result(False, None, plain.explain(e, 120))
 
 
 async def _open_port(addr: str, timeout: float) -> int | None:
@@ -262,10 +263,19 @@ async def check_tcp(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     except socket.gaierror as e:
         return Result(False, None, await why_no_address(host, want) or (e.strerror or "can't resolve host")[:120])
     except OSError as e:
-        return Result(False, None, (e.strerror or type(e).__name__)[:120])
+        return Result(False, None, plain.explain(e, 120))
 
 
 # --- dns ------------------------------------------------------------------------
+DNS_REASONS = {
+    "NXDOMAIN": "that name doesn't exist (NXDOMAIN)",
+    "NoAnswer": "the name exists but has no record of that type",
+    "NoNameservers": "no DNS server could answer (they failed or refused)",
+    "YXDOMAIN": "the name is too long",
+    "LifetimeTimeout": "no answer: the DNS server didn't respond in time",
+}
+
+
 async def check_dns(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     """Look a record up with the system resolver, or ask the given servers directly (UDP, TCP when the answer is
     truncated)."""
@@ -288,7 +298,7 @@ async def check_dns(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     except dns.resolver.LifetimeTimeout:
         return Result(False, None, f"no answer from {cfg['server'].strip()[:80]}" if servers else "timeout")
     except dns.exception.DNSException as e:
-        return Result(False, None, (type(e).__name__)[:120])
+        return Result(False, None, DNS_REASONS.get(type(e).__name__, "the DNS lookup failed"))
     values = sorted(a.to_text() for a in ans)
     expect = (cfg.get("expect") or "").strip()
     if expect and expect not in values:
@@ -356,7 +366,7 @@ def find_node(cfg: dict, ctx: Ctx) -> str | Result:
     key = (cfg.get("node") or "").strip().lower()
     contacts = ctx.radio_contacts()
     if not contacts or ctx.listening_since is None:
-        return Result(False, None, "radio not connected")
+        return Result(False, None, "the radio isn't connected")
     pk = next(
         (p for p, c in contacts.items() if p.lower().startswith(key) or (c.get("adv_name") or "").lower() == key),
         None,
@@ -406,7 +416,7 @@ async def check_mesh_repeater(cfg: dict, timeout: float, ctx: Ctx) -> Result:
     if isinstance(pk, Result):
         return pk
     if ctx.node_status is None:
-        return Result(False, None, "radio not connected")
+        return Result(False, None, "the radio isn't connected")
     t0 = time.perf_counter()
     st, telemetry, why = await ctx.node_status(pk, cfg.get("password") or "", bool(cfg.get("read_telemetry")))
     ms = _ms(t0)

@@ -129,7 +129,7 @@ async def test_a_send_that_raises_is_retried_not_left_claimed(db, tmp_path):
     await h.enqueue(tid, "DOWN  NAS")
     await h.process_outbox()
     row = await db.one("SELECT status, attempts, last_error FROM outbox")
-    assert row == {"status": "queued", "attempts": 1, "last_error": "RuntimeError: boom"}
+    assert row == {"status": "queued", "attempts": 1, "last_error": "boom"}
 
 
 def free_port() -> int:

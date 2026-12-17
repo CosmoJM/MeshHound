@@ -95,7 +95,7 @@ async def test_radio_send_dm_uses_attempts(radio, fake, attempts, expected):  # 
     fake.set_ack(False)
     key = next(k for k, c in fake.contacts.items() if c.name == "Phone A")
     ok, info = await radio.send_dm(key, "hello?", attempts=attempts)
-    assert (ok, info) == (False, "no ack")
+    assert (ok, info) == (False, "no reply: the message may not have arrived")
     assert len(fake.sent_dms(key)) == expected
 
 

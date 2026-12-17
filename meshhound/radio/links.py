@@ -13,6 +13,8 @@ import os
 import re
 import shutil
 
+from .. import plain
+
 # USB vendor:product -> the chip, for the port list (None = any product of that vendor)
 CHIPS = {
     ("1a86", "7523"): "CH340",
@@ -27,6 +29,21 @@ DOCKER_MARK = "/.dockerenv"  # present inside a Docker container
 MAC_RE = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
 UNSTABLE_RE = re.compile(r"/dev/tty(USB|ACM)\d+")
 # BlueZ, bleak and Bumble wording for "the keys we hold don't match the radio's"
+WRONG_PIN_SIGNS = ("confirm_value_failed", "passkey_entry_failed", "numeric_comparison_failed")
+WRONG_PIN_TEXT = (
+    "The radio refused the Bluetooth PIN. If you changed the PIN, or the radio shows a 6-digit number on its "
+    "screen, enter that number under Connection and press Save. MeshHound keeps trying until then."
+)
+NOT_FOUND_SIGNS = ("failed to connect to device", "no meshcore radio", "device not found", "no device found")
+NOT_FOUND_TEXT = (
+    "Can't find the radio over Bluetooth. Check it is switched on and close by, and disconnect it from the "
+    "MeshCore phone app: a radio takes only one Bluetooth connection at a time. MeshHound keeps trying."
+)
+NO_ANSWER_TEXT = (
+    "The radio connected but didn't answer. Check it runs MeshCore companion firmware (not repeater or room server "
+    "firmware), then restart it. MeshHound keeps trying."
+)
+LINK_LOST_TEXT = "Lost the connection to the radio. MeshHound reconnects by itself."
 STALE_BOND_SIGNS = (
     "authenticationfailed",
     "authentication failed",
@@ -127,7 +144,8 @@ def _errno(exc: BaseException) -> int | None:
 
 
 def classify(kind: str, exc: BaseException) -> str:
-    """'permission', 'busy', 'missing' (serial), 'stale_bond' (Bluetooth) or '' for anything else."""
+    """'permission', 'busy', 'missing' (serial), 'wrong_pin', 'not_found', 'stale_bond' (Bluetooth), 'no_answer',
+    'link_lost' or '' for anything else."""
     text = f"{type(exc).__name__}: {exc}".lower()
     n = _errno(exc)
     if kind == "serial":
@@ -137,8 +155,17 @@ def classify(kind: str, exc: BaseException) -> str:
             return "busy"
         if isinstance(exc, FileNotFoundError) or n in (errno.ENOENT, errno.ENODEV, errno.ENXIO):
             return "missing"
-    if kind in ("ble", "bumble") and any(s in text for s in STALE_BOND_SIGNS):
-        return "stale_bond"
+    if kind in ("ble", "bumble"):
+        if any(s in text for s in WRONG_PIN_SIGNS):
+            return "wrong_pin"
+        if any(s in text for s in STALE_BOND_SIGNS):
+            return "stale_bond"
+        if any(s in text for s in NOT_FOUND_SIGNS):
+            return "not_found"
+    if "radio did not answer" in text:
+        return "no_answer"
+    if text.endswith("link lost"):
+        return "link_lost"
     return ""
 
 
@@ -202,7 +229,12 @@ def explain(kind: str, cfg: dict, exc: BaseException) -> tuple[str, str]:
         )
     if hint == "stale_bond":
         return hint, STALE_BOND_TEXT
-    return "", f"{type(exc).__name__}: {exc}"[:200]
+    texts = {"wrong_pin": WRONG_PIN_TEXT, "not_found": NOT_FOUND_TEXT, "no_answer": NO_ANSWER_TEXT}
+    if hint in texts:
+        return hint, texts[hint]
+    if hint == "link_lost":
+        return "", LINK_LOST_TEXT
+    return "", "Can't reach the radio: " + plain.explain(exc, 170)
 
 
 # --- Bluetooth pairings ---------------------------------------------------------------------------

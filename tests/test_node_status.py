@@ -75,7 +75,7 @@ async def test_telemetry_readings(hub, fake):
 
 
 async def test_unknown_node_and_silent_node(hub, fake):
-    assert await hub.radio.request_status("abcdef123456") == (None, "node not on radio")
+    assert await hub.radio.request_status("abcdef123456") == (None, "that node isn't saved on the radio")
     phone = key(fake, "Phone A")  # a companion never answers status requests
     assert await hub.radio.request_status(phone) == (None, "no answer")
     rep = key(fake, "Open Repeater")
@@ -87,8 +87,8 @@ async def test_requests_when_the_radio_is_off(tmp_path):
     db = DB(str(tmp_path / "off.db"))
     await db.open()
     h = Hub(db, str(tmp_path))
-    assert await h.radio.request_status("ab" * 32) == (None, "radio not connected")
-    assert await h.radio.request_telemetry("ab" * 32) == (None, "radio not connected")
+    assert await h.radio.request_status("ab" * 32) == (None, "the radio isn't connected")
+    assert await h.radio.request_telemetry("ab" * 32) == (None, "the radio isn't connected")
     await db.close()
 
 

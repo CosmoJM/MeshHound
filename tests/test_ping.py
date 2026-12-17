@@ -83,7 +83,9 @@ async def test_no_reply_and_errors(monkeypatch, resolved):
         raise OSError(101, "Network is unreachable")
 
     monkeypatch.setattr(icmp, "ping", unreachable)
-    assert (await check_ping({"host": "192.168.1.9"}, 1, Ctx())).msg == "Network is unreachable"
+    assert (
+        await check_ping({"host": "192.168.1.9"}, 1, Ctx())
+    ).msg == "the network is unreachable: this machine has no way to that address"
 
 
 async def test_unresolvable_and_invalid_hosts(monkeypatch):
@@ -179,7 +181,7 @@ async def test_tcp_drops_brackets(monkeypatch):
 
     monkeypatch.setattr(monitors.asyncio, "open_connection", connect)
     r = await check_tcp({"host": "[fd00::2]", "port": 445}, 1, Ctx())
-    assert seen == [("fd00::2", 445)] and r.msg == "Connection refused"
+    assert seen == [("fd00::2", 445)] and "refused the connection" in r.msg
 
 
 # --- T-304a: several packets, loss and latency limits ----------------------------------

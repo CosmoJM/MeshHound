@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 from typing import Any
 
-from . import backup, maintenance, messages, webpush
+from . import backup, maintenance, messages, plain, webpush
 from .db import DB, loads
 from .monitors import CHECKS, TYPES, Ctx, Result, secret_fields
 from .mqtt_out import Publisher
@@ -28,6 +28,7 @@ CRIT_ORDER = {"info": 0, "normal": 1, "critical": 2}
 MESH_KINDS = ("mesh_channel", "mesh_dm")
 STATUS_COMMANDS = ("!status", "status?")
 MESH_COMMANDS = ("!help", "!ack", "!mute", "!unmute")
+RADIO_OFF = "the radio isn't connected"  # an outbox row waiting for the radio: sent as soon as it reconnects
 
 
 def parse_span(text: str) -> float | None:
@@ -537,7 +538,8 @@ class Hub:
         except TimeoutError:
             return Result(False, None, "timeout")
         except Exception as e:
-            return Result(False, None, f"check error: {type(e).__name__}: {e}"[:150])
+            log.warning("monitor %s: check failed: %r", m["name"], e)
+            return Result(False, None, plain.explain(e))
 
     async def _monitor_loop(self, mid: int) -> None:
         await asyncio.sleep(secrets.randbelow(3000) / 1000)  # spread start-up load
@@ -1137,7 +1139,7 @@ class Hub:
                 if not self.radio.connected:
                     await self.db.execute(
                         "UPDATE outbox SET next_try=?, last_error=? WHERE id=?",
-                        (now + 15, "radio not connected", o["id"]),
+                        (now + 15, RADIO_OFF, o["id"]),
                     )
                     continue
                 n, first = await self._mesh_sent_last_hour()
@@ -1154,7 +1156,7 @@ class Hub:
                     else:
                         ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"], attempts=dm_attempts)
                 except Exception as e:
-                    ok, info = False, f"{type(e).__name__}: {e}"[:150]
+                    ok, info = False, plain.explain(e)
                 await self._log_tx(
                     "chan" if o["kind"] == "mesh_channel" else "dm", cfg, o["body"], info if ok else "failed: " + info
                 )
@@ -1172,7 +1174,7 @@ class Hub:
                 try:
                     ok, info = await self._apprise(url, o["title"] or "MeshHound", o["body"])
                 except Exception as e:
-                    ok, info = False, f"{type(e).__name__}: {e}"[:150]
+                    ok, info = False, plain.explain(e)
                 if ok:
                     await self._finish(o, "sent")
                 else:
@@ -1182,7 +1184,7 @@ class Hub:
                 try:
                     ok, info = await webpush.deliver(self.db, o["title"] or "MeshHound", o["body"], o["link"])
                 except Exception as e:
-                    ok, info = False, f"{type(e).__name__}: {e}"[:150]
+                    ok, info = False, plain.explain(e)
                 if ok is None:
                     await self._finish(o, "dropped", info)
                 elif ok:
@@ -1230,8 +1232,8 @@ class Hub:
         if state == "connected":
             # messages that were waiting for the radio are due now, not at their next 15 s retry
             await self.db.execute(
-                "UPDATE outbox SET next_try=? WHERE status='queued' AND last_error='radio not connected'",
-                (time.time(),),
+                "UPDATE outbox SET next_try=? WHERE status='queued' AND last_error IN (?, 'radio not connected')",
+                (time.time(), RADIO_OFF),
             )
             self._outbox_wake.set()
             if self._bg and (await self.db.get_setting("room_passwords") or {}):
