@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+- The installer says "Updated; your monitors, alerts and settings were kept" after an upgrade, instead of asking
+  to finish setup.
+- `install.sh --source` accepts a tarball address without `.tar.gz` (such as a codeload.github.com link).
+
 ## 1.0.0 (2026-12)
 The first stable release. Highlights since 0.2.0:
 - **The mesh itself:** every node the radio hears, with signal history, an offline map of nodes that advertise a

@@ -80,7 +80,8 @@ uninstall_and_purge() {
 case "$MODE" in
   fresh)
     step "fresh install"
-    bash /src/install.sh --source /src --yes --port "$PORT" --bumble
+    bash /src/install.sh --source /src --yes --port "$PORT" --bumble | tee /tmp/fresh.log
+    grep -q "to finish setup" /tmp/fresh.log || fail "a fresh install should point to the setup page"
     running
     bumble_kept
     echo "install size with Bumble: $(install_size) MB"
@@ -108,8 +109,14 @@ case "$MODE" in
     case "$(meshhound --version)" in *0.1.1*) ;; *) fail "expected 0.1.1, got $(meshhound --version)" ;; esac
     make_admin
 
-    step "upgrade to this tree"
-    bash /src/install.sh --source /src --yes
+    step "upgrade to this tree, from a tarball whose address has no .tar.gz (like codeload.github.com)"
+    mkdir -p /tmp/srv && tar -C / --exclude=.git -czf /tmp/srv/meshhound-src src
+    python3 -m http.server 8765 --bind 127.0.0.1 --directory /tmp/srv >/dev/null 2>&1 & SRV=$!
+    sleep 1
+    bash /src/install.sh --source http://127.0.0.1:8765/meshhound-src --yes | tee /tmp/upgrade.log
+    kill "$SRV" 2>/dev/null || true
+    grep -q "Updated; your monitors" /tmp/upgrade.log || fail "an upgrade should say the data was kept"
+    ! grep -q "finish setup" /tmp/upgrade.log || fail "an upgrade shouldn't ask to finish setup"
     running
     data_kept
     case "$(meshhound --version)" in *"$(current_version)"*) ;; *) fail "upgrade didn't take: $(meshhound --version)" ;; esac

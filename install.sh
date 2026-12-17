@@ -145,15 +145,18 @@ if [ -z "$SOURCE" ]; then
   else SOURCE="https://github.com/$REPO/archive/refs/heads/main.tar.gz"; VERSION=main; fi
 fi
 EXTRA=""; [ "$BUMBLE" = 1 ] && EXTRA="[bumble]"
-say "Installing MeshHound ($VERSION)"
+UPGRADE=0; [ -f "$DATA/meshhound.db" ] && UPGRADE=1
+say "Installing MeshHound (${VERSION:-from $SOURCE})"
 TMPSRC=$(mktemp -d); trap 'rm -rf "$TMPSRC"' EXIT
 if [ -d "$SOURCE" ]; then
   tar -C "$SOURCE" --exclude=.git --exclude=.venv --exclude=data --exclude="*.egg-info" -cf - . | tar -C "$TMPSRC" -xf -
   SPEC="meshhound$EXTRA @ file://$TMPSRC"
 else
   case "$SOURCE" in
-    *.tar.gz|*.tgz) # unpack it here, so its constraints.txt can be used too
-      curl -fsSL "$SOURCE" | tar -C "$TMPSRC" -xzf - --strip-components=1 || die "Couldn't download $SOURCE"
+    *.tar.gz|*.tgz|http://*|https://*) # a tarball, also one whose address has no .tar.gz (codeload.github.com):
+      # unpack it here, so its constraints.txt can be used too
+      curl -fsSL "$SOURCE" | tar -C "$TMPSRC" -xzf - --strip-components=1 \
+        || die "Couldn't download $SOURCE, or it isn't a .tar.gz of the MeshHound source"
       SPEC="meshhound$EXTRA @ file://$TMPSRC" ;;
     *) SPEC="meshhound$EXTRA @ $SOURCE" ;;
   esac
@@ -244,4 +247,9 @@ else
 fi
 
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
-printf '\n%s\n\n' "  ${c_b}Open ${c_or}http://${IP:-<this-box>}:$PORT$ROOT_PATH/${c_0}${c_b} on your phone or computer to finish setup.${c_0}"
+URL="${c_or}http://${IP:-<this-box>}:$PORT$ROOT_PATH/${c_0}${c_b}"
+if [ "$UPGRADE" = 1 ]; then
+  printf '\n%s\n\n' "  ${c_b}Updated; your monitors, alerts and settings were kept. Open $URL as before.${c_0}"
+else
+  printf '\n%s\n\n' "  ${c_b}Open $URL on your phone or computer to finish setup.${c_0}"
+fi
