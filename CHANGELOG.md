@@ -5,6 +5,28 @@
   to finish setup.
 - `install.sh --source` accepts a tarball address without `.tar.gz` (such as a codeload.github.com link).
 
+### Fixes from a large scenario review
+- **The engine keeps going:** an error in one monitor's check, or in sending a batch of alerts, is logged and tried
+  again instead of silently stopping that monitor or losing the batch. `/healthz` answers 503 with the reason when the
+  database, the outbox or a monitor loop has stopped or fallen behind.
+- **Database:** each upgrade step is all-or-nothing, and a database from a newer MeshHound is refused instead of
+  being opened by an older one.
+- **Mesh input is trusted less:** a node's position, name and signal change only from adverts the radio has verified;
+  nodes are matched by key, and a name that several nodes share is refused; repeater passwords go only to a key.
+  Mesh commands older than 10 minutes, repeated, or posted in a room are not run. The allow-list keeps only real keys.
+- **Channel alerts:** private channels are listed first; a public channel needs a tick confirming everyone in range
+  can read the alerts. If the channel in that slot is removed or replaced on the radio, the alert is held with the
+  reason instead of going to the wrong channel.
+- **Accounts:** non-admin accounts can't point a personal notification at an address on the local network, and can
+  send a test at most once a minute. Wrong passwords tried against a username no longer lock out its owner on a
+  device they signed in from before. Changing your password or two-step settings with a wrong current password
+  too often signs you out. Password hashing no longer stalls the rest of MeshHound.
+- **Config import:** settings are checked like the settings page does; security settings (accounts, tokens, the
+  allow-list) are never imported, and the page lists what was left out. Importing twice doesn't duplicate alerts.
+- **Mesh airtime:** the hourly mesh budget counts every transmission (a direct message nobody acknowledged counts
+  each attempt). Replies to mesh commands have their own allowance of 10 an hour, chat from the web page is limited
+  to 30 messages an hour, and critical alerts are sent before others when the budget is short.
+
 ## 1.0.0 (2026-12)
 The first stable release. Highlights since 0.2.0:
 - **The mesh itself:** every node the radio hears, with signal history, an offline map of nodes that advertise a
