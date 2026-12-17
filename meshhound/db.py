@@ -229,6 +229,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 }
 
 
+class NewerDatabase(RuntimeError):
+    """The database was written by a newer MeshHound; this version must not change it."""
+
+
 class DB:
     def __init__(self, path: str):
         self.path = path
@@ -240,15 +244,19 @@ class DB:
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)  # noqa: ASYNC240
         new = not os.path.exists(self.path)  # noqa: ASYNC240
         self.conn = await aiosqlite.connect(self.path)
-        if new:
-            os.chmod(self.path, 0o600)
-        self.conn.row_factory = aiosqlite.Row
-        await self.conn.execute("PRAGMA journal_mode=WAL")
-        # safe in WAL mode (a power cut can lose the last moments, never corrupt), and far fewer syncs on SD cards
-        await self.conn.execute("PRAGMA synchronous=NORMAL")
-        await self.conn.execute("PRAGMA foreign_keys=ON")
-        await self.migrate()
-        await self.seal_plain_secrets()
+        try:
+            if new:
+                os.chmod(self.path, 0o600)
+            self.conn.row_factory = aiosqlite.Row
+            await self.conn.execute("PRAGMA journal_mode=WAL")
+            # safe in WAL mode (a power cut can lose the last moments, never corrupt), and far fewer syncs on SD cards
+            await self.conn.execute("PRAGMA synchronous=NORMAL")
+            await self.conn.execute("PRAGMA foreign_keys=ON")
+            await self.migrate()
+            await self.seal_plain_secrets()
+        except BaseException:
+            await self.close()  # an open connection's thread would keep a failed start alive, serving nothing
+            raise
 
     async def seal_plain_secrets(self) -> None:
         """Encrypt secrets saved in plain text (by v0.1.x, or an import). Already encrypted values are left alone."""
@@ -267,11 +275,22 @@ class DB:
             self.conn = None
 
     async def migrate(self) -> None:
+        """Bring the schema up to date. Each step and its version bump are one transaction (SQLite DDL is
+        transactional), so a power cut or a failure part-way leaves the database at the step before, never half-done."""
         (ver,) = await (await self.conn.execute("PRAGMA user_version")).fetchone()
-        for i, sql in enumerate(MIGRATIONS[ver:], start=ver + 1):
-            await self.conn.executescript(sql)
-            await self.conn.execute(f"PRAGMA user_version={i}")
+        if ver > len(MIGRATIONS):
+            raise NewerDatabase(
+                f"This database is from a newer MeshHound (schema {ver}; this version knows up to "
+                f"{len(MIGRATIONS)}). Install that newer version again, or restore a backup made with this one."
+            )
         await self.conn.commit()
+        for i, sql in enumerate(MIGRATIONS[ver:], start=ver + 1):
+            try:
+                await self.conn.executescript(f"BEGIN;\n{sql}\n;PRAGMA user_version={i};\nCOMMIT;")
+            except BaseException:
+                if self.conn.in_transaction:
+                    await self.conn.rollback()
+                raise
 
     # --- helpers -------------------------------------------------------------
     async def execute(self, sql: str, params: Iterable = ()) -> int:

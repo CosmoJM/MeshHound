@@ -2281,8 +2281,14 @@ def create_app(
     radio_manage.register(app, user=user, form=form, go=go)
 
     @app.get("/healthz", response_class=PlainTextResponse)
-    async def healthz():
-        return "ok"
+    async def healthz(request: Request):
+        """ "ok", or 503 with what's wrong: the database, a stopped job or a monitor that isn't being checked.
+        No names of monitors leave the box this way when nobody is logged in: only how many."""
+        problems = await hub_(request).health()
+        if not problems:
+            return "ok"
+        log.warning("health check: %s", "; ".join(problems))
+        return PlainTextResponse(f"unhealthy: {len(problems)} problem(s); see the server log\n", status_code=503)
 
     @app.get("/manifest.webmanifest")
     async def manifest(request: Request):

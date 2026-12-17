@@ -112,13 +112,14 @@ class RadioManager(RadioAdmin):
         if self.cfg.get("type", "none") != "none":
             self._task = asyncio.create_task(self._run(), name="radio")
 
+    STOP_WAIT = 20.0  # stop() waits this long for the connection task, then lets it go
+
     async def stop(self) -> None:
         if self._task:
             self._task.cancel()
-            try:
-                await self._task
-            except (asyncio.CancelledError, Exception):
-                pass
+            done, _ = await asyncio.wait({self._task}, timeout=self.STOP_WAIT)
+            if not done:
+                log.warning("radio task didn't stop within %ss; leaving it", self.STOP_WAIT)
             self._task = None
         await self._teardown()
         if self._cx is not None and hasattr(self._cx, "close"):
@@ -182,7 +183,8 @@ class RadioManager(RadioAdmin):
                 cx = self._make_connection()
                 mc = MeshCore(cx, default_timeout=self.COMMAND_TIMEOUT)
                 limit = self.TCP_CONNECT_TIMEOUT if kind == "tcp" else None
-                res = await asyncio.wait_for(mc.connect(), limit)
+                async with asyncio.timeout(limit):  # not wait_for: on 3.11 it can swallow stop()'s cancel
+                    res = await mc.connect()
                 if res is None:
                     raise ConnectionError("radio did not answer")
                 self.mc = mc
@@ -237,14 +239,16 @@ class RadioManager(RadioAdmin):
             idle = time.monotonic() - self._last_seen
             if idle < self.LINK_IDLE or self._send_lock.locked():
                 try:
-                    await asyncio.wait_for(self._lost.wait(), max(self.LINK_IDLE - idle, 1.0))
+                    async with asyncio.timeout(max(self.LINK_IDLE - idle, 1.0)):
+                        await self._lost.wait()
                 except TimeoutError:
                     pass
                 continue
             for _ in range(2):  # one lost frame isn't a lost link
                 asked = time.monotonic()
                 try:
-                    await asyncio.wait_for(mc.commands.get_bat(), self.PROBE_TIMEOUT)
+                    async with asyncio.timeout(self.PROBE_TIMEOUT):
+                        await mc.commands.get_bat()
                 except Exception:
                     pass
                 if self._last_seen >= asked:

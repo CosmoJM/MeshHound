@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 import json
 import logging
@@ -340,6 +341,9 @@ class Hub:
         self._tasks: dict[int, asyncio.Task] = {}
         self._bg: list[asyncio.Task] = []
         self._pending: list[Change] = []
+        self._enqueued = 0  # messages put in the outbox since start (a failed batch is kept only if none went out)
+        self.loop_tick: dict[int, float] = {}  # monitor id -> when its loop last went round (monotonic); /healthz
+        self.loop_errors: dict[int, str] = {}  # monitor id -> the error its loop is retrying after
         self._folded: dict[int, str] = {}  # child id -> name of the already-down parent it was folded into
         self._maint: list[dict] = []  # maintenance windows, reloaded when they or the time zone change
         self._maint_tz: dt.tzinfo | None = None
@@ -375,6 +379,38 @@ class Hub:
         self._bg.append(asyncio.create_task(self._escalation_loop(), name="escalation"))
         await self.mqtt.configure()
         await self.db.log("system", "MeshHound started")
+
+    ENGINE_TASKS = ("outbox", "housekeeping", "escalation")
+    STALL_SLACK = 300.0  # a monitor's loop may run this much past 3 intervals (plus its timeout) before it's stalled
+
+    async def health(self) -> list[str]:
+        """What is wrong with the engine, in plain words; empty when all is well. For /healthz and doctor."""
+        problems = []
+        try:
+            await self.db.one("SELECT 1")
+            monitors = await self.db.all("SELECT id, name, interval, timeout, paused FROM monitors")
+        except Exception as e:
+            return [f"the database doesn't answer: {plain.explain(e)}"]
+        if not self._bg:
+            return problems  # not started (tests, or the command line)
+        for t in self._bg:
+            if t.get_name() in self.ENGINE_TASKS and t.done():
+                problems.append(f"the {t.get_name()} job has stopped")
+        now = time.monotonic()
+        for m in monitors:
+            if m["paused"]:
+                continue
+            task = self._tasks.get(m["id"])
+            if task is None or task.done():
+                problems.append(f"monitor '{m['name']}' isn't being checked")
+                continue
+            tick = self.loop_tick.get(m["id"])
+            limit = 3 * float(m["interval"] or 60) + float(m["timeout"] or 10) + self.STALL_SLACK
+            if tick is not None and now - tick > limit:
+                problems.append(f"monitor '{m['name']}' hasn't been checked for {round(now - tick)} s")
+            elif m["id"] in self.loop_errors:
+                problems.append(f"monitor '{m['name']}': {self.loop_errors[m['id']]}")
+        return problems
 
     SEND_GRACE = 5.0  # seconds to keep sending on shutdown (Docker stops a container after 10 s)
     STOP_LIMIT = 8.0  # after this, a send still running is cut off
@@ -534,44 +570,67 @@ class Hub:
             except VaultError:
                 return Result(False, None, "saved password can't be read; enter it again on the edit page")
         try:
-            return await asyncio.wait_for(CHECKS[m["type"]](cfg, float(m["timeout"]), ctx), float(m["timeout"]) + 5)
+            async with asyncio.timeout(float(m["timeout"]) + 5):
+                return await CHECKS[m["type"]](cfg, float(m["timeout"]), ctx)
         except TimeoutError:
             return Result(False, None, "timeout")
         except Exception as e:
             log.warning("monitor %s: check failed: %r", m["name"], e)
             return Result(False, None, plain.explain(e))
 
+    LOOP_ERROR_WAIT = 30.0  # after an unexpected error in a monitor's loop, wait this long (at most) and go on
+
     async def _monitor_loop(self, mid: int) -> None:
         await asyncio.sleep(secrets.randbelow(3000) / 1000)  # spread start-up load
-        first_done = False
+        state = {"first_done": False}
         while True:
-            m = await self.db.one("SELECT * FROM monitors WHERE id=?", (mid,))
-            if m is None or m["paused"]:
-                return
-            if m["type"] == "push" and not first_done:
-                first_done = True
-                # after a (re)start, give the job one full window to check in before judging it
-                if self.last_push.get(mid) is None:
-                    grace = int(loads(m["config"]).get("grace") or m["interval"])
-                    try:
-                        await asyncio.wait_for(self._check_now.setdefault(mid, asyncio.Event()).wait(), grace)
-                    except TimeoutError:
-                        pass
-                    self._check_now[mid].clear()
-                    continue
-            res = await self.run_check(m)
-            retrying = await asyncio.shield(self.record(m, res))
-            spec = TYPES.get(m["type"], {})
-            floor = spec.get("min_interval", 20)  # checks over the air are never retried quickly
-            wait = max(floor, min(m["interval"], 20)) if retrying else m["interval"]
-            if "min_interval" in spec:  # spread checks over the air: ±10 %, so many repeaters never line up
-                wait *= 0.9 + secrets.randbelow(2001) / 10000
-            ev = self._check_now.setdefault(mid, asyncio.Event())
+            self.loop_tick[mid] = time.monotonic()
             try:
-                await asyncio.wait_for(ev.wait(), wait)
-            except TimeoutError:
-                pass
-            ev.clear()
+                if await self._monitor_step(mid, state) is None:
+                    return
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # a database or disk error must never stop a monitor for good
+                log.exception("monitor %s: error in its loop; trying again", mid)
+                self.loop_errors[mid] = plain.explain(e)
+                with contextlib.suppress(Exception):
+                    await self.db.log("system", f"monitor {mid}: {plain.explain(e)}; trying again", "warn")
+                await asyncio.sleep(self.LOOP_ERROR_WAIT)
+            else:
+                self.loop_errors.pop(mid, None)
+
+    async def _monitor_step(self, mid: int, state: dict) -> bool | None:
+        """One check and the wait after it. None when the monitor is gone or paused (the loop ends)."""
+        m = await self.db.one("SELECT * FROM monitors WHERE id=?", (mid,))
+        if m is None or m["paused"]:
+            return None
+        if m["type"] == "push" and not state["first_done"]:
+            state["first_done"] = True
+            # after a (re)start, give the job one full window to check in before judging it
+            if self.last_push.get(mid) is None:
+                grace = int(loads(m["config"]).get("grace") or m["interval"])
+                try:
+                    async with asyncio.timeout(grace):  # not wait_for: on 3.11 it can swallow a cancel
+                        await self._check_now.setdefault(mid, asyncio.Event()).wait()
+                except TimeoutError:
+                    pass
+                self._check_now[mid].clear()
+                return True
+        res = await self.run_check(m)
+        retrying = await asyncio.shield(self.record(m, res))
+        spec = TYPES.get(m["type"], {})
+        floor = spec.get("min_interval", 20)  # checks over the air are never retried quickly
+        wait = max(floor, min(m["interval"], 20)) if retrying else m["interval"]
+        if "min_interval" in spec:  # spread checks over the air: ±10 %, so many repeaters never line up
+            wait *= 0.9 + secrets.randbelow(2001) / 10000
+        ev = self._check_now.setdefault(mid, asyncio.Event())
+        try:
+            async with asyncio.timeout(wait):
+                await ev.wait()
+        except TimeoutError:
+            pass
+        ev.clear()
+        return True
 
     async def record(self, m: dict, res: Result) -> bool:
         """Store a result and apply the state machine. Returns True while retrying a failure."""
@@ -809,8 +868,16 @@ class Hub:
     # --- alert engine --------------------------------------------------------
     async def _flush_later(self) -> None:
         while self._pending:
-            await asyncio.sleep(float(await self.db.get_setting("batch_seconds") or 0))
-            await self.flush_alerts()
+            try:
+                await asyncio.sleep(float(await self.db.get_setting("batch_seconds") or 0))
+                await self.flush_alerts()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # the changes are back in _pending (see flush_alerts): try again shortly
+                log.exception("alert batch failed; trying again")
+                with contextlib.suppress(Exception):
+                    await self.db.log("alerts", f"sending alerts failed ({plain.explain(e)}); trying again", "warn")
+                await asyncio.sleep(self.LOOP_ERROR_WAIT)
 
     async def internet_down(self) -> bool:
         row = await self.db.one(
@@ -823,6 +890,15 @@ class Hub:
         changes, self._pending = self._pending, []
         if not changes:
             return
+        queued = self._enqueued
+        try:
+            await self._flush(changes)
+        except BaseException:
+            if self._enqueued == queued:  # nothing went out yet: keep the whole batch for the next try
+                self._pending[:0] = changes
+            raise
+
+    async def _flush(self, changes: list[Change]) -> None:
         # keep only the latest change per monitor; drop flaps that ended where they started
         latest: dict[int, Change] = {}
         first_old: dict[int, str] = {}
@@ -986,6 +1062,7 @@ class Hub:
         self, target_id: int, body: str, title: str | None = None, status: str = "queued", link: str | None = None
     ) -> int:
         oid = await enqueue(self.db, target_id, body, title, status, link)
+        self._enqueued += 1
         self._outbox_wake.set()
         return oid
 
@@ -1101,7 +1178,8 @@ class Hub:
             except Exception:
                 log.exception("outbox error")
             try:
-                await asyncio.wait_for(self._outbox_wake.wait(), 5)
+                async with asyncio.timeout(5):
+                    await self._outbox_wake.wait()
             except TimeoutError:
                 pass
             self._outbox_wake.clear()
