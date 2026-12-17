@@ -48,7 +48,7 @@ from ..core import CRIT_ORDER, MESH_KINDS, TRUSTED_KEY_RE, Hub, human_duration, 
 from ..db import DB, loads
 from ..i18n import N_, _, ngettext
 from ..kuma import import_backup
-from ..monitors import TYPES, clean_config, secret_fields
+from ..monitors import HEX_RE, TYPES, clean_config, secret_fields
 from ..radio import links
 from ..radio.manager import RADIO_TYPES, valid_bumble_transport
 from ..tz import describe as describe_zone
@@ -697,6 +697,29 @@ def create_app(
         start = {k: spec[f"default_{k}"] for k in ("interval", "timeout") if f"default_{k}" in spec}
         return await monitor_form_ctx(request, u, mtype=mtype, values=start or None)
 
+    def node_key_for_password(request: Request, node: str) -> str:
+        """A repeater password only ever goes to a node set by key, so a name typed on the form is swapped for the
+        full key of the one saved contact with that name. Raises ValueError, in words for the form, otherwise."""
+        node = node.strip()
+        contacts = hub_(request).radio.contacts() or {}
+        if HEX_RE.fullmatch(node.lower()):
+            hits = [k for k in contacts if k.lower().startswith(node.lower())]
+            if len(hits) == 1:
+                return hits[0].lower()
+            if len(node) >= 12:  # the check says what's wrong if it still doesn't match
+                return node.lower()
+            raise ValueError(_("Enter at least the first 12 characters of the node's public key."))
+        hits = [k for k, c in contacts.items() if (c.get("adv_name") or "").strip().lower() == node.lower()]
+        if len(hits) == 1:
+            return hits[0].lower()
+        if not contacts:
+            raise ValueError(_("Connect the radio first, or enter the node's public key (shown on the Nodes page)."))
+        if hits:
+            raise ValueError(
+                _("%(n)s nodes are called %(name)s: enter the public key of the right one.", n=len(hits), name=node)
+            )
+        raise ValueError(_("No node called %(name)s is saved on the radio: enter its public key.", name=node))
+
     async def save_monitor(request: Request, u: dict, mid: int | None):
         db = db_(request)
         f = await form(request, u)
@@ -710,6 +733,8 @@ def create_app(
                 raise ValueError(_("Name is required"))
             cfg = clean_config(mtype, f)
             seal_secrets(db, mtype, cfg, m)
+            if mtype == "mesh_repeater" and cfg.get("password"):
+                cfg["node"] = node_key_for_password(request, cfg.get("node") or "")
             interval, retries, timeout = configio.timing(mtype, f)
             dep = int(f["depends_on"]) if f.get("depends_on") else None
             if dep is not None and dep == mid:

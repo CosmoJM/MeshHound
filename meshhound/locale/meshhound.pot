@@ -120,6 +120,11 @@ msgstr ""
 msgid "%(n)s minutes ago"
 msgstr ""
 
+#: meshhound/web/app.py
+#, python-format
+msgid "%(n)s nodes are called %(name)s: enter the public key of the right one."
+msgstr ""
+
 #: meshhound/web/templates/base.html
 #, python-format
 msgid "%(n)s of %(limit)s bytes"
@@ -908,6 +913,10 @@ msgstr ""
 msgid "Config file"
 msgstr ""
 
+#: meshhound/web/app.py
+msgid "Connect the radio first, or enter the node's public key (shown on the Nodes page)."
+msgstr ""
+
 #: meshhound/web/app.py meshhound/web/templates/_target_new.html
 msgid "Connect the radio first."
 msgstr ""
@@ -1274,6 +1283,10 @@ msgstr ""
 
 #: meshhound/web/app.py
 msgid "Enter an Apprise URL that Apprise recognises."
+msgstr ""
+
+#: meshhound/web/app.py
+msgid "Enter at least the first 12 characters of the node's public key."
 msgstr ""
 
 #: meshhound/web/app.py
@@ -2075,6 +2088,11 @@ msgstr ""
 #: meshhound/web/nodes.py
 #, python-format
 msgid "No neighbour list: %(why)s"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "No node called %(name)s is saved on the radio: enter its public key."
 msgstr ""
 
 #: meshhound/web/templates/nodes_map.html

@@ -108,3 +108,32 @@ def test_new_channel_targets_prefer_private_and_public_needs_consent(client):  #
     client.post("/targets/new", data=data | {"public_ok": "on"})
     t = client.portal.call(client.app.state.db.one, "SELECT config FROM targets WHERE name='Ops'")
     assert '"public_ok": true' in t["config"] and '"channel_name": "Public"' in t["config"]
+
+
+def test_repeater_form_swaps_a_name_for_the_key(client, monkeypatch):  # noqa: F811
+    setup_admin(client)
+    radio = client.app.state.hub.radio
+    contacts = {
+        "aa" * 32: {"public_key": "aa" * 32, "adv_name": "Hill", "type": 2},
+        "bb" * 32: {"public_key": "bb" * 32, "adv_name": "Twin", "type": 2},
+        "cc" * 32: {"public_key": "cc" * 32, "adv_name": "Twin", "type": 2},
+    }
+    monkeypatch.setattr(radio, "contacts", lambda: contacts)
+    t = csrf(client.get("/monitors/new?type=mesh_repeater").text)
+
+    def save(node, password="hello"):
+        data = {"csrf": t, "type": "mesh_repeater", "name": f"R {node}", "node": node, "password": password}
+        return client.post("/monitors/new", data=data)
+
+    assert "Saved." in save("aaaaaaaa").text  # a short prefix becomes the full key too
+    assert "2 nodes are called Twin" in save("Twin").text
+    assert "No node called Nobody" in save("Nobody").text
+    assert "Saved." in save("Twin", password="").text  # no password: the name may stay
+    import re
+
+    def node_of(r):
+        mid = r.url.path.rsplit("/", 1)[-1]
+        html = client.get(f"/monitors/{mid}/edit").text
+        return re.search(r'id="f-mesh_repeater-node" name="node" value="([^"]*)"', html).group(1)
+
+    assert node_of(save("Hill")) == "aa" * 32

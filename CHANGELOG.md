@@ -12,7 +12,7 @@
 - **Database:** each upgrade step is all-or-nothing, and a database from a newer MeshHound is refused instead of
   being opened by an older one.
 - **Mesh input is trusted less:** a node's position, name and signal change only from adverts the radio has verified;
-  nodes are matched by key, and a name that several nodes share is refused; repeater passwords go only to a key.
+  nodes are matched by key, and a name that several nodes share is refused; a repeater monitor with a password stores the node's key (a name typed on the form is swapped for it).
   Mesh commands older than 10 minutes, repeated, or posted in a room are not run. The allow-list keeps only real keys.
 - **Channel alerts:** private channels are listed first; a public channel needs a tick confirming everyone in range
   can read the alerts. If the channel in that slot is removed or replaced on the radio, the alert is held with the
