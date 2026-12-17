@@ -80,6 +80,11 @@ msgstr ""
 msgid "%(failed)s of %(checks)s checks failed; failures are shaded."
 msgstr ""
 
+#: meshhound/web/app.py
+#, python-format
+msgid "%(host)s is on this network: personal alerts can only go to services on the internet. Ask an admin to add it as an alert target instead."
+msgstr ""
+
 #: meshhound/web/templates/monitor.html meshhound/web/templates/node.html
 #, python-format
 msgid "%(label)s over the last 7 days, from %(lo)s to %(hi)s %(unit)s, now %(last)s"
@@ -349,6 +354,10 @@ msgstr ""
 msgid "A snapshot holds the database only; restoring one keeps this install's key. A <span class=\"mono\">pre-restore</span> file is the full backup MeshHound saved just before a restore."
 msgstr ""
 
+#: meshhound/web/app.py
+msgid "A test was just sent: wait a minute before the next one."
+msgstr ""
+
 #: meshhound/web/templates/settings.html
 msgid "A token can read the API and /metrics, nothing else: no pages, no changes. Send it as <span class=\"mono\">Authorization: Bearer mh_…</span>."
 msgstr ""
@@ -521,6 +530,11 @@ msgstr ""
 
 #: meshhound/web/templates/alerts.html
 msgid "Airtime etiquette. Extra messages wait."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Alert settings saved, but %(n)s contact(s) were left out: enter public keys (at least the first 12 characters, 0-9 and a-f), not names."
 msgstr ""
 
 #: meshhound/web/app.py
@@ -1501,6 +1515,10 @@ msgstr ""
 msgid "How often"
 msgstr ""
 
+#: meshhound/web/templates/_target_new.html
+msgid "I understand: if I pick a public or #hashtag channel, everyone in range reads these alerts"
+msgstr ""
+
 #: meshhound/web/templates/monitor_edit.html
 msgid "If the thing it depends on (e.g. the router) is down, this one is folded into that alert instead of sending its own."
 msgstr ""
@@ -2165,6 +2183,16 @@ msgstr ""
 #: meshhound/web/app.py
 #, python-format
 msgid "Not saved. %(error)s"
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Not saved: %(name)s is a public channel, so everyone in range would read your alerts. Pick a private channel, or tick the box to say you understand."
+msgstr ""
+
+#: meshhound/web/app.py
+#, python-format
+msgid "Not sent: %(n)s chat messages went out this hour already."
 msgstr ""
 
 #: meshhound/web/app.py
@@ -3281,6 +3309,11 @@ msgstr ""
 msgid "There's nothing here. It may have been deleted, or the link is wrong."
 msgstr ""
 
+#: meshhound/web/app.py
+#, python-format
+msgid "These settings weren't imported; set them here if you want them: %(names)s."
+msgstr ""
+
 #: meshhound/web/wizard.py
 msgid "This MeshHound"
 msgstr ""
@@ -3406,6 +3439,10 @@ msgid "Too many wrong codes: wait %(num)s minute."
 msgid_plural "Too many wrong codes: wait %(num)s minutes."
 msgstr[0] ""
 msgstr[1] ""
+
+#: meshhound/web/app.py
+msgid "Too many wrong passwords: log in again."
+msgstr ""
 
 #: meshhound/web/app.py
 #, python-format
@@ -3756,6 +3793,10 @@ msgstr ""
 msgid "Your own target. It gets alerts only when an admin puts you on call (Alerts → reminders for critical outages)."
 msgstr ""
 
+#: meshhound/web/app.py
+msgid "Your personal target is on this network: save an internet one."
+msgstr ""
+
 #: meshhound/web/templates/base.html
 msgid "Your time"
 msgstr ""
@@ -4057,7 +4098,15 @@ msgid "protocol %(version)s"
 msgstr ""
 
 #: meshhound/web/templates/alerts.html
+msgid "public"
+msgstr ""
+
+#: meshhound/web/templates/alerts.html
 msgid "public-key prefixes, comma separated"
+msgstr ""
+
+#: meshhound/web/templates/_target_new.html
+msgid "public: everyone in range can read it"
 msgstr ""
 
 #: meshhound/i18n.py

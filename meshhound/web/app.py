@@ -63,6 +63,7 @@ HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
 COOKIE = "mh_session"
 DEVICE = "mh_device"  # set at login; see auth.device_mark
+CHAT_PER_HOUR = 30  # chat messages all accounts together may send over the mesh in an hour
 PERSONAL_TEST_GAP = 60.0  # seconds between two tests of one account's personal target
 PENDING = "mh_pending"  # the login waiting for its two-step code (T-313)
 TWO_STEP_FREE = (
@@ -1619,6 +1620,13 @@ def create_app(
         kind, _sep, val = key.partition(":")
         if (kind == "chan" and not val.isdigit()) or kind not in ("chan", "dm"):
             raise HTTPException(400, _("Unknown conversation"))
+        sent = await db.one(
+            "SELECT COALESCE(SUM(cost), 0) n FROM mesh_messages WHERE direction='out' AND sender != 'MeshHound' "
+            "AND ts > ?",
+            (time.time() - 3600,),
+        )
+        if sent["n"] >= CHAT_PER_HOUR:  # chat shares the air with everyone on the mesh, alerts included
+            return go(f"/chat?c={key}", _("Not sent: %(n)s chat messages went out this hour already.", n=CHAT_PER_HOUR))
         if kind == "chan":
             ok, info = await radio.send_channel(int(val or 0), text)
         else:

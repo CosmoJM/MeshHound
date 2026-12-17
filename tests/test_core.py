@@ -265,6 +265,7 @@ async def test_outbox_sends_respects_budget_and_radio(hub):
 async def test_dm_retries_then_fails(hub):
     db = hub.db
     hub.radio.ack = False
+    await db.set_setting("mesh_budget_per_hour", 60)  # each unacked try counts all its sends
     t = await add_target(db, "mesh_dm", {"contact": "abcdef123456"})
     oid = await hub.enqueue(t, "hello")
     for _ in range(5):
@@ -482,3 +483,40 @@ async def test_dashboard_bars_are_the_last_30_results_oldest_first(hub):
     assert bars["A"] == [int(i % 3 != 0) for i in reversed(range(30))]
     assert bars["B"] == [int(i < 5) for i in reversed(range(10))]
     assert bars["No results yet"] == []
+
+
+async def test_critical_alert_goes_first_when_the_budget_is_short(hub):
+    db = hub.db
+    await db.set_setting("mesh_budget_per_hour", 1)
+    t = await add_target(db)
+    await hub.enqueue(t, "normal one", priority=1)
+    await hub.enqueue(t, "critical one", priority=3)
+    await hub.process_outbox()
+    assert [s[2] for s in hub.radio.sent] == ["critical one"]
+
+
+async def test_unacked_dm_counts_every_attempt(hub):
+    db = hub.db
+    hub.radio.ack = False
+    await db.set_setting("mesh_budget_per_hour", 60)
+    t = await add_target(db, "mesh_dm", {"contact": "abcdef123456"})
+    await hub.enqueue(t, "hello")
+    await hub.process_outbox()
+    n, _first = await hub._mesh_sent_last_hour()
+    assert n == hub.radio.dm_attempts > 1
+
+
+async def test_replies_have_their_own_allowance(hub):
+    db = hub.db
+    await db.set_setting("mesh_budget_per_hour", 1)
+    await db.execute(
+        "INSERT INTO mesh_messages(ts, direction, kind, sender, text, purpose) "
+        "VALUES(?, 'out', 'chan', 'MeshHound', 'pong', 'reply')",
+        (time.time(),),
+    )
+    assert (await hub._mesh_sent_last_hour())[0] == 0  # alerts still have their full budget
+    assert (await hub._mesh_sent_last_hour("reply"))[0] == 1
+    t = await add_target(db)
+    await hub.enqueue(t, "alert")
+    await hub.process_outbox()
+    assert [s[2] for s in hub.radio.sent] == ["alert"]

@@ -41,6 +41,7 @@ async def fail_until_done(hub, oid, rounds=30):  # noqa: F811
 async def test_outbox_honours_max_tries(hub, tries):  # noqa: F811
     hub.radio.ack = False
     await hub.db.set_setting("outbox_max_tries", tries)
+    await hub.db.set_setting("mesh_budget_per_hour", 60)  # each unacked try counts all its sends
     t = await add_target(hub.db, "mesh_dm", {"contact": "abcdef123456"})
     row = await fail_until_done(hub, await hub.enqueue(t, "hello"))
     assert row["status"] == "failed" and row["attempts"] == tries

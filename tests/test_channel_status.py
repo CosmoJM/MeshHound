@@ -88,12 +88,13 @@ async def test_hourly_budget_applies(hub, fake):  # noqa: F811
     await setup_channels(hub, fake)
     await hub.db.set_setting("mesh_budget_per_hour", 1)
     await hub.db.execute(
-        "INSERT INTO mesh_messages(ts, direction, kind, sender, text) VALUES(?, 'out', 'chan', 'MeshHound', 'x')",
+        "INSERT INTO mesh_messages(ts, direction, kind, sender, text, purpose) "
+        "VALUES(?, 'out', 'chan', 'MeshHound', 'x', 'reply')",
         (time.time(),),
     )
     assert await ask(hub, fake, 1) == []
     log = await hub.db.one("SELECT text, level FROM events ORDER BY id DESC LIMIT 1")
-    assert "hourly mesh budget used" in log["text"] and log["level"] == "warn"
+    assert "hourly allowance for replies used" in log["text"] and log["level"] == "warn"
 
 
 @pytest.mark.parametrize("on", [True, False])

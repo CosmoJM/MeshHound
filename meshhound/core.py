@@ -307,13 +307,20 @@ class Change:
 
 
 async def enqueue(
-    db: DB, target_id: int, body: str, title: str | None = None, status: str = "queued", link: str | None = None
+    db: DB,
+    target_id: int,
+    body: str,
+    title: str | None = None,
+    status: str = "queued",
+    link: str | None = None,
+    priority: int = 1,
 ) -> int:
     """Add a message to the outbox. The Hub's worker sends it (at once if woken, else within 5 s). `link`: the page
-    a browser push notification opens ("/monitors/3")."""
+    a browser push notification opens ("/monitors/3"). `priority`: CRIT_ORDER of the most critical change in it;
+    higher goes first, so a critical alert never waits behind others for the hourly mesh budget."""
     return await db.execute(
-        "INSERT INTO outbox(target_id, created, title, body, status, next_try, link) VALUES(?,?,?,?,?,?,?)",
-        (target_id, time.time(), title, body, status, time.time(), link),
+        "INSERT INTO outbox(target_id, created, title, body, status, next_try, link, priority) VALUES(?,?,?,?,?,?,?,?)",
+        (target_id, time.time(), title, body, status, time.time(), link, priority),
     )
 
 
@@ -992,16 +999,19 @@ class Hub:
             if not sel:
                 continue
             ctx = alert_context(alert_list(sel, mons, tz), s["instance_name"], prefix)
+            prio = max(CRIT_ORDER.get(c.criticality, 1) for c in sel)
             if t["kind"] in MESH_KINDS:
                 if t["mode"] == "outage_only" and not (outage or internet_change):
                     continue
                 body = mesh_text(sel, prefix, int(s["mesh_max_bytes"]))
-                await self.enqueue(t["id"], (await self._templated(t, ctx, None, body, s))[1])
+                await self.enqueue(t["id"], (await self._templated(t, ctx, None, body, s))[1], priority=prio)
             else:
                 title, body = long_text(sel)
                 title, body = await self._templated(t, ctx, f"{s['instance_name']}: {title}", body, s)
                 link = f"/monitors/{sel[0].monitor_id}" if len(sel) == 1 else "/"
-                await self.enqueue(t["id"], body, title=title, status="held" if outage else "queued", link=link)
+                await self.enqueue(
+                    t["id"], body, title=title, status="held" if outage else "queued", link=link, priority=prio
+                )
 
     async def _templated(self, t: dict, ctx: dict, title: str | None, body: str, s: dict) -> tuple[str | None, str]:
         """The target's templates over the built-in text; a template that fails is logged and the built-in text sent."""
@@ -1061,9 +1071,15 @@ class Hub:
         return queued
 
     async def enqueue(
-        self, target_id: int, body: str, title: str | None = None, status: str = "queued", link: str | None = None
+        self,
+        target_id: int,
+        body: str,
+        title: str | None = None,
+        status: str = "queued",
+        link: str | None = None,
+        priority: int = 1,
     ) -> int:
-        oid = await enqueue(self.db, target_id, body, title, status, link)
+        oid = await enqueue(self.db, target_id, body, title, status, link, priority)
         self._enqueued += 1
         self._outbox_wake.set()
         return oid
@@ -1148,17 +1164,24 @@ class Hub:
         return len(targets)
 
     # --- outbox worker -------------------------------------------------------
-    async def _mesh_sent_last_hour(self) -> tuple[int, float | None]:
+    REPLY_BUDGET = 10  # command and !status replies an hour: their own allowance, so they never hold up alerts
+
+    async def _mesh_sent_last_hour(self, purpose: str = "") -> tuple[int, float | None]:
+        """Transmissions MeshHound made in the last hour, and when the oldest was. Alerts and radio actions share
+        the hourly budget; command replies (`purpose="reply"`) have their own. A DM nobody acked counts as many
+        times as it was sent."""
+        reply = "=" if purpose == "reply" else "!="
         row = await self.db.one(
-            "SELECT COUNT(*) n, MIN(ts) first FROM mesh_messages WHERE direction='out' "
-            "AND sender='MeshHound' AND ts > ?",
+            "SELECT COALESCE(SUM(cost), 0) n, MIN(ts) first FROM mesh_messages WHERE direction='out' "
+            f"AND sender='MeshHound' AND purpose {reply} 'reply' AND ts > ?",  # nosec B608  # one of two fixed strings
             (time.time() - 3600,),
         )
         return row["n"], row["first"]
 
-    async def _log_tx(self, kind: str, cfg: dict, text: str, status: str) -> None:
+    async def _log_tx(self, kind: str, cfg: dict, text: str, status: str, cost: int = 1, purpose: str = "") -> None:
         await self.db.execute(
-            "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status) VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO mesh_messages(ts, direction, kind, channel_idx, peer, sender, text, status, cost, purpose) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
                 time.time(),
                 "out",
@@ -1168,6 +1191,8 @@ class Hub:
                 "MeshHound",
                 text,
                 status,
+                cost,
+                purpose,
             ),
         )
 
@@ -1202,7 +1227,7 @@ class Hub:
             await self.release_held()
         rows = await self.db.all(
             "SELECT o.*, t.kind, t.config tconfig, t.name tname FROM outbox o JOIN targets t ON t.id=o.target_id "
-            "WHERE o.status='queued' AND o.next_try<=? ORDER BY o.id LIMIT 20",
+            "WHERE o.status='queued' AND o.next_try<=? ORDER BY o.priority DESC, o.id LIMIT 20",
             (now,),
         )
         budget = int(await self.db.get_setting("mesh_budget_per_hour") or 10)
@@ -1230,18 +1255,25 @@ class Hub:
                     )
                     continue
                 await self._claim(o)
+                cost = 1
                 try:
                     if o["kind"] == "mesh_channel" and (changed := self._channel_changed(cfg)):
-                        ok, info = False, changed
+                        ok, info, cost = False, changed, 0  # nothing went on air
                     elif o["kind"] == "mesh_channel":
                         ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
                     else:
                         ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"], attempts=dm_attempts)
+                        cost = 1 if ok else dm_attempts  # unacked: every attempt went on air (the later ones flood)
                 except Exception as e:
                     ok, info = False, plain.explain(e)
-                await self._log_tx(
-                    "chan" if o["kind"] == "mesh_channel" else "dm", cfg, o["body"], info if ok else "failed: " + info
-                )
+                if cost:
+                    await self._log_tx(
+                        "chan" if o["kind"] == "mesh_channel" else "dm",
+                        cfg,
+                        o["body"],
+                        info if ok else "failed: " + info,
+                        cost=cost,
+                    )
                 if ok:
                     await self._finish(o, "acked" if info == "acked" else "sent")
                 else:
@@ -1432,9 +1464,9 @@ class Hub:
             await self._channel_status(msg)
 
     async def _status_budget_left(self, s: dict, where: str) -> bool:
-        n, _ = await self._mesh_sent_last_hour()
-        if n >= int(s.get("mesh_budget_per_hour") or 10):
-            await self.db.log("mesh", f"!status {where} ignored: hourly mesh budget used", "warn")
+        n, _ = await self._mesh_sent_last_hour("reply")
+        if n >= min(self.REPLY_BUDGET, int(s.get("mesh_budget_per_hour") or 10)):
+            await self.db.log("mesh", f"!status {where} ignored: hourly allowance for replies used", "warn")
             return False
         return True
 
@@ -1458,7 +1490,7 @@ class Hub:
             if abs(now - sent) > self.COMMAND_MAX_AGE:
                 return f"sent {round(abs(now - sent) / 60)} min ago by its clock (old, or replayed)"
             seen = (msg.get("peer") or msg.get("sender") or "", int(sent), text)
-            if seen in self._seen_cmds:
+            if msg.get("kind") == "dm" and seen in self._seen_cmds:  # channels have their own 5-minute gap
                 return "a repeat of one already answered"
             self._seen_cmds[seen] = now
         return ""
@@ -1495,7 +1527,7 @@ class Hub:
             return
         reply = fit_bytes(reply, int(s["mesh_max_bytes"]))
         ok, info = await self.radio.send_dm(peer, reply)
-        await self._log_tx("dm", {"contact": peer}, reply, info if ok else "failed: " + info)
+        await self._log_tx("dm", {"contact": peer}, reply, info if ok else "failed: " + info, purpose="reply")
 
     async def _monitor_named(self, name: str) -> dict | None:
         """A monitor by its name (any case), or by the start of exactly one name."""
@@ -1515,7 +1547,7 @@ class Hub:
                 return
             line = await self.status_line(int(s["mesh_max_bytes"]))
             ok, info = await self.radio.send_dm(peer, line)
-            await self._log_tx("dm", {"contact": peer}, line, info if ok else "failed: " + info)
+            await self._log_tx("dm", {"contact": peer}, line, info if ok else "failed: " + info, purpose="reply")
 
     async def _channel_status(self, msg: dict) -> None:
         """Answer !status on a private channel that MeshHound already sends alerts to, at most every few minutes."""
@@ -1540,7 +1572,7 @@ class Hub:
         self._chan_status_at[idx] = time.monotonic()
         line = await self.status_line(int(s["mesh_max_bytes"]))
         ok, info = await self.radio.send_channel(idx, line)
-        await self._log_tx("chan", {"channel_idx": idx}, line, info if ok else "failed: " + info)
+        await self._log_tx("chan", {"channel_idx": idx}, line, info if ok else "failed: " + info, purpose="reply")
 
     async def status_line(self, limit: int = 130) -> str:
         rows = await self.db.all(

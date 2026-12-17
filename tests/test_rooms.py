@@ -167,3 +167,23 @@ def test_saved_room_passwords_stay_out_of_the_export(client):  # noqa: F811
     doc = yaml.safe_load(client.get("/settings/export?secrets=on").text)
     assert "room_passwords" not in doc["settings"]
     assert not re.search(r"enc:v1:", client.get("/settings/export?secrets=on").text)
+
+
+def test_chat_has_an_hourly_limit(client, monkeypatch):  # noqa: F811
+    setup_admin(client)
+    radio = with_contacts(client, monkeypatch)
+    sent = []
+
+    async def send_channel(idx, text):
+        sent.append(text)
+        return True, "sent"
+
+    monkeypatch.setattr(radio, "send_channel", send_channel)
+    from meshhound.web.app import CHAT_PER_HOUR
+
+    t = csrf(client.get("/chat").text)
+    for i in range(CHAT_PER_HOUR):
+        client.post("/chat/send", data={"csrf": t, "c": "chan:0", "text": f"hi {i}"})
+    r = client.post("/chat/send", data={"csrf": t, "c": "chan:0", "text": "one too many"})
+    assert "chat messages went out this hour already" in r.text
+    assert len(sent) == CHAT_PER_HOUR and "one too many" not in sent

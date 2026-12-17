@@ -181,6 +181,14 @@ MIGRATIONS: list[str] = [
         pubkey TEXT NOT NULL, prefix TEXT NOT NULL, snr REAL, secs_ago INTEGER, asked REAL NOT NULL,
         PRIMARY KEY (pubkey, prefix)) WITHOUT ROWID;
     """,
+    # 18: the mesh budget counts transmissions (a DM nobody acked was sent several times) and keeps command replies
+    # apart; critical alerts are sent first
+    """
+    ALTER TABLE mesh_messages ADD COLUMN cost INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE mesh_messages ADD COLUMN purpose TEXT NOT NULL DEFAULT '';
+    ALTER TABLE outbox ADD COLUMN priority INTEGER NOT NULL DEFAULT 1;
+    CREATE INDEX outbox_due ON outbox(status, priority, id);
+    """,
 ]
 
 DEFAULT_SETTINGS: dict[str, Any] = {
