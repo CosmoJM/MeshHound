@@ -1,6 +1,7 @@
 """Mesh input isn't trusted blindly: forged adverts, replayed or repeated commands, room posts, short allow-lists."""
 
 import asyncio
+import json
 import time
 
 from meshhound.core import Hub
@@ -8,6 +9,7 @@ from tests.fakeradio import fake_key
 from tests.test_ack_mute import ask, trusted
 from tests.test_core import add_monitor, mon
 from tests.test_radio import fake, hub  # noqa: F401
+from tests.test_web import client, csrf, setup_admin  # noqa: F401
 
 
 async def node_row(h, key):
@@ -71,3 +73,38 @@ def test_the_allow_list_needs_real_keys():
     assert t(None, s, "a1b2c3d4e5f6") and t(None, s, "a1b2c3d4e5f6aabb")
     assert not t(None, s, "a1b2c3d4e5f7") and not t(None, s, "")  # "a" trusts nobody, an empty sender neither
     assert not t(None, s, "a1b2c3")  # a sender prefix too short to tell nodes apart
+
+
+# --- channel targets: never to a public channel by accident, never to whoever owns the slot now ---------------
+
+
+async def test_alerts_wait_when_the_channel_slot_now_holds_another_channel(hub, fake):  # noqa: F811
+    await until(lambda: asyncio.sleep(0, bool(hub.radio.channels)))
+    tid = await hub.db.execute(
+        "INSERT INTO targets(name, kind, config, created) VALUES(?,?,?,?)",
+        ("Alerts", "mesh_channel", json.dumps({"channel_idx": 1, "channel_name": "Alerts"}), time.time()),
+    )
+    fake.set_channel(1, "#town")  # the slot was reused, in the phone app or after a reset
+    await hub.radio.refresh()
+    await hub.enqueue(tid, "MH DOWN: nas.home.lan")
+    await hub.process_outbox()
+    row = await hub.db.one("SELECT status, last_error FROM outbox")
+    assert row["status"] == "queued" and "now holds '#town'" in row["last_error"]
+    assert fake.sent_to_channel(1) == []
+
+
+def test_new_channel_targets_prefer_private_and_public_needs_consent(client):  # noqa: F811
+    setup_admin(client)
+    client.app.state.hub.radio.channels = [
+        {"idx": 0, "name": "Public", "open": True},
+        {"idx": 1, "name": "Alerts", "open": False},
+    ]
+    page = client.get("/alerts").text
+    assert page.index('<option value="1">1: Alerts') < page.index('<option value="0">0: Public (public')
+    data = {"csrf": csrf(page), "kind": "mesh_channel", "name": "Ops", "channel_idx": "0"}
+    r = client.post("/targets/new", data=data, follow_redirects=True)
+    assert "is a public channel" in r.text
+    assert client.portal.call(client.app.state.db.all, "SELECT * FROM targets WHERE name='Ops'") == []
+    client.post("/targets/new", data=data | {"public_ok": "on"})
+    t = client.portal.call(client.app.state.db.one, "SELECT config FROM targets WHERE name='Ops'")
+    assert '"public_ok": true' in t["config"] and '"channel_name": "Public"' in t["config"]

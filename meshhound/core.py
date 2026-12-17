@@ -1231,7 +1231,9 @@ class Hub:
                     continue
                 await self._claim(o)
                 try:
-                    if o["kind"] == "mesh_channel":
+                    if o["kind"] == "mesh_channel" and (changed := self._channel_changed(cfg)):
+                        ok, info = False, changed
+                    elif o["kind"] == "mesh_channel":
                         ok, info = await self.radio.send_channel(int(cfg.get("channel_idx", 0)), o["body"])
                     else:
                         ok, info = await self.radio.send_dm(cfg.get("contact", ""), o["body"], attempts=dm_attempts)
@@ -1285,6 +1287,24 @@ class Hub:
         )
         if status in ("failed", "dropped"):
             await self.db.log("delivery", f"{o['tname']}: {status} ({err})", "warn")
+
+    def _channel_changed(self, cfg: dict) -> str:
+        """Why a channel target must not send now ('' if it may): its slot holds another channel than the one saved,
+        or a public one it wasn't saved for. Alerts often name hosts; they must never leak to whoever owns the slot
+        now. Unknown (radio info not read yet, or a target saved before this check): sent as before."""
+        idx = int(cfg.get("channel_idx", 0))
+        chans = getattr(self.radio, "channels", None) or []
+        if not chans:
+            return ""
+        now = next((c for c in chans if c["idx"] == idx), None)
+        saved = cfg.get("channel_name")
+        if now is None:
+            return f"channel slot {idx} is empty now: check the alert target"
+        if saved and now["name"] != saved:
+            return f"channel slot {idx} now holds '{now['name']}', not '{saved}': check the alert target"
+        if now.get("open") and not cfg.get("public_ok"):
+            return f"channel slot {idx} ('{now['name']}') is public: check the alert target"
+        return ""
 
     async def _retry(self, o: dict, err: str) -> None:
         attempts = o["attempts"] + 1

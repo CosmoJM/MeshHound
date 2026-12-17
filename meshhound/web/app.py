@@ -1155,6 +1155,30 @@ def create_app(
                 cfg = {"channel_idx": int(f.get("channel_idx") or 0)}
             except ValueError:
                 return go(back, _("Pick a channel."))
+            chan = next((c for c in hub_(request).radio.channels if c["idx"] == cfg["channel_idx"]), None)
+            old = (
+                loads((await db.one("SELECT config FROM targets WHERE id=?", (tid,)) or {}).get("config"))
+                if tid
+                else {}
+            )
+            if chan is not None:
+                cfg["channel_name"] = chan["name"]  # checked before each send: a reused slot never gets alerts
+                public_ok = f.get("public_ok") == "on" or (
+                    old.get("public_ok") and old.get("channel_idx") == chan["idx"]
+                )
+                if chan["open"] and not public_ok:
+                    return go(
+                        back,
+                        _(
+                            "Not saved: %(name)s is a public channel, so everyone in range would read your alerts. "
+                            "Pick a private channel, or tick the box to say you understand.",
+                            name=chan["name"],
+                        ),
+                    )
+                if chan["open"]:
+                    cfg["public_ok"] = True
+            elif old.get("channel_idx") == cfg["channel_idx"]:  # radio offline: keep what was checked before
+                cfg |= {k: old[k] for k in ("channel_name", "public_ok") if k in old}
         elif kind == "mesh_dm":
             c = (f.get("contact") or "").strip().lower()
             if len(c) < 12:

@@ -3,7 +3,8 @@
   <label for="new-kind">{{ _("Kind") }}</label><select id="new-kind" name="kind" data-target-kind>{% for k in kinds or TARGET_KINDS %}<option value="{{ k }}">{{ _(TARGET_KINDS[k]) }}</option>{% endfor %}</select>
   <label for="new-name">{{ _("Name") }}</label><input id="new-name" name="name" placeholder="{{ _("e.g. Family channel, Mom's phone") }}">
   <div data-kind="mesh_channel"><label for="new-channel_idx">{{ _("Channel") }}</label>
-    <select id="new-channel_idx" name="channel_idx">{% for c in channels %}<option value="{{ c.idx }}">{{ c.idx }}: {{ c.name }}</option>{% endfor %}</select>
+    <select id="new-channel_idx" name="channel_idx">{% for c in channels|sort(attribute="open") %}<option value="{{ c.idx }}">{{ c.idx }}: {{ c.name }}{% if c.open %} ({{ _("public: everyone in range can read it") }}){% endif %}</option>{% endfor %}</select>
+    {% if channels|selectattr("open")|list %}<label><input type="checkbox" name="public_ok"> {{ _("I understand: if I pick a public or #hashtag channel, everyone in range reads these alerts") }}</label>{% endif %}
     <div class="help">{% if not channels %}{{ _("Connect the radio first.") }} {% endif %}{% trans %}Use a <b>private</b> channel (make one on the <a href="{{ root }}/radio">Radio</a> page). Don't send alerts to Public or #hashtag channels: everyone in range sees them.{% endtrans %}</div></div>
   <div data-kind="mesh_dm"><label for="new-contact">{{ _("Contact") }}</label>
     <select id="new-contact" name="contact">{% for c in contacts if c.type == 1 %}<option value="{{ c.key }}">{{ c.name }}</option>{% endfor %}</select>
