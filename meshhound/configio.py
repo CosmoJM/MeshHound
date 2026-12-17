@@ -149,17 +149,28 @@ def parse(raw: bytes | str) -> dict:
     return doc
 
 
-async def import_config(db: DB, doc: dict) -> list[int]:
-    """Add the file's monitors (skipping names already here) and targets, and apply its settings. Returns the new
-    monitor ids, for the caller to start. KeyError/TypeError/ValueError/AttributeError on a damaged file."""
+# settings an import never changes: security switches and who may command MeshHound are set by hand, in the app
+IMPORT_SKIPS = {"radio", "webhook_token", "setup_step", "instance_id", "device_secret"}
+
+
+async def import_config(db: DB, doc: dict, skipped: list[str] | None = None) -> list[int]:
+    """Add the file's monitors (skipping names already here) and targets (skipping ones already here), and apply its
+    settings, each checked as the app and meshhound.yaml check them. Returns the new monitor ids, for the caller to
+    start; settings left out are added to `skipped`. KeyError/TypeError/ValueError/AttributeError on a damaged file."""
+    from .configfile import FILE_SETTINGS, TARGET_FIELDS, _setting
+    from .monitors import clean_config
+
+    skipped = [] if skipped is None else skipped
     existing = {r["name"] for r in await db.all("SELECT name FROM monitors")}
     idmap = {}
     for m in doc.get("monitors") or []:
         if m.get("type") not in TYPES or m.get("name") in existing:
             continue
-        cfg = dict(m.get("config") or {})
+        raw = dict(m.get("config") or {})
+        cfg = clean_config(m["type"], raw)  # the same checks as the form: unknown keys dropped, values typed
         for name in secret_fields(m["type"]):
-            cfg[name] = db.vault.seal(str(cfg[name])) if cfg.get(name) else ""
+            cfg[name] = db.vault.seal(str(raw[name])) if raw.get(name) else ""
+        interval, retries, timeout = timing(m["type"], m)
         new_id = await db.execute(
             "INSERT INTO monitors(name, type, config, interval, retries, timeout, criticality, tags, paused, "
             "push_token, created, position) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -167,12 +178,12 @@ async def import_config(db: DB, doc: dict) -> list[int]:
                 m["name"],
                 m["type"],
                 json.dumps(cfg),
-                int(m.get("interval") or 60),
-                int(m.get("retries") or 0),
-                float(m.get("timeout") or 10),
-                m.get("criticality") or "normal",
-                m.get("tags") or "",
-                int(m.get("paused") or 0),
+                interval,
+                retries,
+                timeout,
+                criticality(m.get("criticality")),
+                str(m.get("tags") or "")[:200],
+                int(bool(m.get("paused"))),
                 secrets.token_urlsafe(16) if m["type"] == "push" else None,
                 time.time(),
                 int(m["position"]) if str(m.get("position", "")).isdigit() else 0,  # the Status page order
@@ -183,9 +194,14 @@ async def import_config(db: DB, doc: dict) -> list[int]:
         if old_dep in idmap:
             await db.execute("UPDATE monitors SET depends_on=? WHERE id=?", (idmap[old_dep][0], new_id))
     tmap: dict[Any, int] = {}  # exported target id -> new id, for the on-call list
+    have = {
+        (r["name"], r["kind"]): r["id"] for r in await db.all("SELECT id, name, kind FROM targets WHERE owner IS NULL")
+    }
     for t in doc.get("targets") or []:
-        if t.get("kind") in TARGET_KINDS:
-            cfg = dict(t.get("config") or {})
+        if t.get("kind") in TARGET_KINDS and (t.get("name") or t["kind"], t["kind"]) in have:
+            tmap[t.get("id")] = have[(t.get("name") or t["kind"], t["kind"])]  # imported before: not added again
+        elif t.get("kind") in TARGET_KINDS:
+            cfg = {k: v for k, v in dict(t.get("config") or {}).items() if k in TARGET_FIELDS.get(t["kind"], ())}
             enabled = int(t.get("enabled", 1))
             if t["kind"] == "apprise":
                 cfg["url"] = db.vault.seal(str(cfg.get("url") or ""))
@@ -197,16 +213,25 @@ async def import_config(db: DB, doc: dict) -> list[int]:
                     t["kind"],
                     json.dumps(cfg),
                     enabled,
-                    t.get("min_criticality") or "normal",
-                    t.get("mode") or "always",
+                    criticality(t.get("min_criticality")),
+                    t.get("mode") if t.get("mode") in TARGET_MODES else "always",
                     time.time(),
                 ),
             )
     for k, v in (doc.get("settings") or {}).items():
-        if k == "escalation_targets":
-            v = [tmap[i] for i in v or [] if i in tmap]  # targets are added anew, with new ids
-        if k == "mqtt" and isinstance(v, dict):
-            v = DEFAULT_SETTINGS["mqtt"] | v | {"password": db.vault.seal(str(v.get("password") or ""))}
-        if k in DEFAULT_SETTINGS and k not in ("radio", "webhook_token", "setup_step", "instance_id"):
-            await db.set_setting(k, v)
+        if k in FILE_SETTINGS:
+            await db.set_setting(k, _setting(k, v))  # ConfigError (a ValueError) names the setting and its range
+        elif k == "escalation_targets" and isinstance(v, list):
+            await db.set_setting(k, [tmap[i] for i in v if i in tmap])  # targets have new ids here
+        elif k == "mqtt" and isinstance(v, dict):
+            old = await db.get_setting("mqtt") or {}
+            pw = db.vault.seal(str(v["password"])) if v.get("password") else old.get("password", "")  # kept if blank
+            known = {
+                x: v[x]
+                for x in DEFAULT_SETTINGS["mqtt"]
+                if x in v and isinstance(v[x], type(DEFAULT_SETTINGS["mqtt"][x]))
+            }
+            await db.set_setting(k, DEFAULT_SETTINGS["mqtt"] | old | known | {"password": pw})
+        elif k not in IMPORT_SKIPS:
+            skipped.append(k)  # security switches and anything else: set by hand in the app
     return [new_id for new_id, _ in idmap.values()]

@@ -2184,8 +2184,9 @@ def create_app(
         except ValueError as e:
             return go("/settings", str(e))
         db, hub = db_(request), hub_(request)
+        skipped: list[str] = []
         try:
-            new_ids = await configio.import_config(db, doc)
+            new_ids = await configio.import_config(db, doc, skipped)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             return go(
                 "/settings",
@@ -2199,7 +2200,13 @@ def create_app(
         await hub.reload_maintenance()
         await hub.mqtt.configure()
         await db.log("admin", f"{u['username']} imported a config file ({len(new_ids)} monitors)")
-        return go("/settings", _("Imported %(n)s monitor(s).", n=len(new_ids)) + " " + _(configio.IMPORT_NOTE))
+        note = _(configio.IMPORT_NOTE)
+        if skipped:
+            note += " " + _(
+                "These settings weren't imported; set them here if you want them: %(names)s.",
+                names=", ".join(sorted(skipped)),
+            )
+        return go("/settings", _("Imported %(n)s monitor(s).", n=len(new_ids)) + " " + note)
 
     @app.post("/api/local/reload", include_in_schema=False)
     async def api_local_reload(request: Request):
