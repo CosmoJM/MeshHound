@@ -62,6 +62,8 @@ from .rootpath import RootPathMiddleware, app_path, root_of
 HERE = os.path.dirname(__file__)
 log = logging.getLogger("meshhound.web")
 COOKIE = "mh_session"
+DEVICE = "mh_device"  # set at login; see auth.device_mark
+PERSONAL_TEST_GAP = 60.0  # seconds between two tests of one account's personal target
 PENDING = "mh_pending"  # the login waiting for its two-step code (T-313)
 TWO_STEP_FREE = (
     "/account",
@@ -265,6 +267,7 @@ def create_app(
     app.state.tls_fingerprint = tls_fingerprint
     app.state.local_token = local_token
     app.state.bg = set()  # config re-applies started by SIGHUP
+    app.state.personal_tests = {}  # user id -> when they last sent a test to their personal target
     app.state.start_hub = start_hub
     app.state.language = i18n.DEFAULT  # the `language` setting, read when the app starts (one per instance)
     app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
@@ -422,7 +425,9 @@ def create_app(
         await db.log("auth", f"admin account '{f.get('username')}' created")
         await db.set_setting("setup_step", "radio")
         r = go("/setup/radio", _("Welcome! A few quick steps to finish setting up. Skip any of them."))
-        return logged_in(request, r, await auth.new_session(db, uid, *client_info(request)))
+        return await logged_in(
+            request, r, await auth.new_session(db, uid, *client_info(request)), f.get("username", "").strip()
+        )
 
     @app.get("/login", response_class=HTMLResponse)
     async def login_page(request: Request):
@@ -438,7 +443,8 @@ def create_app(
         f = await form(request, None)
         ip = request.client.host if request.client else "?"  # the real client behind a trusted proxy (T-210)
         name = str(f.get("username", ""))
-        wait = await auth.login_wait(db, ip, name)
+        known = request.cookies.get(DEVICE) == await auth.device_mark(db, name)
+        wait = await auth.login_wait(db, ip, name, known)
         if wait:
             minutes = max(1, round(wait / 60))
             return page(
@@ -479,12 +485,14 @@ def create_app(
             )
             return r
         await auth.login_succeeded(db, ip, name)
-        return logged_in(request, go(nxt), await auth.new_session(db, u["id"], *client_info(request)))
+        return await logged_in(request, go(nxt), await auth.new_session(db, u["id"], *client_info(request)), name)
 
-    def logged_in(request: Request, r: Response, token: str) -> Response:
+    async def logged_in(request: Request, r: Response, token: str, username: str) -> Response:
         r.set_cookie(
             COOKIE, token, max_age=auth.SESSION_DAYS * 86400, httponly=True, samesite="lax", secure=is_https(request)
         )
+        mark = await auth.device_mark(db_(request), username)  # this browser may log in even while the name is locked
+        r.set_cookie(DEVICE, mark, max_age=365 * 86400, httponly=True, samesite="lax", secure=is_https(request))
         return r
 
     @app.get("/login/code", response_class=HTMLResponse)
@@ -503,7 +511,8 @@ def create_app(
         if p is None:
             return go("/login", _("Log in again: the code wasn't entered within 5 minutes."))
         ip = request.client.host if request.client else "?"
-        wait = await auth.login_wait(db, ip, p["username"])
+        known = request.cookies.get(DEVICE) == await auth.device_mark(db, p["username"])
+        wait = await auth.login_wait(db, ip, p["username"], known)
         if wait:
             minutes = max(1, round(wait / 60))
             error = ngettext(
@@ -521,7 +530,9 @@ def create_app(
         if used == "recovery":
             left = len(json.loads((await db.one("SELECT recovery FROM users WHERE id=?", (p["id"],)))["recovery"]))
             await db.log("auth", f"{p['username']} logged in with a recovery code ({left} left)", "warn")
-        r = logged_in(request, go(p["next"]), await auth.new_session(db, p["id"], *client_info(request)))
+        r = await logged_in(
+            request, go(p["next"]), await auth.new_session(db, p["id"], *client_info(request)), p["username"]
+        )
         r.delete_cookie(PENDING)
         return r
 
@@ -1888,8 +1899,8 @@ def create_app(
         if do not in ("start", "off", "codes"):
             raise HTTPException(400)
         full = await db.one("SELECT username FROM users WHERE id=?", (u["id"],))
-        if not await auth.authenticate(db, full["username"], f.get("current", "")):
-            return go("/account#two-step", _("Your current password is wrong."))
+        if err := await wrong_current(request, u, full["username"], f.get("current", "")):
+            return err
         if do == "start":
             return await account_view(request, u, setup=setup_info(await auth.start_two_step(db, u["id"]), u))
         if do == "codes":
@@ -1918,6 +1929,16 @@ def create_app(
             await db.log("account", f"{u['username']} removed their personal alert target")
             return go("/account#notify", _("Removed."))
         if f.get("do") == "test" and mine:
+            last = app.state.personal_tests.get(u["id"], 0.0)
+            if time.monotonic() - last < PERSONAL_TEST_GAP:
+                return go("/account#notify", _("A test was just sent: wait a minute before the next one."))
+            app.state.personal_tests[u["id"]] = time.monotonic()
+            t = await db.one("SELECT kind, config FROM targets WHERE id=?", (mine["id"],))
+            if u["role"] != "admin" and t["kind"] == "apprise":
+                from .. import notify
+
+                if await notify.private_host(db.vault.open(loads(t["config"]).get("url", ""))):
+                    return go("/account#notify", _("Your personal target is on this network: save an internet one."))
             await hub_(request).send_test(mine["id"])
             return go("/account#notify", _("Test queued."))
         if f.get("do") != "save":
@@ -1938,6 +1959,15 @@ def create_app(
                     _("Enter an Apprise URL that Apprise recognises.")
                     if not why or why == notify.UNKNOWN_URL
                     else _("Couldn't check that URL (%(why)s).", why=why),
+                )
+            if u["role"] != "admin" and (host := await notify.private_host(url)):
+                return go(
+                    "/account#notify",
+                    _(
+                        "%(host)s is on this network: personal alerts can only go to services on the internet. "
+                        "Ask an admin to add it as an alert target instead.",
+                        host=host,
+                    ),
                 )
             kind, cfg = "apprise", {"url": db.vault.seal(url)}
         name = f"{u['username']} (personal)"
@@ -1977,14 +2007,29 @@ def create_app(
             await db.log("auth", f"{u['username']} logged out one of their sessions")
         return go("/account", _("Session logged out.") if n else _("That session had already ended."))
 
+    async def wrong_current(request: Request, u: dict, username: str, password: str) -> Response | None:
+        """None when the current password is right; else where to go. Too many wrong answers end the session, so a
+        borrowed phone or a stolen cookie can't be used to guess the password."""
+        db = db_(request)
+        ok = await auth.current_password_ok(db, u["id"], username, password)
+        if ok:
+            return None
+        if ok is None:
+            await auth.end_session(db, u["token"])
+            await db.log("auth", f"{username}: too many wrong current passwords; logged out", "warn")
+            r = go("/login", _("Too many wrong passwords: log in again."))
+            r.delete_cookie(COOKIE)
+            return r
+        return go("/account", _("Your current password is wrong."))
+
     @app.post("/account")
     async def account_post(request: Request):
         u = await user(request)
         f = await form(request, u)
         db = db_(request)
         full = await db.one("SELECT * FROM users WHERE id=?", (u["id"],))
-        if not await auth.authenticate(db, full["username"], f.get("current", "")):
-            return go("/account", _("Your current password is wrong."))
+        if err := await wrong_current(request, u, full["username"], f.get("current", "")):
+            return err
         if f.get("password") != f.get("password2"):
             return go("/account", _("The new passwords don't match."))
         try:

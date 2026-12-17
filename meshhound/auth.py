@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import hmac
 import json
 import re
 import secrets
@@ -43,20 +45,33 @@ async def create_user(db: DB, username: str, password: str, role: str = "user", 
         raise ValueError("That username is taken.")
     return await db.execute(
         "INSERT INTO users(username, pw_hash, role, can_chat, created) VALUES(?,?,?,?,?)",
-        (username, hash_password(password), role, int(can_chat), time.time()),
+        (username, await _in_thread(hash_password, password), role, int(can_chat), time.time()),
     )
+
+
+_HASHING: dict[asyncio.AbstractEventLoop, asyncio.Semaphore] = {}  # argon2 takes 64 MiB each: two at once at most
+
+
+def _verify(pw_hash: str, password: str) -> bool:
+    try:
+        return _ph.verify(pw_hash, password)
+    except (VerificationError, InvalidHashError):
+        return False
+
+
+async def _in_thread(fn, *args):
+    """Run an argon2 call in a worker thread, so checks, the radio and other pages never wait for it."""
+    sem = _HASHING.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(2))
+    async with sem:
+        return await asyncio.to_thread(fn, *args)
 
 
 async def authenticate(db: DB, username: str, password: str) -> dict | None:
     u = await db.one("SELECT * FROM users WHERE username=?", (username.strip(),))
-    try:
-        _ph.verify(u["pw_hash"] if u else _DUMMY, password)
-    except (VerificationError, InvalidHashError):
-        return None
-    if u is None:
+    if not await _in_thread(_verify, u["pw_hash"] if u else _DUMMY, password) or u is None:
         return None
     if _ph.check_needs_rehash(u["pw_hash"]):
-        await db.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(password), u["id"]))
+        await db.execute("UPDATE users SET pw_hash=? WHERE id=?", (await _in_thread(hash_password, password), u["id"]))
     return u
 
 
@@ -142,14 +157,29 @@ IP_LIMIT, IP_WINDOW = 8, 300
 USER_LIMIT, USER_WINDOW = 10, 900
 
 
+CURRENT_LIMIT = 5  # wrong "current password" answers in USER_WINDOW before the session is ended
+
+
 def _keys(ip: str, username: str) -> list[tuple[str, int, int]]:
     return [(f"ip:{ip}", IP_LIMIT, IP_WINDOW), (f"user:{username.strip().lower()[:40]}", USER_LIMIT, USER_WINDOW)]
 
 
-async def login_wait(db: DB, ip: str, username: str) -> int:
-    """Seconds until this address may try this username again; 0 when it may try now."""
+async def device_mark(db: DB, username: str) -> str:
+    """A browser's proof that this username logged in from it before (the value of a long-lived cookie). Such a
+    browser isn't held up by the username's lock, so guesses from elsewhere can't lock the real user out."""
+    secret = await db.get_setting("device_secret")
+    if not secret:
+        secret = secrets.token_hex(32)
+        await db.set_setting("device_secret", secret)
+    msg = f"device:{username.strip().lower()}".encode()
+    return hmac.new(bytes.fromhex(secret), msg, hashlib.sha256).hexdigest()[:32]
+
+
+async def login_wait(db: DB, ip: str, username: str, known_device: bool = False) -> int:
+    """Seconds until this address may try this username again; 0 when it may try now. A known device is held up
+    only by its own address's failures, never by the username's lock."""
     now, wait = time.time(), 0.0
-    for key, limit, window in _keys(ip, username):
+    for key, limit, window in _keys(ip, username)[: 1 if known_device else 2]:
         rows = await db.all("SELECT ts FROM login_failures WHERE key=? AND ts>? ORDER BY ts", (key, now - window))
         if len(rows) >= limit:
             wait = max(wait, rows[len(rows) - limit]["ts"] + window - now)
@@ -166,6 +196,21 @@ async def login_failed(db: DB, ip: str, username: str) -> bool:
     return row["n"] == limit
 
 
+async def current_password_ok(db: DB, user_id: int, username: str, password: str) -> bool | None:
+    """Check the "current password" asked before account changes. True or False; None when there have been too
+    many wrong answers (CURRENT_LIMIT in USER_WINDOW): the caller ends the session."""
+    key, now = f"current:{user_id}", time.time()
+    if await authenticate(db, username, password):
+        await db.execute("DELETE FROM login_failures WHERE key=?", (key,))
+        return True
+    await db.execute("INSERT INTO login_failures(key, ts) VALUES(?, ?)", (key, now))
+    row = await db.one("SELECT COUNT(*) n FROM login_failures WHERE key=? AND ts>?", (key, now - USER_WINDOW))
+    if row["n"] >= CURRENT_LIMIT:
+        await db.execute("DELETE FROM login_failures WHERE key=?", (key,))
+        return None
+    return False
+
+
 async def login_succeeded(db: DB, ip: str, username: str) -> None:
     for key, _, _ in _keys(ip, username):
         await db.execute("DELETE FROM login_failures WHERE key=?", (key,))
@@ -175,7 +220,7 @@ async def set_password(db: DB, user_id: int, password: str) -> None:
     err = check_password_strength(password)
     if err:
         raise ValueError(err)
-    await db.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(password), user_id))
+    await db.execute("UPDATE users SET pw_hash=? WHERE id=?", (await _in_thread(hash_password, password), user_id))
     await db.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
     u = await db.one("SELECT username FROM users WHERE id=?", (user_id,))
     if u:  # a new password also lifts a lockout (reset-password is the way back in)

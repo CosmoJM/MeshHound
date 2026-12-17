@@ -310,3 +310,20 @@ async def test_upgrade_from_v0_1_1(tmp_path, monkeypatch):
         await new.execute("DELETE FROM users")  # personal targets go with their owner
     finally:
         await new.close()
+
+
+def test_a_non_admin_personal_target_cant_reach_this_network(client, monkeypatch):
+    from meshhound import auth
+
+    async def check_url(url):
+        return True, ""
+
+    monkeypatch.setattr(notify, "check_url", check_url)
+    client.portal.call(auth.create_user, client.app.state.db, "viewer", "correct horse", "user")
+    client.cookies.clear()
+    client.post("/login", data={"username": "viewer", "password": "correct horse"})
+    t = csrf(client.get("/account").text)
+    for url in ("json://127.0.0.1:8123/api/services/lock/unlock", "form://192.168.1.1/apply.cgi"):
+        r = client.post("/account/notify", data={"csrf": t, "do": "save", "kind": "apprise", "url": url})
+        assert "is on this network" in r.text
+    assert client.portal.call(client.app.state.db.all, "SELECT * FROM targets") == []

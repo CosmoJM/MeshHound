@@ -75,6 +75,33 @@ def _handle(req: dict) -> dict:
     return {"ok": ok, "info": "sent" if ok else "service refused the message"}
 
 
+async def private_host(url: str) -> str | None:
+    """The host of an Apprise URL when it is this machine or on a private network, else None.
+
+    Personal targets of non-admin accounts may only reach the internet: otherwise any account could make this box
+    send requests (json://, form://, mqtt://...) into the LAN. A host that can't be resolved (a bot token in
+    tgram://, a service's own API) is left to Apprise."""
+    import ipaddress
+    import socket
+    from urllib.parse import urlsplit
+
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return None
+    if not host:
+        return None
+    try:
+        found = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (OSError, UnicodeError):
+        return None
+    for *_, addr in found:
+        ip = ipaddress.ip_address(str(addr[0]).split("%")[0])
+        if not (getattr(ip, "ipv4_mapped", None) or ip).is_global:
+            return host
+    return None
+
+
 def main() -> None:
     try:
         res = _handle(json.load(sys.stdin))

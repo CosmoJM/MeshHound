@@ -126,3 +126,39 @@ async def test_upgrade_from_v0_1_1_adds_the_table(tmp_path, monkeypatch):
     assert (await new.one("PRAGMA user_version"))["user_version"] == len(dbmod.MIGRATIONS)
     assert await auth.login_wait(new, "192.168.1.9", "admin") == 0
     await new.close()
+
+
+def test_guesses_from_elsewhere_dont_lock_out_a_browser_that_logged_in_before(tmp_path):
+    with TestClient(app(tmp_path)) as c:
+        setup_admin(c)
+        device = c.cookies.get("mh_device")
+        assert device
+        for i in range(auth.USER_LIMIT):
+            try_login(c, "admin", "nope nope", ip=f"192.168.1.{100 + i}")
+        assert "Too many wrong passwords" in try_login(c, "admin", GOOD, ip="192.168.1.200").text  # a new browser
+        c.cookies.clear()
+        c.cookies.set("mh_device", "0" * 32)  # a made-up mark doesn't help
+        r = c.post("/login", data={"username": "admin", "password": GOOD}, headers={"X-Forwarded-For": "10.0.0.6"})
+        assert "Too many wrong passwords" in r.text
+        c.cookies.clear()
+        c.cookies.set("mh_device", device)
+        r = c.post("/login", data={"username": "admin", "password": GOOD}, headers={"X-Forwarded-For": "10.0.0.5"})
+        assert "Too many wrong passwords" not in r.text and "Wrong username" not in r.text  # the admin's browser
+
+
+def test_guessing_the_current_password_ends_the_session(tmp_path):
+    with TestClient(app(tmp_path)) as c:
+        setup_admin(c)
+        for _ in range(auth.CURRENT_LIMIT - 1):
+            page = c.get("/account").text
+            r = c.post(
+                "/account",
+                data={"csrf": csrf(page), "current": "nope nope", "password": "x" * 12, "password2": "x" * 12},
+            )
+            assert "current password is wrong" in r.text
+        page = c.get("/account").text
+        c.post(
+            "/account", data={"csrf": csrf(page), "current": "nope nope", "password": "x" * 12, "password2": "x" * 12}
+        )
+        r = c.get("/account", follow_redirects=False)
+        assert r.status_code == 303 and "/login" in r.headers["location"]  # logged out
