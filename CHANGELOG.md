@@ -1,18 +1,39 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (2026-12-19)
+The first stable release. Highlights since 0.2.0:
+- **The mesh itself:** every node the radio hears, with signal history, an offline map of nodes that advertise a
+  position, and a repeater's neighbours.
+- **Manage the radio from its page:** name, TX power, position, contacts, route discovery, traces, and the radio's own
+  counters; the radio's clock is set on connect when it is clearly wrong. Everything that transmits asks first and
+  counts in the hourly mesh budget.
+- **Security:** sign-in forms sent from other websites are refused, the webhook token is accepted only in its header
+  (**move any `?token=` webhook to the `X-MeshHound-Token` header**), and an open `/metrics` hides monitor names.
+- **Small boards:** ping works on kernels older than 4.3 (UniFi Cloud Key Gen1), and SQLite writes less to SD cards.
+- **Errors in plain words:** the Radio page, check results, alert deliveries and the event log say what went wrong
+  and what to do, instead of showing Python error names.
+- Each version tag now gets a GitHub Release, so the one-line installer installs the latest release, not `main`.
+
+### How it's tested
+Every change runs about 1,900 automated tests on Python 3.11 to 3.14. They drive a simulated MeshCore radio
+over its real protocol, run full sign-up-to-alert flows in a real browser (with accessibility checks on phone and
+desktop, light and dark), install and upgrade MeshHound from scratch on Debian 11, 12 and 13 and Ubuntu 20.04,
+22.04 and 24.04, build the Docker image for amd64, arm64 and armv7, and check against the newest MeshCore library.
+Security scanners (CodeQL, Bandit, pip-audit, ShellCheck) run on every change too. MeshHound also runs day to day
+on a UniFi Cloud Key Gen1 with a Seeed WIO Tracker connected over Bluetooth.
+
+### Reliability and safety
 - The installer says "Updated; your monitors, alerts and settings were kept" after an upgrade, instead of asking
   to finish setup.
 - `install.sh --source` accepts a tarball address without `.tar.gz` (such as a codeload.github.com link).
-
-### Fixes from a large scenario review
 - **The engine keeps going:** an error in one monitor's check, or in sending a batch of alerts, is logged and tried
   again instead of silently stopping that monitor or losing the batch. `/healthz` answers 503 with the reason when the
   database, the outbox or a monitor loop has stopped or fallen behind.
 - **Database:** each upgrade step is all-or-nothing, and a database from a newer MeshHound is refused instead of
   being opened by an older one.
 - **Mesh input is trusted less:** a node's position, name and signal change only from adverts the radio has verified;
-  nodes are matched by key, and a name that several nodes share is refused; a repeater monitor with a password stores the node's key (a name typed on the form is swapped for it).
+  nodes are matched by key, and a name that several nodes share is refused; a repeater monitor with a password
+  stores the node's key (a name typed on the form is swapped for it).
   Mesh commands older than 10 minutes, repeated, or posted in a room are not run. The allow-list keeps only real keys.
 - **Channel alerts:** private channels are listed first; a public channel needs a tick confirming everyone in range
   can read the alerts. If the channel in that slot is removed or replaced on the radio, the alert is held with the
@@ -26,20 +47,6 @@
 - **Mesh airtime:** the hourly mesh budget counts every transmission (a direct message nobody acknowledged counts
   each attempt). Replies to mesh commands have their own allowance of 10 an hour, chat from the web page is limited
   to 30 messages an hour, and critical alerts are sent before others when the budget is short.
-
-## 1.0.0 (2026-12)
-The first stable release. Highlights since 0.2.0:
-- **The mesh itself:** every node the radio hears, with signal history, an offline map of nodes that advertise a
-  position, and a repeater's neighbours.
-- **Manage the radio from its page:** name, TX power, position, contacts, route discovery, traces, and the radio's own
-  counters; the radio's clock is set on connect when it is clearly wrong. Everything that transmits asks first and
-  counts in the hourly mesh budget.
-- **Security:** sign-in forms sent from other websites are refused, the webhook token is accepted only in its header
-  (**move any `?token=` webhook to the `X-MeshHound-Token` header**), and an open `/metrics` hides monitor names.
-- **Small boards:** ping works on kernels older than 4.3 (UniFi Cloud Key Gen1), and SQLite writes less to SD cards.
-- **Errors in plain words:** the Radio page, check results, alert deliveries and the event log say what went wrong
-  and what to do, instead of showing Python error names.
-- Each version tag now gets a GitHub Release, so the one-line installer installs the latest release, not `main`.
 
 ### Security
 - Sign-in, two-step code and first-admin forms sent by a page on another website are refused (login CSRF), using the
