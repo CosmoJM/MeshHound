@@ -1,5 +1,5 @@
 # The add-on starts from the released MeshHound image (multi-arch), at the same version as config.yaml.
 build_from:
-  aarch64: ghcr.io/cosmojm/meshhound:1.0.0
-  amd64: ghcr.io/cosmojm/meshhound:1.0.0
-  armv7: ghcr.io/cosmojm/meshhound:1.0.0
+  aarch64: ghcr.io/cosmojm/meshhound:1.0.1
+  amd64: ghcr.io/cosmojm/meshhound:1.0.1
+  armv7: ghcr.io/cosmojm/meshhound:1.0.1

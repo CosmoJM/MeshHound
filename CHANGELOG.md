@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 (2026-12-21)
+A small update.
+- **Cleaner logo:** the app icon, the browser-tab icon and the banner no longer have a thin white edge around
+  their rounded corners.
+- **Library updates:** FastAPI 0.168.3, python-multipart 0.0.36, opentelemetry-api 1.46.2 and platformdirs 4.16.0.
+- A test that could fail when its network port was already in use now picks another port.
+
 ## 1.0.0 (2026-12-19)
 The first stable release. Highlights since 0.2.0:
 - **The mesh itself:** every node the radio hears, with signal history, an offline map of nodes that advertise a

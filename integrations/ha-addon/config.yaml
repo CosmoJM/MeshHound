@@ -1,7 +1,7 @@
 # Home Assistant add-on for MeshHound. A real add-on lives in its own repository: see README.md in this folder.
 # Keep `version` equal to meshhound/__version__ (tests/test_integrations.py checks it).
 name: MeshHound
-version: "1.0.0"
+version: "1.0.1"
 slug: meshhound
 description: Off-grid monitoring and alerts over MeshCore LoRa radio
 url: https://github.com/CosmoJM/meshhound
