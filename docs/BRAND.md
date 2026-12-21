@@ -8,6 +8,8 @@ banner and docs follow this style. When a new design choice comes up, match the 
 - Wordmark: **Mesh** in dark navy + **Hound** in orange, set as one word.
 - Tagline: **OFF-GRID MONITORING & ALERTS** (all caps, letter-spaced, muted grey).
 - App icon: the hound on a dark green rounded square. Dark variant: the logo on the navy banner.
+- App icon file: `assets/brand/icon-512.png` (transparent corners, no white rim). The web icons
+  (`meshhound/web/static/icon-512.png`, `icon-192.png`, `favicon.png`) are scaled from it.
 
 ## Colour tokens (sampled from the logo sheet)
 | Token | Hex | Use |
