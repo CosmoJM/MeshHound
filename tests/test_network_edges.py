@@ -186,9 +186,15 @@ class DnsStub:
                     self.transport.sendto(stub.answer(data, stub.truncate), addr)
 
         loop = asyncio.get_running_loop()
-        self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", 0))
-        self.port = self.udp.get_extra_info("sockname")[1]
-        self.tcp = await asyncio.start_server(self.handle, "127.0.0.1", self.port)
+        for _ in range(20):  # DNS needs UDP and TCP on the same port; the free UDP port may be taken for TCP
+            self.udp, _ = await loop.create_datagram_endpoint(Udp, local_addr=("127.0.0.1", 0))
+            self.port = self.udp.get_extra_info("sockname")[1]
+            try:
+                self.tcp = await asyncio.start_server(self.handle, "127.0.0.1", self.port)
+                return
+            except OSError:
+                self.udp.close()
+        raise OSError("no port free for both UDP and TCP")
 
     async def handle(self, r, w):
         try:
